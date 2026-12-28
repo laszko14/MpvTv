@@ -14,6 +14,7 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 
@@ -78,7 +79,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         refreshing = false
 
         tabAdapter = ChipAdapter { openTab(it) }
-        coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl)
+        coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl, ::showPosition)
         shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl)
         with (binding) {
             title.setText(if (kind == XtreamKind.MOVIES) R.string.xtream_movies else R.string.xtream_series)
@@ -419,7 +420,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             XtreamAccountStore.loadOrder(requireContext(), kind), filter)
         if (state == State.CONTENT && items.isNotEmpty()) {
             coverAdapter.update(items)
-            updateSummary()
+            showPosition(binding.coverList.focusedChild)
         } else {
             showTab(false)
         }
@@ -472,11 +473,27 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
                 TitleIndexer.keyRefused -> getString(R.string.library_key_refused)
                 progress != null -> getString(R.string.library_indexing, progress.first, progress.second)
                 TitleIndexer.isRunning -> getString(R.string.library_ratings)
+                // the count is part of the position
+                name != null && position.isVisible -> name
                 name != null -> getString(R.string.library_count, name, coverAdapter.itemCount)
                 else -> ""
             }
             sortBtn.isSelected = filter != TitleFilter()
         }
+    }
+
+    /**
+     * Shows where in the list the user is.
+     * @param cover the focused one, null if the focus is elsewhere
+     */
+    private fun showPosition(cover: View?) {
+        val index = cover?.let { binding.coverList.getChildAdapterPosition(it) } ?: RecyclerView.NO_POSITION
+        with (binding.position) {
+            isVisible = index != RecyclerView.NO_POSITION
+            if (isVisible)
+                text = getString(R.string.library_position, index + 1, coverAdapter.itemCount)
+        }
+        updateSummary()
     }
 
     private fun checkIndexer() {

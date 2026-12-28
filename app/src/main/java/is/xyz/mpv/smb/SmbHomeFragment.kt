@@ -34,6 +34,7 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
     private lateinit var binding: FragmentSmbHomeBinding
     private lateinit var adapter: SmbTileAdapter
     private lateinit var loader: XtreamLoader
+    private lateinit var coverLoader: XtreamLoader
 
     /** null until something was requested */
     private var state: State? = null
@@ -47,6 +48,8 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentSmbHomeBinding.bind(view)
         loader = XtreamLoader(viewLifecycleOwner)
+        coverLoader = XtreamLoader(viewLifecycleOwner)
+        SmbCover.register(requireContext())
         state = null
         account = null
         adapter = SmbTileAdapter(
@@ -127,6 +130,10 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
         val new = SmbAccountStore.apply(requireContext())
         val isOther = new != account
         account = new
+        if (isOther) {
+            coverLoader.cancel()
+            adapter.setCovers(emptyMap())
+        }
         val root = SmbClient.root
         binding.title.text = root.name.ifEmpty { getString(R.string.action_open_smb) }
         if (new == null) {
@@ -147,6 +154,7 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
                 } else {
                     adapter.set(it)
                     showState(State.CONTENT)
+                    loadCovers(it.filter { item -> item.isDir })
                 }
             }.onFailure {
                 Log.w(TAG, "Failed to list the computer")
@@ -156,6 +164,14 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
                 if (isResumed && SmbClient.isConnectionLost(it))
                     handler.postDelayed(retryRunnable, RETRY_INTERVAL)
             }
+        }
+    }
+
+    /** Done after the tiles are shown, because every folder has to be looked into. */
+    private fun loadCovers(folders: List<SmbPath>) {
+        coverLoader.load({ SmbCover.find(folders) }) { result ->
+            // otherwise the old ones stay, this is tried again when the screen is shown the next time
+            result.onSuccess { adapter.setCovers(it) }
         }
     }
 

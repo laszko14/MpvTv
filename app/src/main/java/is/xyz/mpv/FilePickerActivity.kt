@@ -32,6 +32,7 @@ import `is`.xyz.filepicker.DocumentPickerFragment
 import `is`.xyz.filepicker.FilePickerFragment
 import `is`.xyz.mpv.databinding.FragmentFilepickerChoiceBinding
 import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbCover
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SmbPickerFragment
 import java.io.File
@@ -522,8 +523,9 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         }
 
         val MEDIA_SMB_FILTER = { file: SmbPath ->
-            file.isDir || Utils.MEDIA_EXTENSIONS.contains(
-                file.name.substringAfterLast('.', "").lowercase())
+            // the cover is already on the tile of the folder
+            file.isDir || (!SmbCover.isCover(file) && Utils.MEDIA_EXTENSIONS.contains(
+                file.name.substringAfterLast('.', "").lowercase()))
         }
 
         // values for "skip" in intent
