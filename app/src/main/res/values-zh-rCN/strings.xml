@@ -51,7 +51,6 @@
     <string name="notice_show_media_files">仅显示媒体文件</string>
 
     <!-- Action buttons -->
-    <string name="option_remember_choice">记住选择于下次启动</string>
     <string name="uri_invalid_protocol">无效的协议</string>
     <string name="switch_orientation">切换显示方向</string>
     <string name="open_external_audio">打开外部音频…</string>
@@ -69,8 +68,6 @@
     <string name="action_external_storage">外部存储</string>
     <string name="action_toggle_filter">切换过滤器</string>
     <string name="action_open_doc">打开目录</string>
-    <string name="action_open_doc_tree">打开目录树</string>
-    <string name="file_picker_old">文件选择器\n（旧版）</string>
 
     <!-- Strings related to Settings -->
     <string name="pref_header_general">常规</string>

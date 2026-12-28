@@ -1,37 +1,36 @@
 package `is`.xyz.mpv
 
-import `is`.xyz.filepicker.DocumentPickerFragment
 import `is`.xyz.mpv.preferences.PreferenceActivity
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SmbSettingsDialog
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
-import android.preference.PreferenceManager
 import android.util.Log
 import android.view.View
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.GridLayoutManager
 
 class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
     private lateinit var binding: FragmentMainScreenBinding
     private lateinit var favoritesAdapter: FavoritesAdapter
 
-    private lateinit var documentTreeOpener: ActivityResultLauncher<Uri?>
     private lateinit var filePickerLauncher: ActivityResultLauncher<Intent>
     private lateinit var playerLauncher: ActivityResultLauncher<Intent>
 
-    private var firstRun = false
     private var returningFromPlayer = false
+    // set when we open another screen of the app, to tell apart coming back from it and
+    // the user opening the app
+    private var openedOwnScreen = false
+    private var focusFavorites = false
 
     private var prev = ""
     private var prevData: String? = null
@@ -39,21 +38,6 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        firstRun = savedInstanceState == null
-
-        documentTreeOpener = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
-            it?.let { root ->
-                requireContext().contentResolver.takePersistableUriPermission(
-                    root, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                saveChoice("doc", root.toString())
-
-                val i = Intent(context, FilePickerActivity::class.java)
-                i.putExtra("skip", FilePickerActivity.DOC_PICKER)
-                i.putExtra("root", root.toString())
-                i.putExtra("allow_dir", true)
-                filePickerLauncher.launch(i)
-            }
-        }
         filePickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode != Activity.RESULT_OK) {
                 return@registerForActivityResult
@@ -89,43 +73,24 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
 
         favoritesAdapter = FavoritesAdapter(::openFavorite, ::showFavoriteMenu)
         with (binding.favoritesList) {
-            layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            layoutManager = GridLayoutManager(context, FAVORITES_PER_ROW)
             setHasFixedSize(true)
             adapter = favoritesAdapter
         }
 
+        // the favorites are the only section shown on this screen
+        binding.favoritesBtn.isSelected = true
+        binding.favoritesBtn.setOnClickListener { focusFirstFavorite() }
         binding.smbBtn.setOnClickListener { openSmbPicker() }
-        binding.docBtn.setOnClickListener {
-            try {
-                documentTreeOpener.launch(null)
-            } catch (e: ActivityNotFoundException) {
-                // Android TV doesn't come with a document picker and certain versions just throw
-                // instead of handling this gracefully
-                binding.docBtn.isEnabled = false
-            }
-        }
-        binding.urlBtn.setOnClickListener {
-            saveChoice("url")
-            val helper = Utils.OpenUrlDialog(requireContext())
-            with (helper) {
-                builder.setPositiveButton(R.string.dialog_ok) { _, _ ->
-                    playFile(helper.text)
-                }
-                builder.setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
-                create().show()
-            }
-        }
         binding.filepickerBtn.setOnClickListener { openPicker("file") }
         binding.settingsBtn.setOnClickListener {
-            saveChoice("") // will reset
+            openedOwnScreen = true
             startActivity(Intent(context, PreferenceActivity::class.java))
         }
 
         if (BuildConfig.DEBUG) {
             binding.settingsBtn.setOnLongClickListener { showDebugMenu(); true }
         }
-
-        onConfigurationChanged(view.resources.configuration)
     }
 
     /** @param folder where to start, null for the last used one */
@@ -141,7 +106,11 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
      * @param folder where to start, null for the last used one
      */
     private fun openPicker(type: String, folder: String? = null) {
-        saveChoice(type, folder)
+        if (prev != type)
+            lastPath = ""
+        prev = type
+        prevData = folder
+
         val i = Intent(context, FilePickerActivity::class.java)
         i.putExtra("skip",
             if (type == "smb") FilePickerActivity.SMB_PICKER else FilePickerActivity.FILE_PICKER)
@@ -149,6 +118,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
         val path = folder ?: lastPath
         if (path != "")
             i.putExtra("default_path", path)
+        openedOwnScreen = true
         filePickerLauncher.launch(i)
     }
 
@@ -167,7 +137,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
                 favoritesAdapter.remove(folder)
                 if (favoritesAdapter.itemCount == 0) {
                     binding.smbBtn.requestFocus()
-                    binding.favoritesList.isVisible = false
+                    showFavorites(false)
                 }
             }
             show()
@@ -177,7 +147,27 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
     private fun updateFavorites() {
         val folders = Favorites.list(requireContext())
         favoritesAdapter.setFolders(folders)
-        binding.favoritesList.isVisible = folders.isNotEmpty()
+        showFavorites(folders.isNotEmpty())
+    }
+
+    private fun showFavorites(show: Boolean) {
+        binding.favoritesList.isVisible = show
+        binding.favoritesEmpty.isVisible = !show
+    }
+
+    /** Moves the focus to the first favorite folder, or to the computer if there are none. */
+    private fun focusFirstFavorite() {
+        // views can't take the focus before they're laid out, and the tiles don't even exist
+        if (favoritesAdapter.itemCount == 0) {
+            binding.smbBtn.doOnLayout { it.requestFocus() }
+            return
+        }
+        with (binding.favoritesList) {
+            scrollToPosition(0)
+            doOnLayout {
+                findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+            }
+        }
     }
 
     private fun showDebugMenu() {
@@ -194,76 +184,30 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
         }
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        // phone screens are too small to show the action buttons alongside the logo
-        if (!Utils.isXLargeTablet(requireContext())) {
-            binding.logo.isVisible = newConfig.orientation != Configuration.ORIENTATION_LANDSCAPE
-        }
+    override fun onStart() {
+        super.onStart()
+        focusFavorites = !openedOwnScreen
+        openedOwnScreen = false
     }
 
     override fun onResume() {
         super.onResume()
         updateFavorites()
-        if (firstRun) {
-            restoreChoice()
-        } else if (returningFromPlayer) {
-            restoreChoice(prev, prevData)
-        }
-        firstRun = false
+        if (focusFavorites)
+            focusFirstFavorite()
+        focusFavorites = false
+        if (returningFromPlayer)
+            reopenPicker()
         returningFromPlayer = false
     }
 
-    private fun saveChoice(type: String, data: String? = null) {
-        if (prev != type)
-            lastPath = ""
-        prev = type
-        prevData = data
-
-        if (!binding.switch1.isChecked)
-            return
-        binding.switch1.isChecked = false
-        with (PreferenceManager.getDefaultSharedPreferences(requireContext()).edit()) {
-            putString("MainScreenFragment_remember", type)
-            if (data == null)
-                remove("MainScreenFragment_remember_data")
-            else
-                putString("MainScreenFragment_remember_data", data)
-            commit()
-        }
-    }
-
-    private fun restoreChoice() {
-        with (PreferenceManager.getDefaultSharedPreferences(requireContext())) {
-            restoreChoice(
-                getString("MainScreenFragment_remember", "") ?: "",
-                getString("MainScreenFragment_remember_data", "")
-            )
-        }
-    }
-
-    private fun restoreChoice(type: String, data: String?) {
-        when (type) {
-            "doc" -> {
-                val uri = Uri.parse(data)
-                // check that we can still access the folder
-                if (!DocumentPickerFragment.isTreeUsable(requireContext(), uri))
-                    return
-
-                saveChoice(type, data)
-
-                val i = Intent(context, FilePickerActivity::class.java)
-                i.putExtra("skip", FilePickerActivity.DOC_PICKER)
-                i.putExtra("root", uri.toString())
-                i.putExtra("allow_dir", true)
-                if (lastPath != "")
-                    i.putExtra("default_path", lastPath)
-                filePickerLauncher.launch(i)
-            }
-            "url" -> binding.urlBtn.callOnClick()
-            // the last used folder takes precedence over the favorite that was opened
-            "file" -> openPicker(type, data?.takeIf { it != "" && lastPath == "" })
-            "smb" -> openSmbPicker(data?.takeIf { it != "" && lastPath == "" })
+    /** Shows the picker from which the last file was opened. */
+    private fun reopenPicker() {
+        // the last used folder takes precedence over the favorite that was opened
+        val folder = prevData?.takeIf { lastPath == "" }
+        when (prev) {
+            "file" -> openPicker(prev, folder)
+            "smb" -> openSmbPicker(folder)
         }
     }
 
@@ -277,11 +221,13 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
             i.putExtra("filepath", filepath)
         }
         i.setClass(requireContext(), MPVActivity::class.java)
+        openedOwnScreen = true
         playerLauncher.launch(i)
     }
 
     companion object {
         private const val TAG = "mpv"
+        private const val FAVORITES_PER_ROW = 4
 
         // list of debug or testing activities that can be launched
         private val DEBUG_ACTIVITIES = arrayOf(

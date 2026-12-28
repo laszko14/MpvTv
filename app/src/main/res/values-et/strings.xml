@@ -47,7 +47,6 @@
     <string name="sub_delay">Subtiitri viivitus</string>
     <string name="notice_show_all_files">Näita kõik failid</string>
     <string name="notice_show_media_files">Näita ainult meediafailid</string>
-    <string name="option_remember_choice">Jäta meelde järgmises käivitus</string>
     <string name="uri_invalid_protocol">Kehtetu protokolli</string>
 
     <!-- Action buttons -->
@@ -59,12 +58,10 @@
     <string name="toggle_stats">Lülita statistika</string>
     <string name="chapter_button">Pealkiri</string>
     <string name="sub_seek_button">Keri subtiitrilt</string>
-    <string name="file_picker_old">Faili valija\n(vana)</string>
     <string name="action_settings">Sätted</string>
     <string name="action_playlist">Esitusloend</string>
     <string name="action_open_url">Ava URL</string>
     <string name="action_open_doc">Ava Dokument</string>
-    <string name="action_open_doc_tree">Ava dokumendipuu</string>
     <string name="action_pick_file">Vali fail</string>
     <string name="action_pick_file_old">Vali fail (vana)</string>
     <string name="action_external_storage">Välimäluruum</string>

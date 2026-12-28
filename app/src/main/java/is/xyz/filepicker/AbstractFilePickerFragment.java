@@ -26,6 +26,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
@@ -267,7 +268,8 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
 
     @Override
     public void onBindHeaderViewHolder(@NonNull HeaderViewHolder viewHolder) {
-        viewHolder.text.setText("..");
+        viewHolder.text.setText(R.string.picker_back);
+        viewHolder.icon.setImageResource(R.drawable.ic_list_back);
     }
 
     /**
@@ -304,7 +306,6 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
     @Override
     public void onBindViewHolder(@NonNull DirViewHolder vh, int position, @NonNull T data) {
         vh.file = data;
-        vh.icon.setVisibility(isDir(data) ? View.VISIBLE : View.GONE);
         vh.text.setText(getName(data));
         if (vh instanceof AbstractFilePickerFragment.FileViewHolder)
             ((FileViewHolder) vh).updateProgress();
@@ -324,13 +325,14 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
 
 
     /**
-     * Called when a header item ("..") is clicked.
+     * Called when the header item is clicked. Does the same as the back button, so it also
+     * leaves the picker at the top.
      *
      * @param view       that was clicked. Not used in default implementation.
      * @param viewHolder for the clicked view
      */
     public void onClickHeader(@NonNull View view, @NonNull HeaderViewHolder viewHolder) {
-        goUp();
+        requireActivity().getOnBackPressedDispatcher().onBackPressed();
     }
 
     /**
@@ -536,11 +538,13 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
     }
 
     public class HeaderViewHolder extends RecyclerView.ViewHolder implements View.OnClickListener {
+        final ImageView icon;
         final TextView text;
 
         public HeaderViewHolder(View v) {
             super(v);
             v.setOnClickListener(this);
+            icon = (ImageView) v.findViewById(R.id.item_icon);
             text = (TextView) v.findViewById(android.R.id.text1);
         }
 
@@ -602,12 +606,14 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
     public class FileViewHolder extends DirViewHolder {
 
         private final View done;
+        private final View progress;
         private final TextView progressText;
         private final ProgressBar progressBar;
 
         public FileViewHolder(View v) {
             super(v);
             done = v.findViewById(R.id.item_done);
+            progress = v.findViewById(R.id.item_progress);
             progressText = (TextView) v.findViewById(R.id.item_progress_text);
             progressBar = (ProgressBar) v.findViewById(R.id.item_progress_bar);
         }
@@ -616,10 +622,11 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
             String key = getStorageKey(file);
             WatchProgress.Entry entry =
                     key == null ? null : WatchProgress.get(itemView.getContext(), key);
-            done.setVisibility(entry != null && entry.getDone() ? View.VISIBLE : View.GONE);
+            boolean watched = entry != null && entry.getDone();
+            done.setVisibility(watched ? View.VISIBLE : View.GONE);
+            icon.setVisibility(watched ? View.GONE : View.VISIBLE);
             boolean partial = entry != null && entry.getPosition() > 0 && entry.getDuration() > 0;
-            progressText.setVisibility(partial ? View.VISIBLE : View.GONE);
-            progressBar.setVisibility(partial ? View.VISIBLE : View.GONE);
+            progress.setVisibility(partial ? View.VISIBLE : View.GONE);
             if (partial) {
                 progressText.setText(WatchProgress.format(progressText.getContext(), entry));
                 progressBar.setProgress((int) (entry.getPosition() * progressBar.getMax() / entry.getDuration()));

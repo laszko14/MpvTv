@@ -46,8 +46,12 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
     }
 
     override fun onChangePath(path: SmbPath?) {
-        if (path != null && !isLoading)
-            setSubtitle(listOf(path.share, path.path).filter { it.isNotEmpty() }.joinToString("/"))
+        if (path == null || isLoading)
+            return
+        (activity as? AppCompatActivity)?.supportActionBar?.title =
+            path.name.ifEmpty { getString(R.string.action_open_smb) }
+        setSubtitle(listOf(path.share, path.path).filter { it.isNotEmpty() }
+            .joinToString("/").replace("/", " / "))
     }
 
     private fun setSubtitle(text: String) {

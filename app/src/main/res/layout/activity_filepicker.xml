@@ -1,22 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     tools:context="is.xyz.mpv.FilePickerActivity">
 
+    <!-- comes before the toolbar so that it's the first to get the focus -->
     <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/fragment_container_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:id="@+id/fragment_container_view"
+        android:layout_below="@+id/toolbar"
         tools:layout="@layout/nnf_fragment_filepicker" />
+
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:paddingStart="44dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="36dp"
+        android:paddingBottom="10dp"
+        app:contentInsetStart="0dp"
+        app:subtitleTextAppearance="@style/FilePickerSubtitle"
+        app:titleMargin="0dp"
+        app:titleTextAppearance="@style/FilePickerTitle" />
 
     <TextView
         android:id="@+id/context_anchor"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_alignParentEnd="true"
-        android:layout_margin="16dp"
+        android:layout_marginTop="40dp"
+        android:layout_marginEnd="44dp"
         android:visibility="invisible" />
 
 </RelativeLayout>
