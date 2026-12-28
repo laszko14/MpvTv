@@ -9,6 +9,8 @@ import org.json.JSONObject
 
 /** Saves the [XtreamAccount] and which of its folders the user wants to see. */
 object XtreamAccountStore {
+    private const val MAX_RECENT_SERIES = 20
+
     fun load(context: Context): XtreamAccount? {
         val prefs = prefs(context)
         val password = prefs.getString("password", null)?.let { secrets.decrypt(it) } ?: return null
@@ -53,12 +55,21 @@ object XtreamAccountStore {
         prefs(context).edit { putString("folders_$kind", array.toString()) }
     }
 
-    /** ID of the folder that was open last */
-    fun loadLastFolder(context: Context, kind: XtreamKind) =
-        prefs(context).getString("last_folder_$kind", null)
+    /** IDs of the series that were watched last, newest first */
+    fun loadRecentSeries(context: Context) =
+        prefs(context).getString("recent_series", "")!!.split(',').filter { it.isNotEmpty() }
 
-    fun saveLastFolder(context: Context, kind: XtreamKind, id: String) =
-        prefs(context).edit { putString("last_folder_$kind", id) }
+    fun addRecentSeries(context: Context, id: String) {
+        val list = (listOf(id) + (loadRecentSeries(context) - id)).take(MAX_RECENT_SERIES)
+        prefs(context).edit { putString("recent_series", list.joinToString(",")) }
+    }
+
+    /** In which order the user wants to see the titles */
+    fun loadOrder(context: Context, kind: XtreamKind) = prefs(context).getString("order_$kind", null)
+        .let { name -> TitleOrder.entries.find { it.name == name } } ?: TitleOrder.ADDED
+
+    fun saveOrder(context: Context, kind: XtreamKind, order: TitleOrder) =
+        prefs(context).edit { putString("order_$kind", order.name) }
 
     private fun prefs(context: Context) =
         context.getSharedPreferences("xtream", Context.MODE_PRIVATE)

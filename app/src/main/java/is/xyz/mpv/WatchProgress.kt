@@ -38,6 +38,17 @@ object WatchProgress {
     fun get(context: Context, path: String): Entry? =
         prefs(context).getString(path, null)?.let { parse(it) }
 
+    /** Videos that were started but not finished, the last watched one first */
+    fun listStarted(context: Context, prefix: String): List<String> =
+        prefs(context).all.entries
+            .filter { it.key.startsWith(prefix) }
+            .mapNotNull { (path, value) ->
+                val text = value as? String
+                if ((text?.let { parse(it) }?.position ?: 0) > 0) path to text!! else null
+            }
+            .sortedByDescending { it.second.substringAfterLast(';').toLongOrNull() ?: 0L }
+            .map { it.first }
+
     @Synchronized
     fun save(context: Context, path: String, position: Long, duration: Long) {
         val prefs = prefs(context)

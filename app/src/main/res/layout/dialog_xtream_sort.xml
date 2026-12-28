@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="@dimen/side_panel_width"
+    android:layout_height="match_parent"
+    android:background="@color/theme_panel"
+    android:fillViewport="true"
+    android:focusable="false">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="22dp"
+        android:paddingVertical="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="5dp"
+            android:text="@string/sort_title"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ordersLabel"
+            style="@style/LoginLabel"
+            android:text="@string/order" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/orders"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:chipSpacing="0dp" />
+
+        <TextView
+            android:id="@+id/ratingsLabel"
+            style="@style/LoginLabel"
+            android:text="@string/filter_rating" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/ratings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:chipSpacing="0dp" />
+
+        <TextView
+            android:id="@+id/yearsLabel"
+            style="@style/LoginLabel"
+            android:text="@string/filter_year" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/years"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:chipSpacing="0dp" />
+
+        <TextView
+            android:id="@+id/foldersLabel"
+            style="@style/LoginLabel"
+            android:text="@string/filter_folder" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/folders"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:chipSpacing="0dp" />
+
+    </LinearLayout>
+
+</ScrollView>

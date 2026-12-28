@@ -16,6 +16,22 @@
         android:contentDescription="@string/mpv_activity"
         app:srcCompat="@drawable/mpv_logo" />
 
+    <ImageView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:contentDescription="TMDB"
+        app:srcCompat="@drawable/logo_tmdb"
+        tools:ignore="HardcodedText" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:text="@string/about_sources"
+        android:textSize="13sp" />
+
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"

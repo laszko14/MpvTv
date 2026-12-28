@@ -45,6 +45,7 @@ jobs:
           buildscripts/include/ci.sh build
         env:
           GRADLE_TASKS: assembleDefaultRelease
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
 
       - name: Sign
         run: |

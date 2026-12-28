@@ -7,7 +7,7 @@ import `is`.xyz.mpv.MPVActivity
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 
-/** Things that can be done with a movie or an episode. */
+/** Things that can be done with a title or an episode. */
 object XtreamPlayer {
     // The video files are named after their ID, so the player has to get the title from here
     @Volatile
@@ -21,6 +21,24 @@ object XtreamPlayer {
     }
 
     fun getTitle(url: XtreamUrl) = lastPlayed?.takeIf { it.first == url }?.second
+
+    /** Only movies can be played themselves, series consist of episodes. */
+    fun getUrl(item: XtreamItem) = when (item.kind) {
+        XtreamKind.MOVIES -> XtreamUrl.create("movie", item.id, item.extension)
+        XtreamKind.SERIES -> null
+    }
+
+    fun createPageIntent(context: Context, item: XtreamItem) = when (item.kind) {
+        XtreamKind.MOVIES -> XtreamMovieActivity.createIntent(context, item)
+        XtreamKind.SERIES -> XtreamSeriesActivity.createIntent(context, item)
+    }
+
+    /** @return false if there is no menu for this title */
+    fun showMenu(context: Context, item: XtreamItem, onChanged: () -> Unit): Boolean {
+        val url = getUrl(item) ?: return false
+        showMenu(context, url, item.name, onChanged)
+        return true
+    }
 
     /** Same menu as for files. */
     fun showMenu(context: Context, url: XtreamUrl, title: String, onChanged: () -> Unit) {

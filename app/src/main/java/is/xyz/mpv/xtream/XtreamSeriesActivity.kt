@@ -4,10 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.IntentCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.bumptech.glide.Glide
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
@@ -19,31 +19,40 @@ class XtreamSeriesActivity : AppCompatActivity() {
     private lateinit var seasonAdapter: ChipAdapter
     private lateinit var episodeAdapter: EpisodeAdapter
     private val loader = XtreamLoader(this)
+    private val detailsLoader = XtreamLoader(this)
 
-    private lateinit var name: String
+    private lateinit var item: XtreamItem
+    private val name get() = item.name
+    private var plotFromTmdb = ""
     private var seasons = emptyList<XtreamSeason>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        name = intent.getStringExtra("name").orEmpty()
+        item = IntentCompat.getSerializableExtra(intent, "item", XtreamItem::class.java)!!
         binding = ActivityXtreamSeriesBinding.inflate(layoutInflater)
         setContentView(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
         seasonAdapter = ChipAdapter { showSeason(it) }
         episodeAdapter = EpisodeAdapter(
-            { XtreamPlayer.play(this, it.url, playerTitle(it)) },
+            {
+                XtreamAccountStore.addRecentSeries(this, item.id)
+                XtreamPlayer.play(this, it.url, playerTitle(it))
+            },
             { XtreamPlayer.showMenu(this, it.url, it.title) { episodeAdapter.updateProgress() } },
         )
         with (binding) {
             title.text = name
-            Glide.with(cover).load(intent.getStringExtra("cover")).centerCrop().into(cover)
             seasonList.layoutManager = LinearLayoutManager(this@XtreamSeriesActivity,
                 LinearLayoutManager.HORIZONTAL, false)
             seasonList.adapter = seasonAdapter
             episodeList.layoutManager = LinearLayoutManager(this@XtreamSeriesActivity)
             episodeList.adapter = episodeAdapter
             retryBtn.setOnClickListener { load() }
+        }
+        showDetails(null)
+        detailsLoader.load({ TitleIndexer.getDetails(this, item) }) { result ->
+            result.onSuccess(::showDetails)
         }
         load()
     }
@@ -53,12 +62,24 @@ class XtreamSeriesActivity : AppCompatActivity() {
         episodeAdapter.updateProgress()
     }
 
+    private fun showDetails(details: TitleDetails?) {
+        val info = TitleStore.get(this)[item]
+        plotFromTmdb = details?.plot.orEmpty()
+        with (binding) {
+            CoverAdapter.loadCover(cover, item, info?.poster.orEmpty())
+            if (plotFromTmdb.isNotEmpty())
+                plot.text = plotFromTmdb
+            XtreamMovieActivity.showFacts(facts, rating, item, info, 0)
+            meta.isVisible = facts.isVisible || rating.isVisible
+        }
+    }
+
     private fun load() {
         showState(loading = true)
         loader.load({
             val account = XtreamAccountStore.load(this)
                 ?: throw XtreamException(XtreamException.Reason.LOGIN)
-            XtreamClient.getSeries(account, intent.getStringExtra("id")!!)
+            XtreamClient.getSeries(account, item.id)
         }) { result ->
             result.onSuccess(::showSeries).onFailure {
                 binding.message.text = XtreamClient.describeError(this, it)
@@ -77,7 +98,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
     }
 
     private fun showSeries(series: XtreamSeries) {
-        binding.plot.text = series.plot
+        binding.plot.text = plotFromTmdb.ifEmpty { series.plot }
         seasons = series.seasons.map { season ->
             season.copy(episodes = season.episodes.map { it.copy(title = cleanTitle(it)) })
         }
@@ -133,8 +154,6 @@ class XtreamSeriesActivity : AppCompatActivity() {
 
         fun createIntent(context: Context, series: XtreamItem): Intent =
             Intent(context, XtreamSeriesActivity::class.java)
-                .putExtra("id", series.id)
-                .putExtra("name", series.name)
-                .putExtra("cover", series.cover)
+                .putExtra("item", series)
     }
 }

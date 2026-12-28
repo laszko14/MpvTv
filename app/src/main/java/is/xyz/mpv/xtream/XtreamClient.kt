@@ -28,7 +28,7 @@ object XtreamClient {
     // some servers take their time to put together long lists
     private const val READ_TIMEOUT = 60_000
     private const val MAX_REDIRECTS = 5
-    private const val MAX_CACHED_FOLDERS = 12
+    private const val MAX_CACHED_FOLDERS = 200
 
     private val categoryCache = LruCache<XtreamKind, List<XtreamCategory>>(2)
     private val itemCache = LruCache<Pair<XtreamKind, String>, List<XtreamItem>>(MAX_CACHED_FOLDERS)
@@ -93,9 +93,15 @@ object XtreamClient {
                 val inCategory = fields["category_id"].let { it == null || it == category } ||
                         fields["category_ids"]?.split(',')?.contains(category) == true
                 if (!id.isNullOrEmpty() && inCategory) {
-                    out.add(XtreamItem(id, fields["name"]?.trim().orEmpty(),
+                    val name = TitleName.parse(fields["name"].orEmpty())
+                    val date = fields["releaseDate"] ?: fields["release_date"] ?: fields["releasedate"]
+                    out.add(XtreamItem(kind, id, name.name,
                         fields[if (isMovies) "stream_icon" else "cover"]?.trim()?.ifEmpty { null },
-                        fields["container_extension"]?.ifEmpty { null } ?: "mp4"))
+                        fields["container_extension"]?.ifEmpty { null } ?: "mp4",
+                        parseYear(fields["year"]) ?: name.year ?: parseYear(date) ?: 0,
+                        fields[if (isMovies) "added" else "last_modified"]?.toLongOrNull() ?: 0,
+                        fields["genre"].orEmpty(),
+                        (fields["tmdb"] ?: fields["tmdb_id"])?.toLongOrNull() ?: 0))
                 }
             }
             out.distinctBy { it.id }
@@ -103,6 +109,24 @@ object XtreamClient {
         itemCache.put(kind to category, list)
         return list
     }
+
+    private fun parseYear(text: String?) =
+        text?.trim()?.take(4)?.toIntOrNull()?.takeIf { it in 1880..2100 }
+
+    fun getMovieInfo(account: XtreamAccount, id: String) =
+        request(account, "get_vod_info", "vod_id" to id) { reader ->
+            val info = mutableMapOf<String, String?>()
+            reader.forEachField { name ->
+                if (name == "info")
+                    reader.forEachField { info[it] = reader.nextText() }
+                else
+                    reader.skipValue()
+            }
+            fun get(vararg names: String) =
+                names.firstNotNullOfOrNull { name -> info[name]?.trim()?.ifEmpty { null } }.orEmpty()
+            XtreamMovieInfo(get("plot", "description"), get("genre"), get("director"),
+                get("cast", "actors"), (get("duration_secs").toDoubleOrNull()?.toLong() ?: 0) * 1000)
+        }
 
     fun getSeries(account: XtreamAccount, id: String) =
         request(account, "get_series_info", "series_id" to id) { reader ->
