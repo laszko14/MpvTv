@@ -49,7 +49,6 @@
     <string name="sub_delay">Penundaan subtitel</string>
     <string name="notice_show_all_files">Menampilkan semua file</string>
     <string name="notice_show_media_files">Menampilkan file media saja</string>
-    <string name="option_remember_choice">Ingat pilihan pada pemilihan berikutnya</string>
     <string name="uri_invalid_protocol">Protokol tidak valid</string>
 
     <!-- Action buttons -->
@@ -61,12 +60,10 @@
     <string name="toggle_stats">Alihkan statistik</string>
     <string name="chapter_button">Bab</string>
     <string name="sub_seek_button">Lompat per subtitel</string>
-    <string name="file_picker_old">Pemilih file\n(lama)</string>
     <string name="action_settings">Setelan</string>
     <string name="action_playlist">Daftar putar</string>
     <string name="action_open_url">Buka URL</string>
     <string name="action_open_doc">Buka dokumen</string>
-    <string name="action_open_doc_tree">Buka hierarki dokumen</string>
     <string name="action_pick_file">Pilih file</string>
     <string name="action_pick_file_old">Pilih file (lama)</string>
     <string name="action_external_storage">Penyimpanan eksternal</string>

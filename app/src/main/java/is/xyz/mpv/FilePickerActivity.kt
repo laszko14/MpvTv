@@ -17,8 +17,15 @@ import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.Toolbar
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
 import androidx.core.util.Predicate
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.RecyclerView
 import `is`.xyz.filepicker.DocumentPickerFragment
@@ -51,6 +58,9 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         Log.v(TAG, "FilePickerActivity: created")
 
         setContentView(R.layout.activity_filepicker)
+        val toolbar = findViewById<Toolbar>(R.id.toolbar)
+        toolbar.overflowIcon = ContextCompat.getDrawable(this, R.drawable.ic_more_tile)
+        setSupportActionBar(toolbar)
         supportActionBar?.title = ""
         supportActionBar?.hide()
 
@@ -65,6 +75,19 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         findViewById<View>(R.id.fragment_container_view).setOnApplyWindowInsetsListener { _, insets ->
             lastSeenInsets = WindowInsets(insets)
             insets
+        }
+
+        // The toolbar covers the area behind the status bar, so the list must not do it too.
+        val toolbarPadding = toolbar.paddingTop
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
+            if (!toolbar.isVisible)
+                return@setOnApplyWindowInsetsListener insets
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            toolbar.updatePadding(top = toolbarPadding + bars.top)
+            WindowInsetsCompat.Builder(insets)
+                .setInsets(WindowInsetsCompat.Type.systemBars(),
+                    Insets.of(bars.left, 0, bars.right, bars.bottom))
+                .build()
         }
 
         allowPickingDirectory = intent.getBooleanExtra("allow_dir", false)

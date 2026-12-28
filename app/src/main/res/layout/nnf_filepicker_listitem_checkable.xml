@@ -20,80 +20,79 @@
     android:id="@+id/nnf_item_container"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?selectableItemBackground"
+    android:layout_marginHorizontal="39dp"
+    android:background="@drawable/bg_tile"
+    android:clickable="true"
     android:focusable="true"
-    android:minHeight="?android:listPreferredItemHeight"
-    android:orientation="horizontal">
+    android:gravity="center_vertical"
+    android:minHeight="62dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="23dp"
+    android:paddingVertical="5dp">
 
+    <!-- either of these is visible -->
     <ImageView
         android:id="@+id/item_icon"
-        android:layout_width="?listPreferredItemHeight"
-        android:layout_height="?listPreferredItemHeight"
-        android:layout_gravity="center_vertical"
-        android:adjustViewBounds="true"
-        android:scaleType="center"
-        app:srcCompat="@drawable/nnf_ic_folder_black_48dp"
-        app:tint="?attr/colorAccent"
-        android:visibility="visible"
+        android:layout_width="29dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="15dp"
+        app:srcCompat="@drawable/ic_list_play"
         tools:ignore="ContentDescription" />
 
-    <LinearLayout
-        android:layout_width="wrap_content"
+    <ImageView
+        android:id="@+id/item_done"
+        android:layout_width="29dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="15dp"
+        android:contentDescription="@string/watch_done"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_watched" />
+
+    <TextView
+        android:id="@android:id/text1"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="2"
+        android:text="@string/nnf_name"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp" />
+
+    <!-- duplicateParentState: the bar changes its color together with the focused tile -->
+    <LinearLayout
+        android:id="@+id/item_progress"
+        android:layout_width="165dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="15dp"
+        android:duplicateParentState="true"
         android:orientation="vertical"
-        android:paddingHorizontal="8dp"
-        android:paddingVertical="4dp">
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:id="@+id/item_done"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_marginEnd="8dp"
-                android:contentDescription="@string/watch_done"
-                android:visibility="gone"
-                app:srcCompat="@drawable/ic_watched"
-                tools:visibility="visible" />
-
-            <TextView
-                android:id="@android:id/text1"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/nnf_name"
-                android:textAppearance="@style/TextAppearance.AppCompat.Large" />
-
-        </LinearLayout>
+        android:visibility="gone"
+        tools:visibility="visible">
 
         <TextView
             android:id="@+id/item_progress_text"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="end"
             android:includeFontPadding="false"
-            android:textColor="@color/watch_progress"
-            android:textSize="12sp"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
             android:textStyle="bold"
-            android:visibility="gone"
-            tools:text="5min / 22min"
-            tools:visibility="visible" />
+            tools:text="5min / 22min" />
 
         <ProgressBar
             android:id="@+id/item_progress_bar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
-            android:layout_marginTop="2dp"
+            android:layout_height="4dp"
+            android:layout_marginTop="5dp"
+            android:duplicateParentState="true"
             android:max="1000"
-            android:minHeight="3dp"
+            android:minHeight="4dp"
             android:progressDrawable="@drawable/watch_progress_bar"
-            android:visibility="gone"
-            tools:progress="230"
-            tools:visibility="visible" />
+            tools:progress="230" />
 
     </LinearLayout>
 

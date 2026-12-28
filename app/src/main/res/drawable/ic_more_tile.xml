@@ -1,0 +1,13 @@
+<!-- three dots on a tile, for the options menu -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="@color/theme_tile"
+        android:pathData="M13,0H27A13,13 0,0 1,40 13V27A13,13 0,0 1,27 40H13A13,13 0,0 1,0 27V13A13,13 0,0 1,13 0z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M18.6,14.2a1.4,1.4 0,1 0,2.8 0a1.4,1.4 0,1 0,-2.8 0M18.6,20a1.4,1.4 0,1 0,2.8 0a1.4,1.4 0,1 0,-2.8 0M18.6,25.8a1.4,1.4 0,1 0,2.8 0a1.4,1.4 0,1 0,-2.8 0" />
+</vector>

@@ -50,7 +50,6 @@
     <string name="sub_delay">Retraso de subtítulos</string>
     <string name="notice_show_all_files">Mostrando todos los archivos</string>
     <string name="notice_show_media_files">Mostrando solo archivos multimedia</string>
-    <string name="option_remember_choice">Recordar la elección en el próximo inicio</string>
     <string name="uri_invalid_protocol">Protocolo no válido</string>
 
     <!-- Action buttons -->
@@ -62,12 +61,10 @@
     <string name="toggle_stats">Alternar estadísticas</string>
     <string name="chapter_button">Capítulo</string>
     <string name="sub_seek_button">Desplazarse por subtítulo</string>
-    <string name="file_picker_old">Selector de archivos\n(heredado)</string>
     <string name="action_settings">Ajustes</string>
     <string name="action_playlist">Lista de reproducción</string>
     <string name="action_open_url">Abrir URL</string>
     <string name="action_open_doc">Abrir documento</string>
-    <string name="action_open_doc_tree">Abrir árbol de documentos</string>
     <string name="action_pick_file">Seleccionar archivo</string>
     <string name="action_pick_file_old">Seleccionar archivo (heredado)</string>
     <string name="action_external_storage">Almacenamiento externo</string>

@@ -1,8 +1,9 @@
 package `is`.xyz.mpv
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
 /** Tiles with the favorite folders on the main screen. */
@@ -10,7 +11,9 @@ class FavoritesAdapter(
     private val onClick: (String) -> Unit,
     private val onLongClick: (String) -> Unit,
 ) : RecyclerView.Adapter<FavoritesAdapter.ViewHolder>() {
-    class ViewHolder(val button: Button) : RecyclerView.ViewHolder(button)
+    class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        val name: TextView = view.findViewById(R.id.name)
+    }
 
     private var folders = emptyList<String>()
 
@@ -33,24 +36,16 @@ class FavoritesAdapter(
     override fun getItemCount() = folders.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val button = LayoutInflater.from(parent.context)
-            .inflate(R.layout.favorite_item, parent, false) as Button
-        // four tiles fill the screen, further ones can be scrolled to
-        val minWidth = Utils.convertDp(parent.context, MIN_WIDTH_DP)
-        button.layoutParams.width = maxOf(parent.width / 4, minWidth)
-        return ViewHolder(button)
+        return ViewHolder(LayoutInflater.from(parent.context)
+            .inflate(R.layout.favorite_item, parent, false))
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val folder = folders[position]
-        with (holder.button) {
-            text = Favorites.displayName(folder)
+        holder.name.text = Favorites.displayName(folder)
+        with (holder.itemView) {
             setOnClickListener { onClick(folder) }
             setOnLongClickListener { onLongClick(folder); true }
         }
-    }
-
-    companion object {
-        private const val MIN_WIDTH_DP = 120f
     }
 }

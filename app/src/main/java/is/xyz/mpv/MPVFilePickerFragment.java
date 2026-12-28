@@ -54,7 +54,10 @@ public class MPVFilePickerFragment extends FilePickerFragment {
     @Override
     public void onChangePath(File file) {
         ActionBar bar = ((AppCompatActivity)getActivity()).getSupportActionBar();
-        if (file != null && bar != null)
-            bar.setSubtitle(makeRelative(file.getPath()));
+        if (file == null || bar == null)
+            return;
+        String path = makeRelative(file.getPath());
+        bar.setTitle(path.isEmpty() ? getString(R.string.main_files) : file.getName());
+        bar.setSubtitle(path.replace("/", " / "));
     }
 }

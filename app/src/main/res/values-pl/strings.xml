@@ -49,7 +49,6 @@
     <string name="sub_delay">Opóźnienie napisów</string>
     <string name="notice_show_all_files">Pokazywanie wszystkich plików</string>
     <string name="notice_show_media_files">Pokazywanie tylko plików multimedialnych</string>
-    <string name="option_remember_choice">Zapamiętaj wybór przy następnym uruchomieniu</string>
     <string name="uri_invalid_protocol">Nieprawidłowy protokół</string>
 
     <!-- Action buttons -->
@@ -61,12 +60,10 @@
     <string name="toggle_stats">Przełącz statystyki</string>
     <string name="chapter_button">Rozdział</string>
     <string name="sub_seek_button">Przeszukuj według podtytułu</string>
-    <string name="file_picker_old">Selektor plików\n(starsza wersja)</string>
     <string name="action_settings">Ustawienia</string>
     <string name="action_playlist">Lista odtwarzania</string>
     <string name="action_open_url">Otwórz adres URL</string>
     <string name="action_open_doc">Otwórz dokument</string>
-    <string name="action_open_doc_tree">Otwórz drzewo dokumentów</string>
     <string name="action_pick_file">Wybierz plik</string>
     <string name="action_pick_file_old">Wybierz plik (starsza wersja)</string>
     <string name="action_external_storage">Pamięć zewnętrzna</string>
@@ -228,4 +225,10 @@
     <string name="favorite_folder">Ulubiony folder</string>
     <string name="favorite_add">Dodaj do ulubionych</string>
     <string name="favorite_remove">Usuń z ulubionych</string>
+
+    <!-- Ekran główny -->
+    <string name="main_favorites">Ulubione</string>
+    <string name="main_favorites_empty">Przytrzymaj OK na folderze, aby dodać go do ulubionych.</string>
+    <string name="main_files">Pliki</string>
+    <string name="picker_back">Wstecz</string>
 </resources>
