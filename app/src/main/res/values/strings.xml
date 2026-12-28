@@ -247,4 +247,36 @@
     <string name="main_favorites_empty">Hold OK on a folder to add it to the favorites.</string>
     <string name="main_files">Files</string>
     <string name="picker_back">Back</string>
+
+    <!-- Movies and series from an Xtream Codes account -->
+    <string name="xtream_movies">Movies</string>
+    <string name="xtream_series">Series</string>
+    <string name="xtream_login_title">Sign in</string>
+    <string name="xtream_login_summary">You only do this once, the TV remembers it.</string>
+    <string name="xtream_server">Website address</string>
+    <string name="xtream_server_hint">e.g. http://example.com:8080</string>
+    <string name="xtream_login">Sign in</string>
+    <string name="xtream_logging_in">Signing in…</string>
+    <string name="xtream_choose_folders">Choose folders</string>
+    <string name="xtream_refresh">Refresh list</string>
+    <string name="xtream_change_account">Change account</string>
+    <string name="xtream_more">More options</string>
+    <string name="xtream_no_folders">No folders chosen. Press “Choose folders” and check the ones you want to see.</string>
+    <string name="xtream_empty_folder">This folder is empty.</string>
+    <string name="xtream_folders_movies">Folders with movies</string>
+    <string name="xtream_folders_series">Folders with series</string>
+    <string name="xtream_folders_summary">Only checked ones are shown. Chosen: %1$d of %2$d</string>
+    <string name="xtream_check_all">Check all</string>
+    <string name="xtream_uncheck_all">Uncheck all</string>
+    <string name="xtream_folders_done">Done</string>
+    <string name="xtream_season">Season %s</string>
+    <string name="xtream_episode">Episode %d</string>
+    <string name="xtream_episode_name" translatable="false">%1$d. %2$s</string>
+    <string name="xtream_no_episodes">The provider has no episodes of this series.</string>
+    <string name="xtream_error_connect">Can\'t connect. Check the internet connection and the website address.</string>
+    <string name="xtream_error_login">Wrong user name or password.</string>
+    <string name="xtream_error_inactive">The provider says that this account is not active, it may have expired.</string>
+    <string name="xtream_error_server">The website reported error %d. Try again later.</string>
+    <string name="xtream_error_answer">There is no Xtream Codes service at this address. Check the address, including the number after the colon.</string>
+    <string name="xtream_error_play">Can\'t play this video. Check that nobody else is using the account right now.</string>
 </resources>

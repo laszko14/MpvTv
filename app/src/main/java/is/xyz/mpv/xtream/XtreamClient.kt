@@ -1,0 +1,278 @@
+package `is`.xyz.mpv.xtream
+
+import android.content.Context
+import android.net.Uri
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.LruCache
+import android.util.MalformedJsonException
+import `is`.xyz.mpv.R
+import java.io.EOFException
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** @param code HTTP status for [Reason.SERVER] */
+class XtreamException(val reason: Reason, val code: Int = 0) : IOException(reason.name) {
+    enum class Reason { LOGIN, INACTIVE, SERVER, ANSWER }
+}
+
+/**
+ * Talks to the server of an Xtream Codes account. All requests are blocking.
+ *
+ * Every address contains the credentials, so neither they nor exceptions, which can
+ * mention them, may be logged.
+ */
+object XtreamClient {
+    private const val CONNECT_TIMEOUT = 15_000
+    // some servers take their time to put together long lists
+    private const val READ_TIMEOUT = 60_000
+    private const val MAX_REDIRECTS = 5
+    private const val MAX_CACHED_FOLDERS = 12
+
+    private val categoryCache = LruCache<XtreamKind, List<XtreamCategory>>(2)
+    private val itemCache = LruCache<Pair<XtreamKind, String>, List<XtreamItem>>(MAX_CACHED_FOLDERS)
+
+    fun clearCache() {
+        categoryCache.evictAll()
+        itemCache.evictAll()
+    }
+
+    /** Checks the credentials, throws an exception if they can't be used. */
+    fun login(account: XtreamAccount) = request(account, null) { reader ->
+        var known = false
+        var auth: String? = null
+        var status: String? = null
+        reader.forEachField { name ->
+            if (name == "user_info") {
+                known = true
+                reader.forEachField {
+                    when (it) {
+                        "auth" -> auth = reader.nextText()
+                        "status" -> status = reader.nextText()
+                        else -> reader.skipValue()
+                    }
+                }
+            } else {
+                reader.skipValue()
+            }
+        }
+        if (!known)
+            throw XtreamException(XtreamException.Reason.ANSWER)
+        if (auth == "0" || auth == "false")
+            throw XtreamException(XtreamException.Reason.LOGIN)
+        if (!status.isNullOrEmpty() && !status.equals("Active", ignoreCase = true))
+            throw XtreamException(XtreamException.Reason.INACTIVE)
+    }
+
+    fun getCategories(account: XtreamAccount, kind: XtreamKind): List<XtreamCategory> {
+        categoryCache[kind]?.let { return it }
+        val action = if (kind == XtreamKind.MOVIES) "get_vod_categories" else "get_series_categories"
+        val list = request(account, action) { reader ->
+            val out = mutableListOf<XtreamCategory>()
+            reader.forEachObject { fields ->
+                val id = fields["category_id"]
+                if (!id.isNullOrEmpty())
+                    out.add(XtreamCategory(id, fields["category_name"]?.trim().orEmpty().ifEmpty { id }))
+            }
+            out.distinctBy { it.id }
+        }
+        categoryCache.put(kind, list)
+        return list
+    }
+
+    fun getItems(account: XtreamAccount, kind: XtreamKind, category: String): List<XtreamItem> {
+        itemCache[kind to category]?.let { return it }
+        val isMovies = kind == XtreamKind.MOVIES
+        val action = if (isMovies) "get_vod_streams" else "get_series"
+        val list = request(account, action, "category_id" to category) { reader ->
+            val out = mutableListOf<XtreamItem>()
+            reader.forEachObject { fields ->
+                val id = fields[if (isMovies) "stream_id" else "series_id"]
+                // some servers ignore the filter and send everything
+                val inCategory = fields["category_id"].let { it == null || it == category } ||
+                        fields["category_ids"]?.split(',')?.contains(category) == true
+                if (!id.isNullOrEmpty() && inCategory) {
+                    out.add(XtreamItem(id, fields["name"]?.trim().orEmpty(),
+                        fields[if (isMovies) "stream_icon" else "cover"]?.trim()?.ifEmpty { null },
+                        fields["container_extension"]?.ifEmpty { null } ?: "mp4"))
+                }
+            }
+            out.distinctBy { it.id }
+        }
+        itemCache.put(kind to category, list)
+        return list
+    }
+
+    fun getSeries(account: XtreamAccount, id: String) =
+        request(account, "get_series_info", "series_id" to id) { reader ->
+            var plot = ""
+            val episodes = mutableListOf<Pair<String, XtreamEpisode>>()
+            reader.forEachField { name ->
+                when (name) {
+                    "info" -> reader.forEachField {
+                        if (it == "plot")
+                            plot = reader.nextText()?.trim().orEmpty()
+                        else
+                            reader.skipValue()
+                    }
+                    // Either an object with a list for each season or a list of such lists
+                    "episodes" -> reader.forEachValue { season ->
+                        reader.forEachValue { readEpisode(reader, season)?.let(episodes::add) }
+                    }
+                    else -> reader.skipValue()
+                }
+            }
+            val seasons = episodes.groupBy({ it.first }, { it.second })
+                .map { (number, list) -> XtreamSeason(number, list.sortedBy { it.number }) }
+                .sortedBy { it.number.toIntOrNull() ?: Int.MAX_VALUE }
+            XtreamSeries(plot, seasons)
+        }
+
+    private fun readEpisode(reader: JsonReader, outerSeason: String?): Pair<String, XtreamEpisode>? {
+        var id = ""
+        var season = outerSeason
+        var number = 0
+        var title = ""
+        var extension = "mp4"
+        var seconds = 0L
+        reader.forEachField { name ->
+            when (name) {
+                "id" -> id = reader.nextText().orEmpty()
+                "season" -> reader.nextText()?.let { if (it.isNotEmpty()) season = it }
+                "episode_num" -> number = reader.nextText()?.toDoubleOrNull()?.toInt() ?: 0
+                "title" -> title = reader.nextText()?.trim().orEmpty()
+                "container_extension" -> reader.nextText()?.let { if (it.isNotEmpty()) extension = it }
+                "info" -> reader.forEachField {
+                    if (it == "duration_secs")
+                        seconds = reader.nextText()?.toDoubleOrNull()?.toLong() ?: 0
+                    else
+                        reader.skipValue()
+                }
+                else -> reader.skipValue()
+            }
+        }
+        val url = XtreamUrl.create("series", id, extension) ?: return null
+        return (season ?: "1") to XtreamEpisode(url, number, title, seconds * 1000)
+    }
+
+    /** @param action null to get information about the account */
+    private fun <T> request(account: XtreamAccount, action: String?,
+        vararg params: Pair<String, String>, parse: (JsonReader) -> T): T {
+        val uri = Uri.parse(account.server + "/player_api.php").buildUpon()
+            .appendQueryParameter("username", account.user)
+            .appendQueryParameter("password", account.password)
+        if (action != null)
+            uri.appendQueryParameter("action", action)
+        for ((key, value) in params)
+            uri.appendQueryParameter(key, value)
+
+        val connection = open(URL(uri.build().toString()))
+        try {
+            return JsonReader(connection.inputStream.bufferedReader()).use {
+                it.isLenient = true
+                parse(it)
+            }
+        } catch (_: MalformedJsonException) {
+            throw XtreamException(XtreamException.Reason.ANSWER)
+        } catch (_: EOFException) {
+            throw XtreamException(XtreamException.Reason.ANSWER)
+        } catch (_: IllegalStateException) {
+            // unexpected structure
+            throw XtreamException(XtreamException.Reason.ANSWER)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun open(address: URL): HttpURLConnection {
+        var url = address
+        repeat(MAX_REDIRECTS) {
+            val connection = url.openConnection() as? HttpURLConnection
+                ?: throw XtreamException(XtreamException.Reason.ANSWER)
+            connection.connectTimeout = CONNECT_TIMEOUT
+            connection.readTimeout = READ_TIMEOUT
+            // done here since the platform doesn't follow redirects from http to https
+            connection.instanceFollowRedirects = false
+            val code = connection.responseCode
+            if (code == 200)
+                return connection
+            val location = connection.getHeaderField("Location")
+            connection.disconnect()
+            when (code) {
+                301, 302, 303, 307, 308 ->
+                    url = URL(url, location ?: throw XtreamException(XtreamException.Reason.ANSWER))
+                401, 403 -> throw XtreamException(XtreamException.Reason.LOGIN)
+                404 -> throw XtreamException(XtreamException.Reason.ANSWER)
+                else -> throw XtreamException(XtreamException.Reason.SERVER, code)
+            }
+        }
+        throw XtreamException(XtreamException.Reason.ANSWER)
+    }
+
+    fun describeError(context: Context, error: Throwable): String {
+        if (error !is XtreamException)
+            return context.getString(R.string.xtream_error_connect)
+        return when (error.reason) {
+            XtreamException.Reason.LOGIN -> context.getString(R.string.xtream_error_login)
+            XtreamException.Reason.INACTIVE -> context.getString(R.string.xtream_error_inactive)
+            XtreamException.Reason.SERVER -> context.getString(R.string.xtream_error_server, error.code)
+            XtreamException.Reason.ANSWER -> context.getString(R.string.xtream_error_answer)
+        }
+    }
+
+    // The servers are PHP scripts that mix up numbers and strings, and send an empty list in place
+    // of an object. These helpers accept all of that.
+
+    /** @return null if the value isn't a simple one */
+    private fun JsonReader.nextText(): String? = when (peek()) {
+        JsonToken.STRING, JsonToken.NUMBER -> nextString()
+        JsonToken.BOOLEAN -> nextBoolean().toString()
+        JsonToken.BEGIN_ARRAY -> {
+            val parts = mutableListOf<String>()
+            forEachValue { nextText()?.let(parts::add) }
+            parts.joinToString(",").ifEmpty { null }
+        }
+        else -> { skipValue(); null }
+    }
+
+    /** Calls [block] in front of each value of an object or list, which it has to consume. */
+    private inline fun JsonReader.forEachValue(block: (name: String?) -> Unit) {
+        when (peek()) {
+            JsonToken.BEGIN_ARRAY -> {
+                beginArray()
+                while (hasNext())
+                    block(null)
+                endArray()
+            }
+            JsonToken.BEGIN_OBJECT -> {
+                beginObject()
+                while (hasNext())
+                    block(nextName())
+                endObject()
+            }
+            else -> skipValue()
+        }
+    }
+
+    /** Like [forEachValue] for objects, anything else is skipped. */
+    private inline fun JsonReader.forEachField(block: (name: String) -> Unit) {
+        if (peek() != JsonToken.BEGIN_OBJECT) {
+            skipValue()
+            return
+        }
+        beginObject()
+        while (hasNext())
+            block(nextName())
+        endObject()
+    }
+
+    /** Reads a list of objects that have only simple values. */
+    private inline fun JsonReader.forEachObject(block: (Map<String, String?>) -> Unit) {
+        forEachValue {
+            val fields = mutableMapOf<String, String?>()
+            forEachField { fields[it] = nextText() }
+            block(fields)
+        }
+    }
+}

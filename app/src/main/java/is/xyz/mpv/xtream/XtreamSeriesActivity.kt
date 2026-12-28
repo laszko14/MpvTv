@@ -1,0 +1,140 @@
+package `is`.xyz.mpv.xtream
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.doOnLayout
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.bumptech.glide.Glide
+import `is`.xyz.mpv.R
+import `is`.xyz.mpv.Utils
+import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.databinding.ActivityXtreamSeriesBinding
+
+/** Seasons and episodes of a series. */
+class XtreamSeriesActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityXtreamSeriesBinding
+    private lateinit var seasonAdapter: ChipAdapter
+    private lateinit var episodeAdapter: EpisodeAdapter
+    private val loader = XtreamLoader(this)
+
+    private lateinit var name: String
+    private var seasons = emptyList<XtreamSeason>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        name = intent.getStringExtra("name").orEmpty()
+        binding = ActivityXtreamSeriesBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        Utils.handleInsetsAsPadding(binding.root)
+
+        seasonAdapter = ChipAdapter { showSeason(it) }
+        episodeAdapter = EpisodeAdapter(
+            { XtreamPlayer.play(this, it.url, playerTitle(it)) },
+            { XtreamPlayer.showMenu(this, it.url, it.title) { episodeAdapter.updateProgress() } },
+        )
+        with (binding) {
+            title.text = name
+            Glide.with(cover).load(intent.getStringExtra("cover")).centerCrop().into(cover)
+            seasonList.layoutManager = LinearLayoutManager(this@XtreamSeriesActivity,
+                LinearLayoutManager.HORIZONTAL, false)
+            seasonList.adapter = seasonAdapter
+            episodeList.layoutManager = LinearLayoutManager(this@XtreamSeriesActivity)
+            episodeList.adapter = episodeAdapter
+            retryBtn.setOnClickListener { load() }
+        }
+        load()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        episodeAdapter.updateProgress()
+    }
+
+    private fun load() {
+        showState(loading = true)
+        loader.load({
+            val account = XtreamAccountStore.load(this)
+                ?: throw XtreamException(XtreamException.Reason.LOGIN)
+            XtreamClient.getSeries(account, intent.getStringExtra("id")!!)
+        }) { result ->
+            result.onSuccess(::showSeries).onFailure {
+                binding.message.text = XtreamClient.describeError(this, it)
+                showState(message = true, retry = true)
+                binding.retryBtn.requestFocus()
+            }
+        }
+    }
+
+    private fun showState(loading: Boolean = false, message: Boolean = false, retry: Boolean = false) {
+        binding.progress.isVisible = loading
+        binding.message.isVisible = message
+        binding.retryBtn.isVisible = retry
+        binding.seasonList.isVisible = !loading && !message
+        binding.episodeList.isVisible = !loading && !message
+    }
+
+    private fun showSeries(series: XtreamSeries) {
+        binding.plot.text = series.plot
+        seasons = series.seasons.map { season ->
+            season.copy(episodes = season.episodes.map { it.copy(title = cleanTitle(it)) })
+        }
+        if (seasons.isEmpty()) {
+            binding.message.setText(R.string.xtream_no_episodes)
+            showState(message = true)
+            return
+        }
+        val next = findNextEpisode()
+        val season = seasons.indexOfFirst { next in it.episodes }
+        seasonAdapter.set(seasons.map { getString(R.string.xtream_season, it.number) }, season)
+        showState()
+        showSeason(season)
+        val position = seasons[season].episodes.indexOf(next)
+        with (binding.episodeList) {
+            // leaves the previous episode in view
+            (layoutManager as LinearLayoutManager)
+                .scrollToPositionWithOffset((position - 1).coerceAtLeast(0), 0)
+            doOnLayout { findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
+        }
+        binding.seasonList.scrollToPosition(season)
+    }
+
+    private fun showSeason(position: Int) {
+        seasonAdapter.select(position)
+        episodeAdapter.set(seasons[position].episodes)
+        binding.episodeList.scrollToPosition(0)
+    }
+
+    /** The episode to go on with: the last one that was started, or the one after it if it's done. */
+    private fun findNextEpisode(): XtreamEpisode {
+        val all = seasons.flatMap { it.episodes }
+        val entries = all.map { WatchProgress.get(this, it.url.toString()) }
+        val last = entries.indexOfLast { it != null && (it.done || it.position > 0) }
+        if (last == -1)
+            return all.first()
+        return if (entries[last]!!.position > 0) all[last] else all.getOrElse(last + 1) { all[last] }
+    }
+
+    /** Titles often look like "Name of series - S01E02 - Title". */
+    private fun cleanTitle(episode: XtreamEpisode): String {
+        val title = TITLE_PREFIX.replace(episode.title, "").trim(' ', '-', ':', '.', '|')
+        return title.ifEmpty { getString(R.string.xtream_episode, episode.number) }
+    }
+
+    private fun playerTitle(episode: XtreamEpisode): String {
+        val season = seasons.first { episode in it.episodes }.number
+        return "$name S${season.padStart(2, '0')}E${episode.number.toString().padStart(2, '0')} ${episode.title}"
+    }
+
+    companion object {
+        private val TITLE_PREFIX = Regex("^.*\\bS\\d{1,3}\\s?E\\d{1,4}\\b", RegexOption.IGNORE_CASE)
+
+        fun createIntent(context: Context, series: XtreamItem): Intent =
+            Intent(context, XtreamSeriesActivity::class.java)
+                .putExtra("id", series.id)
+                .putExtra("name", series.name)
+                .putExtra("cover", series.cover)
+    }
+}
