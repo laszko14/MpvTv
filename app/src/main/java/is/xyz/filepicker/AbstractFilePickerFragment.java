@@ -17,6 +17,7 @@ import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.fragment.app.Fragment;
 import androidx.loader.app.LoaderManager;
 import androidx.loader.content.Loader;
@@ -236,7 +237,33 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
         if (mPositionMap.containsKey(key))
             layoutManager.scrollToPositionWithOffset(mPositionMap.get(key), 0);
         else
+            goToStart(data);
+    }
+
+    /** Shows a directory that was just entered */
+    private void goToStart(@NonNull List<T> data) {
+        final int index = findStartIndex(data);
+        if (index < 0) {
             layoutManager.scrollToPositionWithOffset(0, 0);
+            return;
+        }
+        final int position = index + 1; // header
+        // leave some of the previous items visible
+        layoutManager.scrollToPositionWithOffset(position, recyclerView.getHeight() / 3);
+        // the view exists only after the next layout
+        OneShotPreDrawListener.add(recyclerView, () -> {
+            RecyclerView.ViewHolder vh = recyclerView.findViewHolderForAdapterPosition(position);
+            if (vh != null)
+                vh.itemView.requestFocus();
+        });
+    }
+
+    /**
+     * @param data contents of a directory that was just entered
+     * @return index of the item to scroll to and focus, -1 to start at the top
+     */
+    protected int findStartIndex(@NonNull List<T> data) {
+        return -1;
     }
 
     /**

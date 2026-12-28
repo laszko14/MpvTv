@@ -17,6 +17,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.util.Log
 import android.media.AudioManager
@@ -31,6 +32,7 @@ import androidx.core.content.ContextCompat
 import android.view.*
 import android.view.ViewGroup.MarginLayoutParams
 import android.widget.Button
+import android.widget.RelativeLayout
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.addCallback
@@ -146,6 +148,13 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
+    // Close the controls after dpad navigation was left alone for a while
+    private val dpadTimeoutRunnable = Runnable {
+        // stays open while paused, resuming starts the timeout again
+        if (btnSelected != -1 && !useAudioUI && !userIsOperatingSeekbar && !psc.pause)
+            deselectDpadButton()
+    }
+
     // Fade out unlock button
     private val fadeRunnable2 = object : Runnable {
         private val listener = object : AnimatorListenerAdapter() {
@@ -187,6 +196,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private var newIntentReplace = false
 
     private var smoothSeekGesture = false
+
+    private var progressLineStyle = ProgressLineStyle()
     /* * */
 
     @SuppressLint("ClickableViewAccessibility")
@@ -195,13 +206,12 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             prevBtn.setOnClickListener { playlistPrev() }
             nextBtn.setOnClickListener { playlistNext() }
             cycleAudioBtn.setOnClickListener { cycleAudio() }
-            cycleSubsBtn.setOnClickListener { cycleSub() }
             rewind60Btn.setOnClickListener { seekBy(-60) }
             rewind30Btn.setOnClickListener { seekBy(-30) }
             playBtn.setOnClickListener { player.cyclePause() }
             forward30Btn.setOnClickListener { seekBy(30) }
             forward60Btn.setOnClickListener { seekBy(60) }
-            cycleDecoderBtn.setOnClickListener { player.cycleHwdec() }
+            progressLineBtn.setOnClickListener { openProgressLineSettings() }
             cycleSpeedBtn.setOnClickListener { cycleSpeed() }
             topLockBtn.setOnClickListener { lockUI() }
             topPiPBtn.setOnClickListener { goIntoPiP() }
@@ -215,10 +225,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
             cycleAudioBtn.setOnLongClickListener { pickAudio(); true }
             cycleSpeedBtn.setOnLongClickListener { pickSpeed(); true }
-            cycleSubsBtn.setOnLongClickListener { pickSub(); true }
             prevBtn.setOnLongClickListener { openPlaylistMenu(pauseForDialog()); true }
             nextBtn.setOnLongClickListener { openPlaylistMenu(pauseForDialog()); true }
-            cycleDecoderBtn.setOnLongClickListener { pickDecoder(); true }
 
             playbackSeekbar.setOnSeekBarChangeListener(seekBarChangeListener)
         }
@@ -529,6 +537,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         this.playlistExitWarning = prefs.getBoolean("playlist_exit_warning", true)
         this.newIntentReplace = prefs.getBoolean("new_intent_replace", false)
         this.smoothSeekGesture = prefs.getBoolean("seek_gesture_smooth", false)
+        this.progressLineStyle = ProgressLineStyle.load(prefs)
+        applyProgressLineStyle()
     }
 
     private fun writeSettings() {
@@ -798,6 +808,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         // remove all callbacks that were to be run for fading
         fadeHandler.removeCallbacks(fadeRunnable)
+        fadeHandler.removeCallbacks(dpadTimeoutRunnable)
         binding.controls.animate().cancel()
         binding.topControls.animate().cancel()
 
@@ -808,6 +819,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         if (binding.controls.visibility != View.VISIBLE) {
             binding.controls.visibility = View.VISIBLE
             binding.topControls.visibility = View.VISIBLE
+            updateProgressLine()
 
             if (this.statsFPS) {
                 updateStats()
@@ -821,6 +833,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         // add a new callback to hide the controls once again
         if (!controlsShouldBeVisible())
             fadeHandler.postDelayed(fadeRunnable, CONTROLS_DISPLAY_TIMEOUT)
+        else if (btnSelected != -1)
+            fadeHandler.postDelayed(dpadTimeoutRunnable, DPAD_CONTROLS_TIMEOUT)
     }
 
     /** Hide controls instantly */
@@ -832,6 +846,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         binding.controls.visibility = View.GONE
         binding.topControls.visibility = View.GONE
         binding.statsTextView.visibility = View.GONE
+        updateProgressLine()
 
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.hide(WindowInsetsCompat.Type.systemBars())
@@ -946,9 +961,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             when (ev.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                     if (ev.action == KeyEvent.ACTION_DOWN) { // activate dpad navigation
-                        btnSelected = 0
-                        updateSelectedDpadButton()
-                        showControls()
+                        selectPlayButton()
                     }
                     return true
                 }
@@ -957,6 +970,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
 
         // this runs when dpad navigation is active:
+        when (ev.keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> showControls() // restart timeout
+        }
         when (ev.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (ev.action == KeyEvent.ACTION_DOWN) { // deactivate dpad navigation
@@ -998,8 +1015,16 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         return false
     }
 
+    /** Open the controls for dpad navigation, starting at the play button */
+    private fun selectPlayButton() {
+        btnSelected = dpadButtons().indexOf(binding.playBtn)
+        updateSelectedDpadButton()
+        showControls()
+    }
+
     /** Leave dpad navigation and fade out the controls */
     private fun deselectDpadButton() {
+        fadeHandler.removeCallbacks(dpadTimeoutRunnable)
         btnSelected = -1
         controlsOpenedByPause = false
         updateSelectedDpadButton()
@@ -1014,11 +1039,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         player.cyclePause()
         if (!pausing || useAudioUI)
             return
-        btnSelected = dpadButtons().indexOf(binding.playBtn)
         controlsOpenedByPause = true
         ignoreOkRelease = true
-        updateSelectedDpadButton()
-        showControls()
+        selectPlayButton()
     }
 
     private fun updateSelectedDpadButton() {
@@ -1370,11 +1393,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         player.cycleSub(); TrackData(player.sid, "sub")
     }
 
-    private fun selectTrack(type: String, get: () -> Int, set: (Int) -> Unit) {
+    private fun selectTrack(type: String, restore: StateRestoreCallback, get: () -> Int, set: (Int) -> Unit) {
         val tracks = player.tracks.getValue(type)
         val selectedMpvId = get()
         val selectedIndex = tracks.indexOfFirst { it.mpvId == selectedMpvId }
-        val restore = pauseForDialog()
 
         with (AlertDialog.Builder(this)) {
             setSingleChoiceItems(tracks.map { it.name }.toTypedArray(), selectedIndex) { dialog, item ->
@@ -1389,10 +1411,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
-    private fun pickAudio() = selectTrack("audio", { player.aid }, { player.aid = it })
+    private fun pickAudio(restore: StateRestoreCallback = pauseForDialog()) =
+        selectTrack("audio", restore, { player.aid }, { player.aid = it })
 
-    private fun pickSub() {
-        val restore = pauseForDialog()
+    private fun pickSub(restore: StateRestoreCallback) {
         val impl = SubTrackDialog(player)
         lateinit var dialog: AlertDialog
         impl.listener = { it, secondary ->
@@ -1456,9 +1478,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         dialog.show()
     }
 
-    private fun pickDecoder() {
-        val restore = pauseForDialog()
-
+    private fun pickDecoder(restore: StateRestoreCallback) {
         val items = mutableListOf(
             Pair("HW (mediacodec-copy)", "mediacodec-copy"),
             Pair("SW", "no")
@@ -1481,14 +1501,24 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         player.cycleSpeed()
     }
 
-    private fun pickSpeed() {
+    private fun pickSpeed(restore: StateRestoreCallback = pauseForDialog()) {
         // TODO: replace this with SliderPickerDialog
         val picker = SpeedPickerDialog()
 
-        val restore = pauseForDialog()
         genericPickerDialog(picker, R.string.title_speed_dialog, "speed") {
             restore()
         }
+    }
+
+    private fun openProgressLineSettings() {
+        val restore = pauseForDialog()
+        val dialog = ProgressLineDialog(this, progressLineStyle) {
+            progressLineStyle = it
+            it.save(getDefaultSharedPreferences(applicationContext))
+            applyProgressLineStyle()
+        }
+        dialog.setOnDismissListener { restore() }
+        dialog.show()
     }
 
     private fun goIntoPiP() {
@@ -1512,7 +1542,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     data class MenuItem(@IdRes val idRes: Int, val handler: () -> Boolean)
     private fun genericMenu(
             @LayoutRes layoutRes: Int, buttons: List<MenuItem>, hiddenButtons: Set<Int>,
-            restoreState: StateRestoreCallback) {
+            restoreState: StateRestoreCallback, labels: Map<Int, String> = emptyMap()) {
         lateinit var dialog: AlertDialog
 
         val builder = AlertDialog.Builder(this)
@@ -1528,6 +1558,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             }
         }
 
+        labels.forEach { (id, text) -> dialogView.findViewById<Button>(id).text = text }
         hiddenButtons.forEach { dialogView.findViewById<View>(it).isVisible = false }
 
         if (Utils.visibleChildren(dialogView) == 0) {
@@ -1564,6 +1595,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         /******/
         val hiddenButtons = mutableSetOf<Int>()
         val buttons: MutableList<MenuItem> = mutableListOf(
+                MenuItem(R.id.audioTrackBtn) { pickAudio(restoreState); false },
+                MenuItem(R.id.subTrackBtn) { pickSub(restoreState); false },
+                MenuItem(R.id.decoderBtn) { pickDecoder(restoreState); false },
+                MenuItem(R.id.speedBtn) { pickSpeed(restoreState); false },
                 MenuItem(R.id.audioBtn) {
                     openFilePickerFor(RCODE_EXTERNAL_AUDIO, R.string.open_external_audio) { result, data ->
                         addExternalThing("audio-add", result, data)
@@ -1626,9 +1661,27 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             hiddenButtons.add(R.id.backgroundBtn)
         if ((MPVLib.getPropertyInt("chapter-list/count") ?: 0) == 0)
             hiddenButtons.add(R.id.rowChapter)
+        if (useAudioUI)
+            hiddenButtons.addAll(arrayOf(R.id.subTrackBtn, R.id.decoderBtn))
+
+        // show what is currently selected
+        fun trackName(type: String, id: Int) =
+            player.tracks.getValue(type).firstOrNull { it.mpvId == id }?.name
+                ?: getString(R.string.track_off)
+        val decoder = when (player.hwdecActive) {
+            "mediacodec" -> "HW+"
+            "no" -> "SW"
+            else -> "HW"
+        }
+        val labels = mapOf(
+            R.id.audioTrackBtn to (R.string.track_audio to trackName("audio", player.aid)),
+            R.id.subTrackBtn to (R.string.track_subs to trackName("sub", player.sid)),
+            R.id.decoderBtn to (R.string.menu_decoder to decoder),
+            R.id.speedBtn to (R.string.menu_speed to getString(R.string.ui_speed, psc.speed)),
+        ).mapValues { (_, v) -> getString(R.string.menu_value, getString(v.first), v.second) }
         /******/
 
-        genericMenu(R.layout.dialog_top_menu, buttons, hiddenButtons, restoreState)
+        genericMenu(R.layout.dialog_top_menu, buttons, hiddenButtons, restoreState, labels)
     }
 
     private fun genericPickerDialog(
@@ -1784,7 +1837,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         updateAudioUI()
         updateOrientation()
         updateMetadataDisplay()
-        updateDecoderButton()
         updateSpeedButton()
         updatePlaylistButtons()
         player.loadTracks()
@@ -1793,9 +1845,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun updateAudioUI() {
         val audioButtons = arrayOf(R.id.prevBtn, R.id.cycleAudioBtn, R.id.playBtn,
                 R.id.cycleSpeedBtn, R.id.nextBtn)
-        val videoButtons = arrayOf(R.id.cycleAudioBtn, R.id.cycleSubsBtn, R.id.rewind60Btn,
-                R.id.rewind30Btn, R.id.playBtn, R.id.forward30Btn, R.id.forward60Btn,
-                R.id.cycleDecoderBtn, R.id.cycleSpeedBtn)
+        val videoButtons = arrayOf(R.id.buttonSpacer, R.id.rewind60Btn, R.id.rewind30Btn,
+                R.id.playBtn, R.id.forward30Btn, R.id.forward60Btn, R.id.progressLineBtn)
 
         val shouldUseAudioUI = isPlayingAudioOnly()
         if (shouldUseAudioUI == useAudioUI)
@@ -1887,11 +1938,37 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         updateProgressLine()
     }
 
-    /** Thin line at the bottom of the screen, only for video with a known duration */
+    private fun applyProgressLineStyle() {
+        val style = progressLineStyle
+        with (binding.progressLine) {
+            updateLayoutParams<RelativeLayout.LayoutParams> {
+                height = Utils.convertDp(this@MPVActivity, style.thickness.toFloat())
+                val atTop = style.position == ProgressLineStyle.Position.TOP
+                removeRule(if (atTop) RelativeLayout.ALIGN_PARENT_BOTTOM else RelativeLayout.ALIGN_PARENT_TOP)
+                addRule(if (atTop) RelativeLayout.ALIGN_PARENT_TOP else RelativeLayout.ALIGN_PARENT_BOTTOM)
+            }
+            alpha = 1f - style.transparency / 100f
+            progressTintList = ColorStateList.valueOf(style.color.value)
+            progressBackgroundTintList = ColorStateList.valueOf(
+                if (style.background)
+                    ContextCompat.getColor(this@MPVActivity, R.color.watch_progress_bg)
+                else
+                    Color.TRANSPARENT
+            )
+        }
+        updateProgressLine()
+    }
+
+    /** Thin line at the edge of the screen, only for video with a known duration */
     private fun updateProgressLine() {
         val duration = psc.durationSec
         val inPiP = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
-        val visible = duration > 0 && !useAudioUI && !inPiP
+        val wanted = when (progressLineStyle.visibility) {
+            ProgressLineStyle.Visibility.ALWAYS -> true
+            ProgressLineStyle.Visibility.WITH_CONTROLS -> binding.controls.isVisible
+            ProgressLineStyle.Visibility.NEVER -> false
+        }
+        val visible = wanted && duration > 0 && !useAudioUI && !inPiP
         binding.progressLine.visibility = if (visible) View.VISIBLE else View.GONE
         if (visible) {
             binding.progressLine.max = duration
@@ -1904,20 +1981,14 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         binding.playBtn.setImageResource(r)
         if (!paused && controlsOpenedByPause)
             deselectDpadButton()
+        else if (!paused && btnSelected != -1 && !lockedUI)
+            showControls() // start the timeout
 
         updatePiPParams()
         if (paused) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
-
-    private fun updateDecoderButton() {
-        binding.cycleDecoderBtn.text = when (player.hwdecActive) {
-            "mediacodec" -> "HW+"
-            "no" -> "SW"
-            else -> "HW"
         }
     }
 
@@ -2070,7 +2141,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         when (property) {
             "track-list" -> player.loadTracks()
             "current-tracks/audio/selected", "current-tracks/video/image" -> updateAudioUI()
-            "hwdec-current" -> updateDecoderButton()
         }
         if (metaUpdated)
             updateMetadataDisplay()
@@ -2379,6 +2449,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         private const val TAG = "mpv"
         // how long should controls be displayed on screen (ms)
         private const val CONTROLS_DISPLAY_TIMEOUT = 1500L
+        // same, but while the remote control is used to navigate them (ms)
+        private const val DPAD_CONTROLS_TIMEOUT = 4000L
         // how long controls fade to disappear (ms)
         private const val CONTROLS_FADE_DURATION = 500L
         // how far the arrow and the rewind/forward keys of a remote seek (s)

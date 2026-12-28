@@ -147,21 +147,21 @@
                 android:gravity="center"
                 android:orientation="horizontal">
 
+                <!-- the audio and speed buttons are only used for audio, see updateAudioUI() -->
                 <ImageButton
                     android:id="@+id/cycleAudioBtn"
                     style="?buttonBarButtonStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:visibility="gone"
                     app:srcCompat="@drawable/ic_audiotrack_black_24dp"
                     app:tint="@color/tint_normal" />
 
-                <ImageButton
-                    android:id="@+id/cycleSubsBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:srcCompat="@drawable/ic_subtitles_black_24dp"
-                    app:tint="@color/tint_normal" />
+                <!-- as wide as progressLineBtn, keeps the play button in the middle -->
+                <Space
+                    android:id="@+id/buttonSpacer"
+                    android:layout_width="64dp"
+                    android:layout_height="0dp" />
 
                 <ImageButton
                     android:id="@+id/rewind60Btn"
@@ -204,19 +204,21 @@
                     app:srcCompat="@drawable/ic_forward_60"
                     app:tint="@color/tint_normal" />
 
-                <Button
-                    android:id="@+id/cycleDecoderBtn"
+                <ImageButton
+                    android:id="@+id/progressLineBtn"
                     style="?buttonBarButtonStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="@android:color/white"
-                    tools:text="HW+" />
+                    android:contentDescription="@string/progress_line_title"
+                    app:srcCompat="@drawable/ic_progress_line_settings"
+                    app:tint="@color/tint_normal" />
 
                 <Button
                     android:id="@+id/cycleSpeedBtn"
                     style="?buttonBarButtonStyle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:visibility="gone"
                     android:textColor="@android:color/white"
                     tools:text="1.00X" />
 

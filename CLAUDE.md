@@ -9,10 +9,10 @@
 - Brak testów.
 
 ## Mapa (J = app/src/main/java/is/xyz/mpv)
-- Odtwarzacz: `J/MPVActivity.kt` (ok. 2200 linii), `MPVView.kt`, `BaseMPVView.kt`, `TouchGestures.kt`, `KeyMapping.kt`, `BackgroundPlaybackService.kt`, `SeekIndicator.kt` (animacja przewijania, wywołuje ją `seekBy`).
+- Odtwarzacz: `J/MPVActivity.kt` (ok. 2200 linii), `MPVView.kt`, `BaseMPVView.kt`, `TouchGestures.kt`, `KeyMapping.kt`, `BackgroundPlaybackService.kt`, `SeekIndicator.kt` (animacja przewijania, wywołuje ją `seekBy`), `ProgressLineStyle.kt` i `ProgressLineDialog.kt` (wygląd paska postępu i panel jego ustawień).
 - Ekran główny: `J/MainScreenFragment.kt`, wybór plików: `J/FilePickerActivity.kt`.
 - Ustawienia: `J/preferences/`, układ w `app/src/main/res/xml/pref_*.xml`.
-- SMB (biblioteka smbj): `J/smb/`. `SmbHomeFragment.kt` i `SmbTileAdapter.kt` (kafelki z zawartością udziału na ekranie głównym), `SmbClient.kt` (połączenie), `SmbStream.kt` (odczyt dla mpv), `SmbPickerFragment.kt` (przeglądanie), `SmbSettingsDialog.kt` i `SmbAccountStore.kt` (dane logowania), `SubtitleFinder.kt` (napisy obok filmu).
+- SMB (biblioteka smbj): `J/smb/`. `SmbHomeFragment.kt` i `SmbTileAdapter.kt` (kafelki z zawartością udziału na ekranie głównym), `SmbClient.kt` (połączenie), `SmbStream.kt` (odczyt dla mpv), `SmbPickerFragment.kt` (przeglądanie, `findStartIndex` staje na pierwszym nieobejrzanym filmie), `SmbSettingsDialog.kt` i `SmbAccountStore.kt` (dane logowania), `SubtitleFinder.kt` (napisy obok filmu).
 - Filmy i seriale z konta Xtream Codes: `J/xtream/`. `XtreamClient.kt` (zapytania), `XtreamLibraryFragment.kt` (okładki i logowanie na ekranie głównym), `XtreamFoldersActivity.kt`, `XtreamSeriesActivity.kt`. `XtreamLibrary.kt` (wybór, sortowanie, szukanie), `XtreamItemCache.kt` (listy zapisane na dysku; zwiększ `FORMAT` po zmianie `TitleName`), `MyList.kt` (Moja Lista), `XtreamMovieActivity.kt`, `XtreamSearchActivity.kt`, `XtreamSortDialog.kt`. Informacje o tytułach: `TitleIndexer.kt` zbiera je w tle z `TmdbClient.kt` (gatunki, opisy, okładki) i `ImdbRatings.kt` (oceny) do bazy `TitleStore.kt`, a `TitleName.kt` czyści nazwy od dostawcy. Odtwarzacz dostaje `xtream://movie/<id>.<ext>`, a prawdziwy adres podstawia `MPVActivity.resolveXtreamUrl`, bo zawiera login i hasło.
 - Kod natywny: `app/src/main/jni/`; `smb.cpp` podłącza protokół `smbj://` przez stream_cb. Deklaracje JNI: `J/MPVLib.kt`.
 - Teksty: każdy nowy tekst w `res/values` (EN) i `res/values-pl` (PL).
