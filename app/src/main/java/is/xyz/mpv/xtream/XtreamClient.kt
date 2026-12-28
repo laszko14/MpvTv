@@ -125,7 +125,8 @@ object XtreamClient {
             fun get(vararg names: String) =
                 names.firstNotNullOfOrNull { name -> info[name]?.trim()?.ifEmpty { null } }.orEmpty()
             XtreamMovieInfo(get("plot", "description"), get("genre"), get("director"),
-                get("cast", "actors"), (get("duration_secs").toDoubleOrNull()?.toLong() ?: 0) * 1000)
+                get("cast", "actors"), (get("duration_secs").toDoubleOrNull()?.toLong() ?: 0) * 1000,
+                get("tmdb_id", "tmdb").toLongOrNull() ?: 0)
         }
 
     fun getSeries(account: XtreamAccount, id: String) =

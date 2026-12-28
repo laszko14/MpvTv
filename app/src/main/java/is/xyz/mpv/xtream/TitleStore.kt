@@ -28,7 +28,7 @@ data class TitleDetails(val originalName: String, val plot: String, val director
  * nothing in here that isn't public.
  */
 class TitleStore private constructor(context: Context) :
-    SQLiteOpenHelper(context, "titles.db", null, 1) {
+    SQLiteOpenHelper(context, "titles.db", null, 2) {
     private val infos = ConcurrentHashMap<String, TitleInfo>()
     private var loaded = false
 
@@ -43,9 +43,8 @@ class TitleStore private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // everything can be requested again
-        db.execSQL("DROP TABLE titles")
-        onCreate(db)
+        // since version 2 more titles are recognized, so the unknown ones are looked up again
+        db.execSQL("DELETE FROM titles WHERE tmdb = 0")
     }
 
     /** Has to be called once before [get], not on the UI thread. */

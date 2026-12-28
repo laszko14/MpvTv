@@ -23,6 +23,16 @@ object TmdbClient {
     // shorter names are too likely to be part of others
     private const val MIN_PARTIAL_NAME = 5
 
+    private const val MAX_NAME_REQUESTS = 3
+
+    private val DOTS = Regex("[._]+")
+    private val BRACKETS = Regex("\\([^()]*\\)|\\[[^\\[\\]]*]")
+    private val FINAL_YEAR = Regex("(.+?)[\\s,]+((?:19|20)\\d{2})")
+    private val CONJUNCTIONS = setOf("and", "i")
+    private val ARTICLES = setOf("the", "a", "an")
+    private val NUMERALS = mapOf("ii" to "2", "iii" to "3", "iv" to "4", "v" to "5", "vi" to "6",
+        "vii" to "7", "viii" to "8", "ix" to "9")
+
     /** Replaced in tests */
     internal var api = API
     internal var key = BuildConfig.TMDB_KEY
@@ -32,17 +42,21 @@ object TmdbClient {
     fun getPosterUrl(path: String) = "https://image.tmdb.org/t/p/w342$path"
 
     /** @return information with a [TitleInfo.tmdbId] of 0 if TMDB doesn't know this title */
-    fun find(item: XtreamItem): Pair<TitleInfo, TitleDetails> {
-        val type = if (item.kind == XtreamKind.MOVIES) "movie" else "tv"
-        var json = if (item.tmdbId > 0) getDetails(type, item.tmdbId, "pl-PL") else null
-        if (json == null)
-            json = search(type, item)?.let { getDetails(type, it, "pl-PL") }
-        try {
-            return parse(type, json ?: JSONObject())
-        } catch (_: JSONException) {
-            throw IOException("unexpected answer")
-        }
+    fun find(item: XtreamItem): Pair<TitleInfo, TitleDetails> =
+        (if (item.tmdbId > 0) get(item.kind, item.tmdbId) else null)
+            ?: search(getType(item.kind), item)?.let { get(item.kind, it) }
+            ?: unknown()
+
+    /** @return null if there is no title with this ID */
+    fun get(kind: XtreamKind, id: Long): Pair<TitleInfo, TitleDetails>? {
+        val type = getType(kind)
+        return getDetails(type, id, "pl-PL")?.let { parse(type, it) }
     }
+
+    /** What is saved for a title that can't be found */
+    fun unknown() = parse("movie", JSONObject())
+
+    private fun getType(kind: XtreamKind) = if (kind == XtreamKind.MOVIES) "movie" else "tv"
 
     private fun getDetails(type: String, id: Long, language: String) =
         request("$type/$id", "language" to language, "append_to_response" to "credits,external_ids")
@@ -78,24 +92,83 @@ object TmdbClient {
 
     private class Candidate(val id: Long, val names: List<String>, val year: Int, val votes: Int)
 
+    /** @param certain whether both the name and year are what the provider wrote */
+    private data class Variant(val name: String, val year: Int, val certain: Boolean)
+
     /** Prefers finding nothing over finding the wrong title. */
     private fun search(type: String, item: XtreamItem): Long? {
-        // some providers write the names in two languages
-        val names = (listOf(item.name) + item.name.split(" / ")).distinct()
-        for (name in names) {
-            val wanted = TitleName.normalize(name)
-            val polish = search(type, name, item.year, "pl-PL")
-            findExact(polish, wanted, item.year)?.let { return it.id }
+        val answers = mutableMapOf<Triple<String, Int, String>, List<Candidate>>()
+        fun request(name: String, year: Int, language: String) =
+            answers.getOrPut(Triple(name, year, language)) { search(type, name, year, language) }
+
+        val variants = getVariants(item)
+        for ((name, year) in variants) {
+            val wanted = simplify(name)
+            val polish = request(name, year, "pl-PL")
+            findExact(polish, wanted, year)?.let { return it.id }
             // the answer has only the name in the requested language and the original one
             if (polish.isNotEmpty())
-                findExact(search(type, name, item.year, "en-US"), wanted, item.year)?.let { return it.id }
-            findSimilar(polish, wanted, item.year)?.let { return it.id }
+                findExact(request(name, year, "en-US"), wanted, year)?.let { return it.id }
             // years often differ by one between countries
-            if (item.year != 0)
-                findExact(search(type, name, 0, "pl-PL"), wanted, item.year)?.let { return it.id }
+            if (year != 0)
+                findExact(request(name, 0, "pl-PL"), wanted, year)?.let { return it.id }
+        }
+        // no title has exactly this name, so these are less reliable
+        for ((name, year) in variants.filter { it.certain }) {
+            val wanted = simplify(name)
+            val list = request(name, year, "pl-PL")
+            findByOtherNames(type, (list + request(name, 0, "pl-PL")).distinctBy { it.id }, wanted, year)
+                ?.let { return it }
+            findSimilar(list, wanted, year)?.let { return it.id }
         }
         return null
     }
+
+    /** What to search for, the most likely ones first */
+    private fun getVariants(item: XtreamItem): List<Variant> {
+        val name = item.name
+        val out = mutableListOf(Variant(name, item.year, true), Variant(name.replace(DOTS, " "), item.year, true))
+        var plain = out.last().name
+        var year = item.year
+        // The year can also be a part of the title
+        if (year == 0) {
+            FINAL_YEAR.matchEntire(plain)?.let {
+                plain = it.groupValues[1]
+                year = it.groupValues[2].toInt()
+                out.add(Variant(plain, year, false))
+            }
+        }
+        out.add(Variant(plain.replace(BRACKETS, " "), year, false))
+        // some providers write the names in two languages
+        var parts = plain.split(" / ", " | ")
+        // a part of the name could be a different movie, the year makes that unlikely
+        if (year != 0)
+            parts = parts + plain.split(" - ")
+        parts.mapTo(out) { Variant(it, year, false) }
+        return out.map { it.copy(name = it.name.trim()) }.filter { it.name.isNotEmpty() }
+            .distinctBy { it.name to it.year }
+    }
+
+    /** Like [TitleName.normalize] but also the same for "Rocky II" and "Rocky 2", or "and" and "&" */
+    private fun simplify(name: String): String {
+        val words = TitleName.toWords(name).split(' ')
+        val kept = words.filterIndexed { i, word -> word !in CONJUNCTIONS && (i > 0 || word !in ARTICLES) }
+            .map { NUMERALS[it] ?: it }
+        return kept.joinToString("").ifEmpty { TitleName.normalize(name) }
+    }
+
+    /** Compares with the names in all languages, which have to be requested for each title. */
+    private fun findByOtherNames(type: String, list: List<Candidate>, name: String, year: Int): Long? =
+        list.filter { year == 0 || abs(it.year - year) <= 1 }.take(MAX_NAME_REQUESTS).firstOrNull {
+            val json = request("$type/${it.id}", "append_to_response" to "alternative_titles,translations")
+            val other = json?.optJSONObject("alternative_titles")
+            val names = (other?.optJSONArray("titles") ?: other?.optJSONArray("results")).objects()
+                .map { title -> title.text("title") } +
+                json?.optJSONObject("translations")?.optJSONArray("translations").objects()
+                    .mapNotNull { translation -> translation.optJSONObject("data") }
+                    .map { data -> data.text("title").ifEmpty { data.text("name") } }
+            names.any { it.isNotEmpty() && simplify(it) == name }
+        }?.id
 
     private fun findExact(list: List<Candidate>, name: String, year: Int): Candidate? {
         val matching = list.filter { name in it.names }
@@ -125,7 +198,7 @@ object TmdbClient {
             Candidate(it.optLong("id"),
                 listOf("title", "original_title", "name", "original_name")
                     .map { field -> it.text(field) }.filter { text -> text.isNotEmpty() }
-                    .map { text -> TitleName.normalize(text) },
+                    .map { text -> simplify(text) },
                 it.text(if (type == "movie") "release_date" else "first_air_date").take(4).toIntOrNull() ?: 0,
                 it.optInt("vote_count"))
         }.filter { it.id != 0L }

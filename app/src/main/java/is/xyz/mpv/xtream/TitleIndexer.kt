@@ -76,7 +76,7 @@ object TitleIndexer {
         store.load()
         if (store[item] == null && TmdbClient.isAvailable && !keyRefused) {
             try {
-                lookUp(store, item)
+                lookUp(context, store, item)
             } catch (e: IOException) {
                 Log.w(TAG, "Failed to look up a title: ${e.javaClass.simpleName}")
             } catch (e: SQLException) {
@@ -86,9 +86,26 @@ object TitleIndexer {
         return store.getDetails(item)
     }
 
-    private fun lookUp(store: TitleStore, item: XtreamItem) {
+    /** The provider often knows more about a single movie than what is in the list. */
+    private fun lookUpAtProvider(context: Context, item: XtreamItem): Pair<TitleInfo, TitleDetails>? {
+        val provided = try {
+            XtreamAccountStore.load(context)?.let { XtreamClient.getMovieInfo(it, item.id) }
+        } catch (_: IOException) {
+            null
+        } ?: return null
+        val found = if (provided.tmdbId > 0) TmdbClient.get(item.kind, provided.tmdbId) else null
+        if (found != null)
+            return found
+        val (info, details) = TmdbClient.unknown()
+        return info.copy(genres = Genre.fromNames(provided.genres)) to details
+    }
+
+    private fun lookUp(context: Context, store: TitleStore, item: XtreamItem) {
         try {
-            val (info, details) = TmdbClient.find(item)
+            var found = TmdbClient.find(item)
+            if (found.first.tmdbId == 0L && item.kind == XtreamKind.MOVIES)
+                found = lookUpAtProvider(context, item) ?: found
+            val (info, details) = found
             // keep showing the old rating until there is a new one
             val old = store[item]?.takeIf { it.imdbId == info.imdbId }
             store.save(item, if (old == null) info else
@@ -135,7 +152,7 @@ object TitleIndexer {
                 continue
             }
             try {
-                lookUp(store, item)
+                lookUp(context, store, item)
                 synchronized(this) { errors = 0 }
             } catch (e: IOException) {
                 // tried again when the list is opened the next time
