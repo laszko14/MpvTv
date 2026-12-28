@@ -216,4 +216,12 @@
     <string name="smb_error_share">Na komputerze nie ma udziału o tej nazwie.</string>
     <string name="smb_error_access">Ten użytkownik nie ma dostępu do tego folderu.</string>
     <string name="smb_error_other">Komputer zgłosił błąd: %s</string>
+
+    <!-- Postęp oglądania na liście plików -->
+    <string name="watch_done">Obejrzane</string>
+    <string name="watch_progress">%1$s / %2$s</string>
+    <string name="watch_time_minutes">%1$dmin</string>
+    <string name="watch_time_hours">%1$dh %2$dmin</string>
+    <string name="watch_mark_done">Oznacz jako obejrzane</string>
+    <string name="watch_mark_not_done">Oznacz jako nieobejrzane</string>
 </resources>

@@ -7,6 +7,7 @@
 package is.xyz.filepicker;
 
 import is.xyz.mpv.R;
+import is.xyz.mpv.WatchProgress;
 
 import android.content.Context;
 import android.content.res.TypedArray;
@@ -14,6 +15,8 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.loader.app.LoaderManager;
 import androidx.loader.content.Loader;
@@ -22,6 +25,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.io.File;
@@ -301,6 +305,17 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
         vh.file = data;
         vh.icon.setVisibility(isDir(data) ? View.VISIBLE : View.GONE);
         vh.text.setText(getName(data));
+        if (vh instanceof AbstractFilePickerFragment.FileViewHolder)
+            ((FileViewHolder) vh).updateProgress();
+    }
+
+    /**
+     * @param path file in the list
+     * @return the path that mpv will be given to play this file, null if progress isn't available
+     */
+    @Nullable
+    protected String getProgressKey(@NonNull T path) {
+        return null;
     }
 
 
@@ -447,6 +462,33 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
         return false;
     }
 
+    /**
+     * Called when a file is long clicked. Shows a menu with actions for it.
+     *
+     * @param viewHolder for the clicked view
+     * @return true if the callback consumed the long click, false otherwise.
+     */
+    protected boolean onLongClickFile(@NonNull FileViewHolder viewHolder) {
+        final T file = viewHolder.file;
+        final String key = getProgressKey(file);
+        if (key == null)
+            return false;
+        final Context context = viewHolder.itemView.getContext();
+        final CharSequence[] items = {
+                getString(R.string.watch_mark_done), getString(R.string.watch_mark_not_done)
+        };
+        new AlertDialog.Builder(context)
+                .setTitle(getName(file))
+                .setItems(items, (dialog, which) -> {
+                    WatchProgress.setDone(context, key, which == 0);
+                    // the view could show a different file by now
+                    if (viewHolder.file == file)
+                        viewHolder.updateProgress();
+                })
+                .show();
+        return true;
+    }
+
     public void onChangePath(T file) {
         // No default implementation
     }
@@ -527,8 +569,29 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
 
     public class FileViewHolder extends DirViewHolder {
 
+        private final View done;
+        private final TextView progressText;
+        private final ProgressBar progressBar;
+
         public FileViewHolder(View v) {
             super(v);
+            done = v.findViewById(R.id.item_done);
+            progressText = (TextView) v.findViewById(R.id.item_progress_text);
+            progressBar = (ProgressBar) v.findViewById(R.id.item_progress_bar);
+        }
+
+        void updateProgress() {
+            String key = getProgressKey(file);
+            WatchProgress.Entry entry =
+                    key == null ? null : WatchProgress.get(itemView.getContext(), key);
+            done.setVisibility(entry != null && entry.getDone() ? View.VISIBLE : View.GONE);
+            boolean partial = entry != null && entry.getPosition() > 0 && entry.getDuration() > 0;
+            progressText.setVisibility(partial ? View.VISIBLE : View.GONE);
+            progressBar.setVisibility(partial ? View.VISIBLE : View.GONE);
+            if (partial) {
+                progressText.setText(WatchProgress.format(progressText.getContext(), entry));
+                progressBar.setProgress((int) (entry.getPosition() * progressBar.getMax() / entry.getDuration()));
+            }
         }
 
         /**
@@ -547,7 +610,7 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
          * @param v The view that was clicked.
          */
         @Override
-        public boolean onLongClick(View v) { return false; }
+        public boolean onLongClick(View v) { return onLongClickFile(this); }
     }
 
 }

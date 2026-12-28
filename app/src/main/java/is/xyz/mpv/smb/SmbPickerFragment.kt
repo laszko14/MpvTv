@@ -32,6 +32,7 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
     override fun pathToString(path: SmbPath) = path.toUrl()
     override fun pathFromString(path: String) = SmbPath.fromUrl(path, true)
     override fun getRoot() = SmbClient.root
+    override fun getProgressKey(path: SmbPath) = path.toUrl()
 
     override fun onClickCheckable(view: View, vh: FileViewHolder) {
         mListener.onDocumentPicked(Uri.parse(vh.file.toUrl()), false)

@@ -232,4 +232,12 @@
     <string name="smb_error_share">There is no share with this name on the computer.</string>
     <string name="smb_error_access">This user has no access to this folder.</string>
     <string name="smb_error_other">The computer reported an error: %s</string>
+
+    <!-- Watch progress in the file list -->
+    <string name="watch_done">Watched</string>
+    <string name="watch_progress">%1$s / %2$s</string>
+    <string name="watch_time_minutes">%1$dmin</string>
+    <string name="watch_time_hours">%1$dh %2$dmin</string>
+    <string name="watch_mark_done">Mark as watched</string>
+    <string name="watch_mark_not_done">Mark as not watched</string>
 </resources>
