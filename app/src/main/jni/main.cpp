@@ -16,6 +16,7 @@ extern "C" {
 #include "log.h"
 #include "jni_utils.h"
 #include "event.h"
+#include "smb.h"
 
 #define ARRAYLEN(a) (sizeof(a)/sizeof(a[0]))
 
@@ -74,6 +75,10 @@ jni_func(void, init) {
 
     if (mpv_initialize(g_mpv) < 0)
         die("mpv init failed");
+
+    register_smb_protocol(env);
+    // lets the app add subtitles before the tracks are selected
+    mpv_hook_add(g_mpv, 0, "on_load", 0);
 
     g_event_thread_request_exit = false;
     if (pthread_create(&event_thread_id, NULL, event_thread, NULL) != 0)

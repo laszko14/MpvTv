@@ -53,6 +53,10 @@ import androidx.media.AudioManagerCompat
 import java.io.File
 import java.lang.IllegalArgumentException
 import kotlin.math.roundToInt
+import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbPath
+import `is`.xyz.mpv.smb.SubtitleFinder
+import java.util.Locale
 
 typealias ActivityResultCallback = (Int, Intent?) -> Unit
 typealias StateRestoreCallback = () -> Unit
@@ -302,6 +306,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             return
         }
 
+        SmbAccountStore.apply(this)
+
         player.addObserver(this)
         player.initialize(filesDir.path, cacheDir.path)
         player.playFile(filepath)
@@ -502,7 +508,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             0
         this.backgroundPlayMode = getString("background_play", R.string.pref_background_play_default)
         this.noUIPauseMode = getString("no_ui_pause", R.string.pref_no_ui_pause_default)
-        this.shouldSavePosition = prefs.getBoolean("save_position", false)
+        this.shouldSavePosition = prefs.getBoolean("save_position", true)
         if (this.autoRotationMode != "manual") // don't reset
             this.autoRotationMode = getString("auto_rotation", R.string.pref_auto_rotation_default)
         this.controlsAtBottom = prefs.getBoolean("bottom_controls", true)
@@ -2003,7 +2009,32 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         eventUiHandler.post { eventPropertyUi(property, value, metaUpdated) }
     }
 
+    /**
+     * Adds subtitles that lie next to a video on the network.
+     * @warning Call from event thread, not UI thread
+     */
+    private fun addSmbSubtitles() {
+        val url = MPVLib.getPropertyString("stream-open-filename") ?: return
+        if (!SmbPath.isSmbUrl(url))
+            return
+        try {
+            val slang = MPVLib.getPropertyString("slang") ?: ""
+            val languages = listOf(Locale.getDefault().language) + slang.split(',')
+            val subs = SubtitleFinder().find(SmbPath.fromUrl(url, false), languages)
+            subs.forEachIndexed { i, sub ->
+                MPVLib.command(arrayOf("sub-add", sub.toUrl(), if (i == 0) "select" else "auto"))
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to look for subtitles", e)
+        }
+    }
+
     override fun event(eventId: Int) {
+        if (eventId == MpvEvent.MPV_EVENT_HOOK) {
+            addSmbSubtitles()
+            return
+        }
+
         if (eventId == MpvEvent.MPV_EVENT_END_FILE) {
             psc.eof()
             updateMediaSession()

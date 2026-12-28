@@ -98,6 +98,11 @@ void *event_thread(void *arg)
             mp_property = (mpv_event_property*)mp_event->data;
             sendPropertyUpdateToJava(env, mp_property);
             break;
+        case MPV_EVENT_HOOK:
+            // mpv waits until the hook is continued
+            sendEventToJava(env, mp_event->event_id);
+            mpv_hook_continue(g_mpv, ((mpv_event_hook*)mp_event->data)->id);
+            break;
         default:
             ALOGV("event: %s\n", mpv_event_name(mp_event->event_id));
             sendEventToJava(env, mp_event->event_id);

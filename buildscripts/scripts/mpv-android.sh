@@ -47,7 +47,9 @@ printf '%s\n' \
 	"ndkVersion=$v_ndk_n" "ndkRoot=$ANDROID_NDK_ROOT" >ndk.properties
 
 
-if [ -n "$DONT_BUILD_RELEASE" ]; then
+if [ -n "$GRADLE_TASKS" ]; then
+	./gradlew $GRADLE_TASKS
+elif [ -n "$DONT_BUILD_RELEASE" ]; then
 	./gradlew assembleDebug
 else
 	./gradlew assembleDebug assembleRelease

@@ -2,6 +2,8 @@ package `is`.xyz.mpv
 
 import `is`.xyz.filepicker.DocumentPickerFragment
 import `is`.xyz.mpv.preferences.PreferenceActivity
+import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbSettingsDialog
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -82,6 +84,12 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
 
         Utils.handleInsetsAsPadding(binding.root)
 
+        binding.smbBtn.setOnClickListener {
+            if (SmbAccountStore.load(requireContext()) == null)
+                SmbSettingsDialog.show(requireContext()) { openSmbPicker() }
+            else
+                openSmbPicker()
+        }
         binding.docBtn.setOnClickListener {
             try {
                 documentTreeOpener.launch(null)
@@ -121,6 +129,16 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
         }
 
         onConfigurationChanged(view.resources.configuration)
+    }
+
+    private fun openSmbPicker() {
+        saveChoice("smb")
+        val i = Intent(context, FilePickerActivity::class.java)
+        i.putExtra("skip", FilePickerActivity.SMB_PICKER)
+        i.putExtra("allow_dir", true)
+        if (lastPath != "")
+            i.putExtra("default_path", lastPath)
+        filePickerLauncher.launch(i)
     }
 
     private fun showDebugMenu() {
@@ -204,6 +222,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
             }
             "url" -> binding.urlBtn.callOnClick()
             "file" -> binding.filepickerBtn.callOnClick()
+            "smb" -> binding.smbBtn.callOnClick()
         }
     }
 

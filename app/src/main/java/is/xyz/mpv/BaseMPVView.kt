@@ -5,6 +5,7 @@ import android.util.AttributeSet
 import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import `is`.xyz.mpv.smb.Cancellable
 
 // Contains only the essential code needed to get a picture on the screen
 
@@ -45,6 +46,9 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
     fun destroy() {
         // Disable surface callbacks to avoid using uninitialized mpv state
         holder.removeCallback(this)
+
+        // don't let a slow network hold up the UI thread
+        Cancellable.cancelAll()
 
         MPVLib.destroy()
     }

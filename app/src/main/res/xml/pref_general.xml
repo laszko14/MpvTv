@@ -1,6 +1,12 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <Preference
+        android:key="smb_settings"
+        app:iconSpaceReserved="false"
+        android:summary="@string/smb_settings_summary"
+        android:title="@string/smb_settings_title" />
+
     <EditTextPreference
         android:defaultValue="/sdcard"
         android:key="default_file_manager_path"
@@ -49,7 +55,7 @@
         android:title="@string/pref_background_play_title" />
 
     <SwitchPreferenceCompat
-        android:defaultValue="false"
+        android:defaultValue="true"
         app:iconSpaceReserved="false"
         android:key="save_position"
         android:summary="@string/pref_save_position_summary"

@@ -3,8 +3,8 @@
      them to be changed based on the locale and options. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Simple strings. -->
-    <string name="mpv_activity">mpv</string>
-    <string name="label_share_intent">Odtwarzaj w mpv</string>
+    <string name="mpv_activity">MpvTv</string>
+    <string name="label_share_intent">Odtwarzaj w MpvTv</string>
     <string name="title_activity_settings">Ustawienia</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Anuluj</string>
@@ -196,4 +196,24 @@
     <!-- File picker -->
     <string name="nnf_name">Nazwa</string>
     <string name="nnf_permission_external_write_denied">Odmowa dostępu do systemu plików</string>
+
+    <!-- Network shares -->
+    <string name="action_open_smb">Komputer (SMB)</string>
+    <string name="smb_settings_title">Komputer (SMB)</string>
+    <string name="smb_settings_summary">Adres, login, hasło i nazwy udziałów</string>
+    <string name="smb_host">Adres komputera</string>
+    <string name="smb_host_hint">np. 192.168.1.10</string>
+    <string name="smb_user">Login</string>
+    <string name="smb_password">Hasło</string>
+    <string name="smb_shares">Nazwa udziału (kilka oddziel przecinkami)</string>
+    <string name="smb_shares_hint">np. Filmy</string>
+    <string name="smb_connecting">Łączenie…</string>
+    <string name="smb_error_title">Nie można pokazać plików</string>
+    <string name="smb_retry">Spróbuj ponownie</string>
+    <string name="smb_change_settings">Zmień dane</string>
+    <string name="smb_error_connect">Nie można połączyć się z komputerem. Sprawdź, czy jest włączony i czy adres jest poprawny.\n\n%s</string>
+    <string name="smb_error_login">Zły login lub hasło.</string>
+    <string name="smb_error_share">Na komputerze nie ma udziału o tej nazwie.</string>
+    <string name="smb_error_access">Ten użytkownik nie ma dostępu do tego folderu.</string>
+    <string name="smb_error_other">Komputer zgłosił błąd: %s</string>
 </resources>

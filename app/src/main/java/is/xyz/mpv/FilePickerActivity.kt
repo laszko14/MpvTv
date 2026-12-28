@@ -24,12 +24,17 @@ import androidx.recyclerview.widget.RecyclerView
 import `is`.xyz.filepicker.DocumentPickerFragment
 import `is`.xyz.filepicker.FilePickerFragment
 import `is`.xyz.mpv.databinding.FragmentFilepickerChoiceBinding
+import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbPath
+import `is`.xyz.mpv.smb.SmbPickerFragment
 import java.io.File
 import java.io.FileFilter
+import kotlin.concurrent.thread
 
 class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFilePickedListener {
     private var fragment: MPVFilePickerFragment? = null
     private var fragment2: MPVDocumentPickerFragment? = null
+    private var fragment3: SmbPickerFragment? = null
 
     private var lastSeenInsets: WindowInsets? = null
 
@@ -76,6 +81,10 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             DOC_PICKER -> {
                 val root = Uri.parse(intent.getStringExtra("root")!!)
                 initDocPicker(root)
+                return
+            }
+            SMB_PICKER -> {
+                initSmbPicker()
                 return
             }
         }
@@ -167,6 +176,10 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
                 fragment2?.apply {
                     old = filterPredicate != null
                     filterPredicate = if (!old) MEDIA_DOC_FILTER else null
+                }
+                fragment3?.apply {
+                    old = filterPredicate != null
+                    filterPredicate = if (!old) MEDIA_SMB_FILTER else null
                 }
                 with (Toast.makeText(this, "", Toast.LENGTH_SHORT)) {
                     setText(if (!old) R.string.notice_show_media_files else R.string.notice_show_all_files)
@@ -290,6 +303,34 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         }
     }
 
+    private fun initSmbPicker() {
+        Log.v(TAG, "FilePickerActivity: showing SMB picker")
+        assert(fragment3 == null)
+        val account = SmbAccountStore.apply(this)
+        fragment3 = SmbPickerFragment()
+        supportActionBar?.show()
+
+        val defaultPathStr = intent.getStringExtra("default_path")
+        if (!defaultPathStr.isNullOrEmpty() && SmbPath.isSmbUrl(defaultPathStr)) {
+            fragment3!!.apply {
+                val path = pathFromString(defaultPathStr)
+                // the settings could've been changed in the meantime
+                if (account != null && path.share in account.shares)
+                    goToDir(path)
+            }
+        }
+
+        if (getFilterState())
+            fragment3!!.filterPredicate = MEDIA_SMB_FILTER
+
+        with (supportFragmentManager.beginTransaction()) {
+            setReorderingAllowed(true)
+            add(R.id.fragment_container_view, fragment3!!, null)
+            runOnCommit { doUiTweaks() }
+            commit()
+        }
+    }
+
     private fun showUrlDialog() {
         Log.v(TAG, "FilePickerActivity: showing url dialog")
         val helper = Utils.OpenUrlDialog(this)
@@ -316,6 +357,12 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
                 return
             }
         }
+        fragment3?.apply {
+            if (!isBackTop) {
+                goUp()
+                return
+            }
+        }
         finishWithResult(RESULT_CANCELED)
     }
 
@@ -325,6 +372,9 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             result.putExtra("last_path", pathToString(currentDir))
         }
         fragment2?.apply {
+            result.putExtra("last_path", pathToString(currentDir))
+        }
+        fragment3?.apply {
             result.putExtra("last_path", pathToString(currentDir))
         }
         if (paths != null) {
@@ -350,6 +400,8 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
     }
 
     override fun onDocumentPicked(uri: Uri, isDir: Boolean) {
+        fragment3?.let { return onSmbPicked(uri.toString(), isDir) }
+
         val f = fragment2!!
         if (!isDir)
             return finishWithResult(RESULT_OK, f.pathToString(uri))
@@ -361,6 +413,27 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         val paths = items.filter { !it.isDirectory }.map { f.pathToString(it.uri) }.toTypedArray()
         if (paths.isNotEmpty())
             finishWithResult(RESULT_OK, null, paths)
+    }
+
+    private fun onSmbPicked(url: String, isDir: Boolean) {
+        if (!isDir)
+            return finishWithResult(RESULT_OK, url)
+        if (!allowPickingDirectory)
+            return
+        // same as for document trees above, but this needs the network
+        thread {
+            val paths = try {
+                SmbPickerFragment.listSorted(SmbPath.fromUrl(url, true), MEDIA_SMB_FILTER)
+                    .filter { !it.isDir }.map { it.toUrl() }.toTypedArray()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to list SMB directory", e)
+                emptyArray()
+            }
+            runOnUiThread {
+                if (paths.isNotEmpty() && !isFinishing)
+                    finishWithResult(RESULT_OK, null, paths)
+            }
+        }
     }
 
     override fun onPermissionGranted() {
@@ -397,6 +470,12 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             binding.docBtn.setOnClickListener {
                 (activity as FilePickerActivity).documentOpener.launch(arrayOf("*/*"))
             }
+            binding.smbBtn.setOnClickListener {
+                removeMyself()
+                (activity as FilePickerActivity).initSmbPicker()
+            }
+            if (SmbAccountStore.load(requireContext()) == null)
+                binding.smbBtn.visibility = View.GONE
             if (!requireArguments().getBoolean("allow_document", false))
                 binding.docBtn.visibility = View.GONE
         }
@@ -418,9 +497,15 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             }
         }
 
+        private val MEDIA_SMB_FILTER = { file: SmbPath ->
+            file.isDir || Utils.MEDIA_EXTENSIONS.contains(
+                file.name.substringAfterLast('.', "").lowercase())
+        }
+
         // values for "skip" in intent
         const val URL_DIALOG = 0
         const val FILE_PICKER = 1
         const val DOC_PICKER = 2
+        const val SMB_PICKER = 3
     }
 }
