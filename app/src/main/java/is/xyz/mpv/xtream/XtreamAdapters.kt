@@ -1,20 +1,40 @@
 package `is`.xyz.mpv.xtream
 
+import android.content.Context
+import android.graphics.Rect
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.XtreamCoverItemBinding
 import `is`.xyz.mpv.databinding.XtreamEpisodeItemBinding
+import `is`.xyz.mpv.databinding.XtreamShelfItemBinding
+import java.util.Locale
 
 class XtreamViewHolder<B>(view: View, val binding: B) : RecyclerView.ViewHolder(view)
 
-/** Row of buttons of which one is selected: folders or seasons. */
+/** Tells an adapter what is different, so that the focus stays where it is. */
+private fun <T> RecyclerView.Adapter<*>.notifyChanges(old: List<T>, new: List<T>, id: (T) -> Any) {
+    DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+        override fun getOldListSize() = old.size
+        override fun getNewListSize() = new.size
+        override fun areItemsTheSame(a: Int, b: Int) = id(old[a]) == id(new[b])
+        // everything is updated below
+        override fun areContentsTheSame(a: Int, b: Int) = true
+    }).dispatchUpdatesTo(this)
+    notifyItemRangeChanged(0, new.size, Unit)
+}
+
+/** Row of buttons of which one is selected: genres or seasons. */
 class ChipAdapter(private val onClick: (Int) -> Unit) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
     private var names = emptyList<String>()
     var selected = -1
@@ -24,6 +44,14 @@ class ChipAdapter(private val onClick: (Int) -> Unit) : RecyclerView.Adapter<Xtr
         this.names = names
         this.selected = selected
         notifyDataSetChanged()
+    }
+
+    /** Like [set] but keeps the focus. */
+    fun update(names: List<String>, selected: Int) {
+        val old = this.names
+        this.names = names
+        this.selected = selected
+        notifyChanges(old, names) { it }
     }
 
     fun select(position: Int) {
@@ -53,8 +81,12 @@ class ChipAdapter(private val onClick: (Int) -> Unit) : RecyclerView.Adapter<Xtr
     }
 }
 
-/** Covers of movies or series. */
+/**
+ * Covers of movies or series.
+ * @param width of an item in pixels, null to fill the space
+ */
 class CoverAdapter(
+    private val width: Int?,
     private val onClick: (XtreamItem) -> Unit,
     private val onLongClick: (XtreamItem) -> Boolean,
     private val getUrl: (XtreamItem) -> XtreamUrl?,
@@ -66,12 +98,21 @@ class CoverAdapter(
         notifyDataSetChanged()
     }
 
-    fun updateProgress() = notifyItemRangeChanged(0, items.size, Unit)
+    /** Like [set] but keeps the focus. Only for short lists. */
+    fun update(items: List<XtreamItem>) {
+        val old = this.items
+        this.items = items
+        notifyChanges(old, items) { it.id }
+    }
+
+    /** Shows what has become known about the titles, and how much of them was watched. */
+    fun updateState() = notifyItemRangeChanged(0, items.size, Unit)
 
     override fun getItemCount() = items.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): XtreamViewHolder<XtreamCoverItemBinding> {
         val binding = XtreamCoverItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        width?.let { binding.root.layoutParams.width = it }
         return XtreamViewHolder(binding.root, binding)
     }
 
@@ -80,7 +121,7 @@ class CoverAdapter(
         if (payloads.isEmpty())
             onBindViewHolder(holder, position)
         else
-            bindProgress(holder.binding, items[position])
+            bindState(holder.binding, items[position])
     }
 
     override fun onBindViewHolder(holder: XtreamViewHolder<XtreamCoverItemBinding>, position: Int) {
@@ -89,14 +130,32 @@ class CoverAdapter(
             name.text = item.name
             // seen while there is no picture
             placeholder.text = item.name
-            Glide.with(cover).load(item.cover).centerCrop().into(cover)
+            cover.tag = null
+            loadCover(this, item)
             root.setOnClickListener { onClick(item) }
             root.setOnLongClickListener { onLongClick(item) }
         }
-        bindProgress(holder.binding, item)
+        bindState(holder.binding, item)
     }
 
-    private fun bindProgress(binding: XtreamCoverItemBinding, item: XtreamItem) {
+    private fun loadCover(binding: XtreamCoverItemBinding, item: XtreamItem) {
+        val poster = TitleStore.get(binding.root.context)[item]?.poster.orEmpty()
+        // nothing new
+        if (binding.cover.tag == poster)
+            return
+        binding.cover.tag = poster
+        loadCover(binding.cover, item, poster)
+    }
+
+    private fun bindState(binding: XtreamCoverItemBinding, item: XtreamItem) {
+        val info = TitleStore.get(binding.root.context)[item]
+        // the one from the provider may be missing
+        loadCover(binding, item)
+        val year = if (item.year != 0) item.year else info?.year ?: 0
+        binding.year.isVisible = year != 0
+        binding.year.text = year.toString()
+        binding.rating.isInvisible = info == null || info.rating == 0f
+        binding.rating.text = formatRating(info?.rating ?: 0f)
         val entry = getUrl(item)?.let { WatchProgress.get(binding.root.context, it.toString()) }
         binding.done.isVisible = entry?.done == true
         binding.progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
@@ -106,6 +165,78 @@ class CoverAdapter(
 
     override fun onViewRecycled(holder: XtreamViewHolder<XtreamCoverItemBinding>) {
         Glide.with(holder.binding.cover).clear(holder.binding.cover)
+    }
+
+    companion object {
+        fun formatRating(rating: Float) = String.format(Locale.getDefault(), "%.1f", rating)
+
+        /** @param poster path at TMDB, used if the provider has no usable cover */
+        fun loadCover(view: ImageView, item: XtreamItem, poster: String) {
+            val url = if (poster.isEmpty()) null else TmdbClient.getPosterUrl(poster)
+            val request = Glide.with(view)
+            if (item.cover == null)
+                request.load(url).centerCrop().into(view)
+            else
+                request.load(item.cover).centerCrop().error(request.load(url).centerCrop()).into(view)
+        }
+    }
+}
+
+/** List of shelves that shows the whole shelf with its title when a cover gets the focus. */
+class ShelfLayoutManager(context: Context) : LinearLayoutManager(context) {
+    override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect,
+        immediate: Boolean, focusedChildVisible: Boolean): Boolean {
+        rect.set(0, 0, child.width, child.height)
+        return super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
+    }
+}
+
+/** @param id stays the same when the contents change */
+class Shelf(val id: Any, val title: String, val items: List<XtreamItem>)
+
+/** Titled rows of covers. */
+class ShelfAdapter(
+    private val onClick: (XtreamItem) -> Unit,
+    private val onLongClick: (XtreamItem) -> Boolean,
+    private val getUrl: (XtreamItem) -> XtreamUrl?,
+) : RecyclerView.Adapter<XtreamViewHolder<XtreamShelfItemBinding>>() {
+    private var shelves = emptyList<Shelf>()
+    private val coverPool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 20) }
+
+    fun update(shelves: List<Shelf>) {
+        val old = this.shelves
+        this.shelves = shelves
+        notifyChanges(old, shelves) { it.id }
+    }
+
+    fun updateState() = notifyItemRangeChanged(0, shelves.size, Unit)
+
+    override fun getItemCount() = shelves.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): XtreamViewHolder<XtreamShelfItemBinding> {
+        val binding = XtreamShelfItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        val context = parent.context
+        with (binding.list) {
+            layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            setRecycledViewPool(coverPool)
+            adapter = CoverAdapter(resources.getDimensionPixelSize(R.dimen.shelf_cover_width),
+                onClick, onLongClick, getUrl)
+        }
+        return XtreamViewHolder(binding.root, binding)
+    }
+
+    override fun onBindViewHolder(holder: XtreamViewHolder<XtreamShelfItemBinding>, position: Int,
+        payloads: List<Any>) {
+        if (payloads.isEmpty())
+            onBindViewHolder(holder, position)
+        else
+            (holder.binding.list.adapter as CoverAdapter).update(shelves[position].items)
+    }
+
+    override fun onBindViewHolder(holder: XtreamViewHolder<XtreamShelfItemBinding>, position: Int) {
+        holder.binding.title.text = shelves[position].title
+        (holder.binding.list.adapter as CoverAdapter).set(shelves[position].items)
+        holder.binding.list.scrollToPosition(0)
     }
 }
 

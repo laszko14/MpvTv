@@ -113,19 +113,37 @@
 
             <TextView
                 android:id="@+id/title"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:textColor="#FFFFFF"
                 android:textSize="32sp"
                 android:textStyle="bold"
                 tools:text="@string/xtream_movies" />
 
             <TextView
-                android:id="@+id/foldersBtn"
+                android:id="@+id/summary"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="14dp"
+                android:layout_marginTop="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/theme_text_secondary"
+                android:textSize="13.5sp"
+                tools:text="@string/library_count" />
+
+            <TextView
+                android:id="@+id/searchBtn"
                 style="@style/TileButton"
-                android:text="@string/xtream_choose_folders"
-                app:drawableStartCompat="@drawable/ic_main_files" />
+                android:text="@string/search"
+                app:drawableStartCompat="@drawable/ic_search" />
+
+            <TextView
+                android:id="@+id/sortBtn"
+                style="@style/TileButton"
+                android:text="@string/sort"
+                app:drawableStartCompat="@drawable/ic_sort" />
 
             <FrameLayout
                 android:id="@+id/moreBtn"
@@ -148,7 +166,7 @@
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/folderList"
+            android:id="@+id/tabList"
             android:layout_width="match_parent"
             android:layout_height="46dp"
             android:layout_marginStart="3dp"
@@ -183,6 +201,14 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/coverList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="24dp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/shelfList"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"

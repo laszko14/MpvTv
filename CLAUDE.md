@@ -13,7 +13,7 @@
 - Ekran główny: `J/MainScreenFragment.kt`, wybór plików: `J/FilePickerActivity.kt`.
 - Ustawienia: `J/preferences/`, układ w `app/src/main/res/xml/pref_*.xml`.
 - SMB (biblioteka smbj): `J/smb/`. `SmbClient.kt` (połączenie), `SmbStream.kt` (odczyt dla mpv), `SmbPickerFragment.kt` (przeglądanie), `SmbSettingsDialog.kt` i `SmbAccountStore.kt` (dane logowania), `SubtitleFinder.kt` (napisy obok filmu).
-- Filmy i seriale z konta Xtream Codes: `J/xtream/`. `XtreamClient.kt` (zapytania), `XtreamLibraryFragment.kt` (okładki i logowanie na ekranie głównym), `XtreamFoldersActivity.kt`, `XtreamSeriesActivity.kt`. Odtwarzacz dostaje `xtream://movie/<id>.<ext>`, a prawdziwy adres podstawia `MPVActivity.resolveXtreamUrl`, bo zawiera login i hasło.
+- Filmy i seriale z konta Xtream Codes: `J/xtream/`. `XtreamClient.kt` (zapytania), `XtreamLibraryFragment.kt` (okładki i logowanie na ekranie głównym), `XtreamFoldersActivity.kt`, `XtreamSeriesActivity.kt`. `XtreamLibrary.kt` (wybór, sortowanie, szukanie), `XtreamMovieActivity.kt`, `XtreamSearchActivity.kt`, `XtreamSortDialog.kt`. Informacje o tytułach: `TitleIndexer.kt` zbiera je w tle z `TmdbClient.kt` (gatunki, opisy, okładki) i `ImdbRatings.kt` (oceny) do bazy `TitleStore.kt`, a `TitleName.kt` czyści nazwy od dostawcy. Odtwarzacz dostaje `xtream://movie/<id>.<ext>`, a prawdziwy adres podstawia `MPVActivity.resolveXtreamUrl`, bo zawiera login i hasło.
 - Kod natywny: `app/src/main/jni/`; `smb.cpp` podłącza protokół `smbj://` przez stream_cb. Deklaracje JNI: `J/MPVLib.kt`.
 - Teksty: każdy nowy tekst w `res/values` (EN) i `res/values-pl` (PL).
 - Pomijaj bez potrzeby: `fastlane/`, `docs/`, `buildscripts/`, pozostałe `res/values-*`.
@@ -25,7 +25,7 @@
 ## Build
 - Kompilacja kontrolna Kotlina: `./gradlew :app:compileDefaultDebugKotlin`. Nie obejmuje kodu w `jni/`, ten kompiluje dopiero NDK.
 - `.github/workflows/build.yml`, uruchamiany ręcznie, buduje podpisany release (`out/MpvTv-v*.apk`).
-- Sekrety (tylko nazwy): `SIGNING_KEYSTORE_BASE64`, `SIGNING_PASSWORD`. Alias klucza workflow odczytuje sam.
+- Sekrety (tylko nazwy): `SIGNING_KEYSTORE_BASE64`, `SIGNING_PASSWORD`, `TMDB_API_KEY` (trafia do `BuildConfig.TMDB_KEY`; bez niego program pokazuje tylko dane dostawcy). Alias klucza workflow odczytuje sam.
 
 ## Bezpieczeństwo
 - Nie loguj hasła, loginu ani adresu komputera SMB. To samo dotyczy konta Xtream: każdy adres zapytania i filmu zawiera login i hasło.

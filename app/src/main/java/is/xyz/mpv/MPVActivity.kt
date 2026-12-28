@@ -57,6 +57,7 @@ import kotlin.math.roundToInt
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SubtitleFinder
+import `is`.xyz.mpv.xtream.TitleIndexer
 import `is`.xyz.mpv.xtream.XtreamAccountStore
 import `is`.xyz.mpv.xtream.XtreamPlayer
 import `is`.xyz.mpv.xtream.XtreamUrl
@@ -265,6 +266,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     override fun onCreate(icicle: Bundle?) {
         super.onCreate(icicle)
+        // leaves the network and CPU to the video
+        TitleIndexer.paused = true
 
         // Do these here and not in MainActivity because mpv can be launched from a file browser
         Utils.copyAssets(this)
@@ -358,6 +361,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     override fun onDestroy() {
         Log.v(TAG, "Exiting.")
+        TitleIndexer.paused = false
 
         // Suppress any further callbacks
         activityIsForeground = false

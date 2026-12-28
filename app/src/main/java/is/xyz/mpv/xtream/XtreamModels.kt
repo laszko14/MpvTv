@@ -1,6 +1,7 @@
 package `is`.xyz.mpv.xtream
 
 import android.net.Uri
+import java.io.Serializable
 
 /** @param server address without a trailing slash, see [XtreamAccount.parseServer] */
 class XtreamAccount(val server: String, val user: String, val password: String) {
@@ -30,10 +31,25 @@ enum class XtreamKind { MOVIES, SERIES }
 data class XtreamCategory(val id: String, val name: String)
 
 /**
- * A movie or a series
+ * A movie or a series as listed by the provider, who may leave out almost everything
+ * @param name without the additions of the provider, see [TitleName]
  * @param extension file type of a movie
+ * @param year 0 if unknown
+ * @param added when the provider added or last changed it, 0 if unknown
+ * @param genres names in any language
+ * @param tmdbId 0 if unknown
  */
-data class XtreamItem(val id: String, val name: String, val cover: String?, val extension: String)
+data class XtreamItem(
+    val kind: XtreamKind, val id: String, val name: String, val cover: String?, val extension: String,
+    val year: Int, val added: Long, val genres: String, val tmdbId: Long,
+) : Serializable {
+    /** What the information about this title is saved under */
+    val key get() = "${kind.name[0]}|${TitleName.normalize(name)}|$year"
+}
+
+/** What the provider knows about a movie, any of it can be empty */
+data class XtreamMovieInfo(val plot: String, val genres: String, val director: String,
+    val cast: String, val duration: Long)
 
 /** @param duration in ms, 0 if unknown */
 data class XtreamEpisode(val url: XtreamUrl, val number: Int, val title: String, val duration: Long)
@@ -57,6 +73,7 @@ data class XtreamUrl(val type: String, val id: String, val extension: String) {
 
     companion object {
         private const val PREFIX = "xtream://"
+        const val MOVIE_PREFIX = "${PREFIX}movie/"
         private val REGEX = Regex("$PREFIX(movie|series)/([0-9]{1,18})\\.([A-Za-z0-9]{1,8})")
 
         /** Other apps can start the player too, so this accepts nothing but well-formed ones. */

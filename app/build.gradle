@@ -12,8 +12,12 @@ android {
         minSdkVersion 23
         targetSdk 36
 
-        versionCode 6
-        versionName "0.6"
+        versionCode 7
+        versionName "0.7"
+
+        // Key for information about movies, without it the app only shows what the provider knows
+        def tmdbKey = (System.getenv('TMDB_API_KEY') ?: '').replaceAll('[^A-Za-z0-9._-]', '')
+        buildConfigField 'String', 'TMDB_KEY', "\"${tmdbKey}\""
 
         vectorDrawables.useSupportLibrary = true
 

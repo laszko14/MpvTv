@@ -235,6 +235,18 @@
             android:exported="false" />
 
         <activity
+            android:name=".xtream.XtreamMovieActivity"
+            android:configChanges="orientation|screenSize"
+            android:theme="@style/FilePickerTheme"
+            android:exported="false" />
+
+        <activity
+            android:name=".xtream.XtreamSearchActivity"
+            android:configChanges="orientation|screenSize"
+            android:theme="@style/FilePickerTheme"
+            android:exported="false" />
+
+        <activity
             android:name=".xtream.XtreamSeriesActivity"
             android:configChanges="orientation|screenSize"
             android:theme="@style/FilePickerTheme"

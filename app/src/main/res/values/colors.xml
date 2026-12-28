@@ -23,6 +23,7 @@
     <color name="theme_tile_border">#1FFFFFFF</color>
     <color name="theme_menu">#80080812</color>
     <color name="theme_menu_selected">#33FFFFFF</color>
+    <color name="theme_panel">#21123F</color>
     <color name="theme_text_secondary">#E6DFF2</color>
 
     <color name="watch_progress_bg">#47FFFFFF</color>
