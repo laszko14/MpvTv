@@ -57,6 +57,9 @@ import kotlin.math.roundToInt
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SubtitleFinder
+import `is`.xyz.mpv.xtream.XtreamAccountStore
+import `is`.xyz.mpv.xtream.XtreamPlayer
+import `is`.xyz.mpv.xtream.XtreamUrl
 import java.util.Locale
 
 typealias ActivityResultCallback = (Int, Intent?) -> Unit
@@ -2155,14 +2158,51 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
+    /** Whether a video of the Xtream account is being opened */
+    private var openingXtream = false
+
+    /**
+     * Points mpv to the real address of a video from the Xtream account.
+     * @warning Call from event thread, not UI thread
+     */
+    private fun resolveXtreamUrl() {
+        val url = MPVLib.getPropertyString("path")?.let { XtreamUrl.parse(it) } ?: return
+        openingXtream = true
+        val account = XtreamAccountStore.load(this) ?: return
+        // The address contains the credentials and mpv logs addresses in many places,
+        // this has to be set first.
+        MPVLib.command(arrayOf("set", "file-local-options/msg-level", "all=fatal"))
+        XtreamPlayer.getTitle(url)?.let {
+            MPVLib.command(arrayOf("set", "file-local-options/force-media-title", it))
+        }
+        MPVLib.setPropertyString("stream-open-filename", url.resolve(account))
+    }
+
+    private fun showXtreamError() {
+        openingXtream = false
+        // not an error if the user got tired of waiting
+        if (isFinishing)
+            return
+        runOnUiThread {
+            // has to outlast this activity
+            Toast.makeText(applicationContext, R.string.xtream_error_play, Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun event(eventId: Int) {
         if (eventId == MpvEvent.MPV_EVENT_HOOK) {
             beginProgress()
             addSmbSubtitles()
+            resolveXtreamUrl()
             return
         }
 
+        if (eventId == MpvEvent.MPV_EVENT_FILE_LOADED)
+            openingXtream = false
+
         if (eventId == MpvEvent.MPV_EVENT_END_FILE) {
+            if (openingXtream)
+                showXtreamError()
             saveProgress()
             progressPath = null
             psc.eof()

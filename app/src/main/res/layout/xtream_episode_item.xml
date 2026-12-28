@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/item"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_tile"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="60dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="23dp"
+    android:paddingVertical="5dp">
+
+    <!-- either of these is visible -->
+    <ImageView
+        android:id="@+id/icon"
+        android:layout_width="29dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="15dp"
+        app:srcCompat="@drawable/ic_list_play"
+        tools:ignore="ContentDescription" />
+
+    <ImageView
+        android:id="@+id/done"
+        android:layout_width="29dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="15dp"
+        android:contentDescription="@string/watch_done"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_watched" />
+
+    <TextView
+        android:id="@+id/name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="2"
+        android:textColor="#FFFFFF"
+        android:textSize="15sp" />
+
+    <!-- either of these too -->
+    <TextView
+        android:id="@+id/duration"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="15dp"
+        android:textColor="@color/theme_text_secondary"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <!-- duplicateParentState: the bar changes its color together with the focused tile -->
+    <LinearLayout
+        android:id="@+id/progress"
+        android:layout_width="165dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="15dp"
+        android:duplicateParentState="true"
+        android:orientation="vertical"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/progressText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:includeFontPadding="false"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="5min / 22min" />
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="5dp"
+            android:duplicateParentState="true"
+            android:max="1000"
+            android:minHeight="4dp"
+            android:progressDrawable="@drawable/watch_progress_bar"
+            tools:progress="230" />
+
+    </LinearLayout>
+
+</LinearLayout>

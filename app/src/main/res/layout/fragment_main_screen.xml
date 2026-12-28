@@ -38,6 +38,18 @@
             app:drawableStartCompat="@drawable/ic_main_favorites" />
 
         <TextView
+            android:id="@+id/moviesBtn"
+            style="@style/MainMenuItem"
+            android:text="@string/xtream_movies"
+            app:drawableStartCompat="@drawable/ic_main_movies" />
+
+        <TextView
+            android:id="@+id/seriesBtn"
+            style="@style/MainMenuItem"
+            android:text="@string/xtream_series"
+            app:drawableStartCompat="@drawable/ic_main_series" />
+
+        <TextView
             android:id="@+id/smbBtn"
             style="@style/MainMenuItem"
             android:text="@string/action_open_smb"
@@ -63,6 +75,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/favorites"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
@@ -100,5 +113,12 @@
             tools:listitem="@layout/favorite_item" />
 
     </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/libraryContainer"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:visibility="gone" />
 
 </LinearLayout>

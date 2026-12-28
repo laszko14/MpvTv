@@ -43,6 +43,43 @@
         <item name="android:textSize">15sp</item>
     </style>
 
+    <!-- the 5dp around it are for the ring in bg_focused -->
+    <style name="TileButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">46dp</item>
+        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:clickable">true</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingHorizontal">19dp</item>
+        <item name="android:textColor">@color/chip_text</item>
+        <item name="android:textSize">13.5sp</item>
+    </style>
+
+    <style name="LoginLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">5dp</item>
+        <item name="android:layout_marginTop">7dp</item>
+        <item name="android:textColor">@color/theme_text_secondary</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="LoginField">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">@drawable/bg_field</item>
+        <item name="android:importantForAutofill">no</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingHorizontal">20dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textColorHint">#B9AAC8</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
     <style name="FilePickerTitle" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
         <item name="android:textColor">#FFFFFF</item>
         <item name="android:textSize">29sp</item>

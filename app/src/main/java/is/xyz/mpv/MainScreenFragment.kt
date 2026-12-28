@@ -5,12 +5,15 @@ import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SmbSettingsDialog
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
+import `is`.xyz.mpv.xtream.XtreamKind
+import `is`.xyz.mpv.xtream.XtreamLibraryFragment
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -19,7 +22,7 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.GridLayoutManager
 
-class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
+class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host {
     private lateinit var binding: FragmentMainScreenBinding
     private lateinit var favoritesAdapter: FavoritesAdapter
 
@@ -31,6 +34,20 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
     // the user opening the app
     private var openedOwnScreen = false
     private var focusFavorites = false
+
+    /** What is shown next to the menu, null for the favorites */
+    private var library: XtreamKind? = null
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            // first back to the menu, then back to the favorites
+            if (binding.libraryContainer.hasFocus()) {
+                menuButton(library).requestFocus()
+            } else {
+                showSection(null)
+                binding.favoritesBtn.requestFocus()
+            }
+        }
+    }
 
     private var prev = ""
     private var prevData: String? = null
@@ -78,9 +95,19 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
             adapter = favoritesAdapter
         }
 
-        // the favorites are the only section shown on this screen
-        binding.favoritesBtn.isSelected = true
-        binding.favoritesBtn.setOnClickListener { focusFirstFavorite() }
+        // a new instance is made when it's needed
+        childFragmentManager.findFragmentById(R.id.libraryContainer)?.let {
+            childFragmentManager.beginTransaction().remove(it).commitNow()
+        }
+        showSection(null)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
+
+        binding.favoritesBtn.setOnClickListener {
+            showSection(null)
+            focusFirstFavorite()
+        }
+        binding.moviesBtn.setOnClickListener { openLibrary(XtreamKind.MOVIES) }
+        binding.seriesBtn.setOnClickListener { openLibrary(XtreamKind.SERIES) }
         binding.smbBtn.setOnClickListener { openSmbPicker() }
         binding.filepickerBtn.setOnClickListener { openPicker("file") }
         binding.settingsBtn.setOnClickListener {
@@ -91,6 +118,46 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
         if (BuildConfig.DEBUG) {
             binding.settingsBtn.setOnLongClickListener { showDebugMenu(); true }
         }
+    }
+
+    private fun menuButton(kind: XtreamKind?) = when (kind) {
+        null -> binding.favoritesBtn
+        XtreamKind.MOVIES -> binding.moviesBtn
+        XtreamKind.SERIES -> binding.seriesBtn
+    }
+
+    /** @param kind null for the favorites */
+    private fun showSection(kind: XtreamKind?) {
+        library = kind
+        backCallback.isEnabled = kind != null
+        for (k in listOf(null, XtreamKind.MOVIES, XtreamKind.SERIES))
+            menuButton(k).isSelected = k == kind
+        binding.favorites.isVisible = kind == null
+        binding.libraryContainer.isVisible = kind != null
+    }
+
+    private fun openLibrary(kind: XtreamKind) {
+        val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? XtreamLibraryFragment
+        if (current != null && current.kind == kind) {
+            showSection(kind)
+            current.takeFocus()
+            return
+        }
+        showSection(kind)
+        childFragmentManager.beginTransaction()
+            .replace(R.id.libraryContainer, XtreamLibraryFragment.newInstance(kind))
+            .commitNow()
+    }
+
+    override fun onOpenScreen() {
+        openedOwnScreen = true
+        // there is no file picker to go back to after playing something from the library
+        prev = ""
+    }
+
+    override fun canTakeFocus(): Boolean {
+        val focus = binding.root.rootView.findFocus()
+        return focus == null || focus == menuButton(library)
     }
 
     /** @param folder where to start, null for the last used one */
@@ -193,8 +260,10 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
     override fun onResume() {
         super.onResume()
         updateFavorites()
-        if (focusFavorites)
+        if (focusFavorites) {
+            showSection(null)
             focusFirstFavorite()
+        }
         focusFavorites = false
         if (returningFromPlayer)
             reopenPicker()

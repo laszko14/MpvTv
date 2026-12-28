@@ -1,0 +1,71 @@
+package `is`.xyz.mpv.xtream
+
+import android.net.Uri
+
+/** @param server address without a trailing slash, see [XtreamAccount.parseServer] */
+class XtreamAccount(val server: String, val user: String, val password: String) {
+    companion object {
+        /**
+         * Providers hand out addresses in many forms, sometimes as a complete link to a playlist.
+         * @return the part that all requests start with, null if this isn't an address
+         */
+        fun parseServer(text: String): String? {
+            var url = text.trim().substringBefore('?').substringBefore('#').trimEnd('/')
+            if (!url.contains("://"))
+                url = "http://$url"
+            for (page in arrayOf("/player_api.php", "/get.php", "/xmltv.php", "/c"))
+                url = url.removeSuffix(page)
+            val uri = Uri.parse(url)
+            val scheme = uri.scheme?.lowercase()
+            if ((scheme != "http" && scheme != "https") || uri.host.isNullOrEmpty() || uri.port > 65535)
+                return null
+            return url.trimEnd('/')
+        }
+    }
+}
+
+enum class XtreamKind { MOVIES, SERIES }
+
+/** Called "folder" everywhere in the UI */
+data class XtreamCategory(val id: String, val name: String)
+
+/**
+ * A movie or a series
+ * @param extension file type of a movie
+ */
+data class XtreamItem(val id: String, val name: String, val cover: String?, val extension: String)
+
+/** @param duration in ms, 0 if unknown */
+data class XtreamEpisode(val url: XtreamUrl, val number: Int, val title: String, val duration: Long)
+
+data class XtreamSeason(val number: String, val episodes: List<XtreamEpisode>)
+
+data class XtreamSeries(val plot: String, val seasons: List<XtreamSeason>)
+
+/**
+ * Identifies a video without giving away the credentials, which are part of the real address.
+ * [toString] is what the player is given and what the watch progress is saved under.
+ *
+ * @param type "movie" or "series"
+ */
+data class XtreamUrl(val type: String, val id: String, val extension: String) {
+    override fun toString() = "$PREFIX$type/$id.$extension"
+
+    /** Real address of the video. Must not be logged. */
+    fun resolve(account: XtreamAccount) = account.server + "/$type/" + Uri.encode(account.user) +
+            "/" + Uri.encode(account.password) + "/$id.$extension"
+
+    companion object {
+        private const val PREFIX = "xtream://"
+        private val REGEX = Regex("$PREFIX(movie|series)/([0-9]{1,18})\\.([A-Za-z0-9]{1,8})")
+
+        /** Other apps can start the player too, so this accepts nothing but well-formed ones. */
+        fun parse(text: String): XtreamUrl? {
+            val (type, id, extension) = REGEX.matchEntire(text)?.destructured ?: return null
+            return XtreamUrl(type, id, extension)
+        }
+
+        /** @return null if the provider sent something unusable */
+        fun create(type: String, id: String, extension: String) = parse("$PREFIX$type/$id.$extension")
+    }
+}

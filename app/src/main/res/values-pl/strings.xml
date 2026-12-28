@@ -231,4 +231,35 @@
     <string name="main_favorites_empty">Przytrzymaj OK na folderze, aby dodać go do ulubionych.</string>
     <string name="main_files">Pliki</string>
     <string name="picker_back">Wstecz</string>
+
+    <!-- Filmy i seriale z konta Xtream Codes -->
+    <string name="xtream_movies">Filmy</string>
+    <string name="xtream_series">Seriale</string>
+    <string name="xtream_login_title">Zaloguj się</string>
+    <string name="xtream_login_summary">Wpisujesz raz, telewizor zapamięta dane.</string>
+    <string name="xtream_server">Adres strony</string>
+    <string name="xtream_server_hint">np. http://adres.pl:8080</string>
+    <string name="xtream_login">Zaloguj</string>
+    <string name="xtream_logging_in">Logowanie…</string>
+    <string name="xtream_choose_folders">Wybierz foldery</string>
+    <string name="xtream_refresh">Odśwież listę</string>
+    <string name="xtream_change_account">Zmień konto</string>
+    <string name="xtream_more">Więcej opcji</string>
+    <string name="xtream_no_folders">Nie wybrano folderów. Naciśnij „Wybierz foldery” i zaznacz te, które chcesz widzieć.</string>
+    <string name="xtream_empty_folder">Ten folder jest pusty.</string>
+    <string name="xtream_folders_movies">Foldery z filmami</string>
+    <string name="xtream_folders_series">Foldery z serialami</string>
+    <string name="xtream_folders_summary">Pokażą się tylko zaznaczone. Wybrane: %1$d z %2$d</string>
+    <string name="xtream_check_all">Zaznacz wszystkie</string>
+    <string name="xtream_uncheck_all">Odznacz wszystkie</string>
+    <string name="xtream_folders_done">Gotowe</string>
+    <string name="xtream_season">Sezon %s</string>
+    <string name="xtream_episode">Odcinek %d</string>
+    <string name="xtream_no_episodes">Dostawca nie ma odcinków tego serialu.</string>
+    <string name="xtream_error_connect">Nie można się połączyć. Sprawdź internet i adres strony.</string>
+    <string name="xtream_error_login">Zły login lub hasło.</string>
+    <string name="xtream_error_inactive">Dostawca podaje, że to konto jest nieaktywne. Mogło wygasnąć.</string>
+    <string name="xtream_error_server">Strona zgłosiła błąd %d. Spróbuj później.</string>
+    <string name="xtream_error_answer">Pod tym adresem nie ma usługi Xtream Codes. Sprawdź adres razem z numerem po dwukropku.</string>
+    <string name="xtream_error_play">Nie udało się włączyć filmu. Sprawdź, czy nikt inny nie korzysta teraz z konta.</string>
 </resources>

@@ -3,10 +3,11 @@ package `is`.xyz.mpv
 import android.content.Context
 import android.content.SharedPreferences
 import `is`.xyz.mpv.smb.SmbPath
+import `is`.xyz.mpv.xtream.XtreamUrl
 
 /**
  * Remembers how much of each video was watched, for the file pickers and for resuming playback.
- * Keys are paths as given to mpv: absolute local paths or SMB URLs.
+ * Keys are paths as given to mpv: absolute local paths, SMB URLs or [XtreamUrl]s.
  */
 object WatchProgress {
     /**
@@ -25,8 +26,9 @@ object WatchProgress {
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** Streams and such have no place in the file pickers, so they aren't remembered. */
-    fun isSupported(path: String) = path.startsWith("/") || SmbPath.isSmbUrl(path)
+    /** Other streams and such aren't shown in any list of the app, so they aren't remembered. */
+    fun isSupported(path: String) = path.startsWith("/") || SmbPath.isSmbUrl(path) ||
+            XtreamUrl.parse(path) != null
 
     /** The end credits don't need to be watched for a video to count as done. */
     private fun isAtEnd(position: Long, duration: Long) =
@@ -98,12 +100,16 @@ object WatchProgress {
 
     /** Text such as "5min / 22min" */
     @JvmStatic
-    fun format(context: Context, entry: Entry): String {
-        fun time(minutes: Long) = if (minutes < 60)
-            context.getString(R.string.watch_time_minutes, minutes)
-        else
-            context.getString(R.string.watch_time_hours, minutes / 60, minutes % 60)
-        return context.getString(R.string.watch_progress,
-            time(entry.position / 60_000), time((entry.duration + 30_000) / 60_000))
-    }
+    fun format(context: Context, entry: Entry): String =
+        context.getString(R.string.watch_progress, formatMinutes(context, entry.position / 60_000),
+            formatDuration(context, entry.duration))
+
+    /** Text such as "1h 22min" */
+    fun formatDuration(context: Context, duration: Long): String =
+        formatMinutes(context, (duration + 30_000) / 60_000)
+
+    private fun formatMinutes(context: Context, minutes: Long) = if (minutes < 60)
+        context.getString(R.string.watch_time_minutes, minutes)
+    else
+        context.getString(R.string.watch_time_hours, minutes / 60, minutes % 60)
 }
