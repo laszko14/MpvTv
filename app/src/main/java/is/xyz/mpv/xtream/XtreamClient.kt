@@ -28,15 +28,10 @@ object XtreamClient {
     // some servers take their time to put together long lists
     private const val READ_TIMEOUT = 60_000
     private const val MAX_REDIRECTS = 5
-    private const val MAX_CACHED_FOLDERS = 200
 
     private val categoryCache = LruCache<XtreamKind, List<XtreamCategory>>(2)
-    private val itemCache = LruCache<Pair<XtreamKind, String>, List<XtreamItem>>(MAX_CACHED_FOLDERS)
 
-    fun clearCache() {
-        categoryCache.evictAll()
-        itemCache.evictAll()
-    }
+    fun clearCache() = categoryCache.evictAll()
 
     /** Checks the credentials, throws an exception if they can't be used. */
     fun login(account: XtreamAccount) = request(account, null) { reader ->
@@ -81,11 +76,11 @@ object XtreamClient {
         return list
     }
 
+    /** Can take many seconds, see [XtreamItemCache]. */
     fun getItems(account: XtreamAccount, kind: XtreamKind, category: String): List<XtreamItem> {
-        itemCache[kind to category]?.let { return it }
         val isMovies = kind == XtreamKind.MOVIES
         val action = if (isMovies) "get_vod_streams" else "get_series"
-        val list = request(account, action, "category_id" to category) { reader ->
+        return request(account, action, "category_id" to category) { reader ->
             val out = mutableListOf<XtreamItem>()
             reader.forEachObject { fields ->
                 val id = fields[if (isMovies) "stream_id" else "series_id"]
@@ -106,8 +101,6 @@ object XtreamClient {
             }
             out.distinctBy { it.id }
         }
-        itemCache.put(kind to category, list)
-        return list
     }
 
     private fun parseYear(text: String?) =

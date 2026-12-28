@@ -43,8 +43,18 @@ data class XtreamItem(
     val kind: XtreamKind, val id: String, val name: String, val cover: String?, val extension: String,
     val year: Int, val added: Long, val genres: String, val tmdbId: Long,
 ) : Serializable {
+    // Slow to make, and needed many times for each of thousands of titles
+    @Transient
+    private var savedKey: String? = null
+
     /** What the information about this title is saved under */
-    val key get() = "${kind.name[0]}|${TitleName.normalize(name)}|$year"
+    val key: String
+        get() = savedKey ?: "${kind.name[0]}|${TitleName.normalize(name)}|$year".also { savedKey = it }
+
+    /** @param key what [key] was when this title was saved */
+    fun restoreKey(key: String) {
+        savedKey = key
+    }
 }
 
 /** What the provider knows about a movie, any of it can be empty */

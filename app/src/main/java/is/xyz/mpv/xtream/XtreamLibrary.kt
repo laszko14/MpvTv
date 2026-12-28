@@ -29,10 +29,14 @@ data class TitleFilter(val minRating: Int = 0, val years: YearRange = YearRange.
 
 /** The titles of all chosen folders. */
 class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
-    private val itemsByFolder: Map<String, List<XtreamItem>>, private val store: TitleStore) {
+    private val entries: Map<String, XtreamItemCache.Entry>, private val store: TitleStore) {
+    private val itemsByFolder = entries.mapValues { it.value.items }
     /** Some titles are in several folders */
     val items = itemsByFolder.values.flatten().distinctBy { it.id }
     private val itemsById = items.associateBy { it.id }
+
+    /** Whether the provider may have new titles by now */
+    val isOutdated get() = entries.values.any { it.isOutdated }
 
     fun getInfo(item: XtreamItem) = store[item]
 
@@ -45,6 +49,20 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
         val all = items.flatMapTo(mutableSetOf()) { getGenres(it) }
         // If nothing is known then this one doesn't tell anything
         return if (all.size == 1 && Genre.OTHER in all) emptyList() else Genre.entries.filter { it in all }
+    }
+
+    /** The first titles of each genre, much faster than one [select] for each */
+    fun groupByGenre(list: List<XtreamItem>, count: Int): Map<Genre, List<XtreamItem>> {
+        val groups = sortedMapOf<Genre, MutableList<XtreamItem>>()
+        for (item in list) {
+            for (genre in getGenres(item)) {
+                val group = groups.getOrPut(genre) { mutableListOf() }
+                if (group.size < count)
+                    group.add(item)
+            }
+        }
+        // see getGenres
+        return if (groups.size == 1 && Genre.OTHER in groups) emptyMap() else groups
     }
 
     /** @param genre null for all */
@@ -112,15 +130,30 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
         fun getGenres(item: XtreamItem, info: TitleInfo?): Set<Genre> =
             info?.genres.orEmpty().ifEmpty { Genre.fromNames(item.genres) }.ifEmpty { setOf(Genre.OTHER) }
 
-        /** Blocks. Folders that were loaded before are remembered. */
-        fun load(context: Context, kind: XtreamKind): XtreamLibrary {
-            val account = XtreamAccountStore.load(context)
-                ?: throw XtreamException(XtreamException.Reason.LOGIN)
+        /**
+         * Blocks.
+         * @param refresh ask the provider even for folders that are remembered from before
+         */
+        fun load(context: Context, kind: XtreamKind, refresh: Boolean = false): XtreamLibrary {
+            val generation = XtreamItemCache.generation
+            // decrypting the password takes a while too, so only if needed
+            val account by lazy {
+                XtreamAccountStore.load(context) ?: throw XtreamException(XtreamException.Reason.LOGIN)
+            }
             val folders = XtreamAccountStore.loadFolders(context, kind).orEmpty()
             val store = TitleStore.get(context)
             store.load()
             val library = XtreamLibrary(folders,
-                folders.associate { it.id to XtreamClient.getItems(account, kind, it.id) }, store)
+                folders.associate { folder ->
+                    val known = if (refresh) null else XtreamItemCache.get(context, kind, folder.id)
+                    folder.id to (known ?: run {
+                        val items = XtreamClient.getItems(account, kind, folder.id)
+                        XtreamItemCache.put(context, kind, folder.id, items, generation)
+                        XtreamItemCache.Entry(items, System.currentTimeMillis())
+                    })
+                }, store)
+            // not on the UI thread
+            library.items.forEach { it.key }
             MyList.findIds(context, kind, library.items)
             return library
         }

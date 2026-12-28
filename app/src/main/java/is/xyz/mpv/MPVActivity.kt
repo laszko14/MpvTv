@@ -159,14 +159,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
-    // Fade out gesture text
-    private val fadeRunnable3 = object : Runnable {
-        // okay this doesn't actually fade...
-        override fun run() {
-            binding.gestureTextView.visibility = View.GONE
-        }
-    }
-
     private val stopServiceRunnable = Runnable {
         val intent = Intent(this, BackgroundPlaybackService::class.java)
         applicationContext.stopService(intent)
@@ -887,6 +879,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         // try built-in event handler first, forward all other events to libmpv
         val handled = interceptDpad(ev) ||
+                interceptSeekKey(ev) ||
                 (ev.action == KeyEvent.ACTION_DOWN && interceptKeyDown(ev)) ||
                 player.onKey(ev)
         if (handled) {
@@ -1040,6 +1033,28 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
+    /** Handle keys that seek (overrides default bindings), so that we can show the indicator */
+    private fun interceptSeekKey(ev: KeyEvent): Boolean {
+        val seconds = when (ev.keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> SEEK_KEY_STEP
+            KeyEvent.KEYCODE_DPAD_LEFT -> -SEEK_KEY_STEP
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> SEEK_MEDIA_KEY_STEP
+            KeyEvent.KEYCODE_MEDIA_REWIND -> -SEEK_MEDIA_KEY_STEP
+            else -> return false
+        }
+        if (!ev.hasNoModifiers())
+            return false // these have other bindings in mpv
+        if (ev.action == KeyEvent.ACTION_DOWN) {
+            seekKeyHeld = ev.repeatCount > 0
+            seekBy(seconds, fast = seekKeyHeld)
+        } else if (ev.action == KeyEvent.ACTION_UP && seekKeyHeld) {
+            // go to the time that was promised, only keyframes were shown until now
+            seekKeyHeld = false
+            seekTo(seekTarget, false)
+        }
+        return true
+    }
+
     private fun interceptKeyDown(event: KeyEvent): Boolean {
         // intercept some keys to provide functionality "native" to
         // mpv-android even if libmpv already implements these
@@ -1157,8 +1172,38 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun playlistPrev() = MPVLib.command(arrayOf("playlist-prev"))
     private fun playlistNext() = MPVLib.command(arrayOf("playlist-next"))
 
-    /** Seek relative to the current position, exact because the buttons promise a fixed time */
-    private fun seekBy(seconds: Int) = MPVLib.command(arrayOf("seek", "$seconds", "relative+exact"))
+    /** Where the current series of seeks has started and where it leads to (s) */
+    private var seekOrigin = 0.0
+    private var seekTarget = 0.0
+    private var seekForward = true
+    private var seekKeyHeld = false
+
+    /**
+     * Seek relative to the current position and show the indicator. Seeks in the same direction
+     * that quickly follow each other are added up.
+     * @param fast only go to a nearby keyframe, for seeking repeatedly
+     */
+    private fun seekBy(seconds: Int, fast: Boolean = false) {
+        if (MPVLib.getPropertyBoolean("seekable") != true)
+            return
+        val forward = seconds > 0
+        val ongoing = binding.seekIndicator.isShowing
+        // mpv may not have arrived yet, so continue from the last target
+        val from = if (ongoing) seekTarget else (player.timePos ?: return)
+        if (!ongoing || forward != seekForward)
+            seekOrigin = from
+        seekForward = forward
+
+        val duration = psc.duration / 1000.0
+        seekTarget = (from + seconds).coerceAtLeast(0.0)
+        if (duration > 0)
+            seekTarget = seekTarget.coerceAtMost(duration)
+        seekTo(seekTarget, fast)
+        binding.seekIndicator.show(forward, (seekTarget - seekOrigin).roundToInt(), seekTarget.toInt())
+    }
+
+    private fun seekTo(seconds: Double, fast: Boolean) =
+        MPVLib.command(arrayOf("seek", "$seconds", if (fast) "absolute+keyframes" else "absolute+exact"))
 
     private fun showToast(msg: String, cancel: Boolean = false) {
         if (cancel)
@@ -2071,7 +2116,11 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     private fun eventUi(eventId: Int) {
         if (!activityIsForeground) return
-        // empty
+        if (eventId == MpvEvent.MPV_EVENT_START_FILE) {
+            // the last seek belongs to the previous file
+            seekKeyHeld = false
+            binding.seekIndicator.hide()
+        }
     }
 
     override fun eventProperty(property: String) {
@@ -2242,13 +2291,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     /** 0 = initial, 1 = paused, 2 = was already paused */
     private var pausedForSeek = 0
 
-    private fun fadeGestureText() {
-        fadeHandler.removeCallbacks(fadeRunnable3)
-        binding.gestureTextView.visibility = View.VISIBLE
-
-        fadeHandler.postDelayed(fadeRunnable3, 500L)
-    }
-
     override fun onPropertyChange(p: PropertyChange, diff: Float) {
         val gestureTextView = binding.gestureTextView
         when (p) {
@@ -2269,7 +2311,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                     maxVolume = 0 // disallow volume gesture if no audio
                 pausedForSeek = 0
 
-                fadeHandler.removeCallbacks(fadeRunnable3)
                 gestureTextView.visibility = View.VISIBLE
                 gestureTextView.text = ""
             }
@@ -2324,13 +2365,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
             /* Tap gestures */
             PropertyChange.SeekFixed -> {
-                val seekTime = diff * 10f
-                val newPos = psc.positionSec + seekTime.toInt() // only for display
-                MPVLib.command(arrayOf("seek", seekTime.toString(), "relative"))
-
-                val diffText = Utils.prettyTime(seekTime.toInt(), true)
-                gestureTextView.text = getString(R.string.ui_seek_distance, Utils.prettyTime(newPos), diffText)
-                fadeGestureText()
+                seekBy((diff * 10f).toInt())
             }
             PropertyChange.PlayPause -> player.cyclePause()
             PropertyChange.Custom -> {
@@ -2346,6 +2381,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         private const val CONTROLS_DISPLAY_TIMEOUT = 1500L
         // how long controls fade to disappear (ms)
         private const val CONTROLS_FADE_DURATION = 500L
+        // how far the arrow and the rewind/forward keys of a remote seek (s)
+        private const val SEEK_KEY_STEP = 10
+        private const val SEEK_MEDIA_KEY_STEP = 60
         // smallest aspect ratio that is considered non-square
         private const val ASPECT_RATIO_MIN = 1.2f // covers 5:4 and up
         // how far playback has to move until progress is saved again (ms)
