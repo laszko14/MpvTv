@@ -2,4 +2,6 @@
 <resources>
     <dimen name="shelf_cover_width">120dp</dimen>
     <dimen name="side_panel_width">350dp</dimen>
+    <dimen name="player_menu_width">368dp</dimen>
+    <dimen name="player_menu_row_height">49dp</dimen>
 </resources>

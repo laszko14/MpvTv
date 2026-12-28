@@ -13,6 +13,7 @@ import `is`.xyz.mpv.MPVLib.MpvFormat.MPV_FORMAT_FLAG
 import `is`.xyz.mpv.MPVLib.MpvFormat.MPV_FORMAT_INT64
 import `is`.xyz.mpv.MPVLib.MpvFormat.MPV_FORMAT_NONE
 import `is`.xyz.mpv.MPVLib.MpvFormat.MPV_FORMAT_STRING
+import java.util.Locale
 import kotlin.reflect.KProperty
 
 internal class MPVView(context: Context, attrs: AttributeSet) : BaseMPVView(context, attrs) {
@@ -228,7 +229,7 @@ internal class MPVView(context: Context, attrs: AttributeSet) : BaseMPVView(cont
                 continue
             }
             val mpvId = MPVLib.getPropertyInt("track-list/$i/id") ?: continue
-            val lang = MPVLib.getPropertyString("track-list/$i/lang")
+            val lang = MPVLib.getPropertyString("track-list/$i/lang")?.let { languageName(it) }
             val title = MPVLib.getPropertyString("track-list/$i/title")
 
             val trackName = if (!lang.isNullOrEmpty() && !title.isNullOrEmpty())
@@ -242,6 +243,17 @@ internal class MPVView(context: Context, attrs: AttributeSet) : BaseMPVView(cont
                     name=trackName
             ))
         }
+    }
+
+    /** "pol" -> "Polski", unknown codes stay as they are */
+    private fun languageName(code: String): String {
+        // files usually have three-letter codes, but names are only certain to exist for the short ones
+        val language = Locale.forLanguageTag(code).language
+        val short = Locale.getISOLanguages().find { Locale(it).isO3Language == language } ?: language
+        val locale = Locale(short)
+        if (short.isEmpty())
+            return code
+        return locale.displayLanguage.replaceFirstChar { it.titlecase(Locale.getDefault()) }
     }
 
     data class PlaylistItem(val index: Int, val filename: String, val title: String?)
@@ -349,10 +361,9 @@ internal class MPVView(context: Context, attrs: AttributeSet) : BaseMPVView(cont
     fun cycleSub() = MPVLib.command(arrayOf("cycle", "sub"))
 
     fun cycleSpeed() {
-        val speeds = arrayOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
         val currentSpeed = playbackSpeed ?: 1.0
-        val index = speeds.indexOfFirst { it > currentSpeed }
-        playbackSpeed = speeds[if (index == -1) 0 else index]
+        val index = SPEEDS.indexOfFirst { it > currentSpeed }
+        playbackSpeed = SPEEDS[if (index == -1) 0 else index]
     }
 
     fun getRepeat(): Int {
@@ -391,6 +402,8 @@ internal class MPVView(context: Context, attrs: AttributeSet) : BaseMPVView(cont
 
     companion object {
         private const val TAG = "mpv"
+
+        val SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
 
         // mpv option `hwdec` is set to this
         private const val HWDECS = "mediacodec,mediacodec-copy"

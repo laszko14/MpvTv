@@ -5,16 +5,10 @@
     <item name="accent" type="color">@color/primary</item>
 
     <color name="tint_normal">#ffffff</color>
-    <color name="tint_disabled">#3c3c3c</color>
 
-    <color name="alpha_disabled">#85000000</color>
-    <color name="alpha24pct">#3c000000</color>
-    <color name="alpha12pct">#1e000000</color>
-
-    <color name="tint_btn_bg_nofocus">#00000000</color>
-    <color name="tint_btn_bg_focused">#807F7FB2</color>
-
-    <color name="tint_seekbar_bg">#8A8A8A</color>
+    <!-- player controls and settings panel -->
+    <color name="player_dark">#160C26</color>
+    <color name="player_panel">#F7120920</color>
 
     <!-- main screen and file picker -->
     <color name="theme_focus">#E5353F</color>

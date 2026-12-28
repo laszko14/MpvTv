@@ -13,12 +13,9 @@
     <string name="dialog_no">Ні</string>
     <string name="dialog_prev">Назад</string>
     <string name="dialog_next">Вперед</string>
-    <string name="dialog_reset">Скинути</string>
     <string name="track_audio">Аудіо</string>
     <string name="track_subs">Субтитри</string> <!-- short for "Subtitles" -->
     <string name="track_off">Вимкнути</string>
-    <string name="track_primary">Основне</string>
-    <string name="track_secondary">Додаткове</string>
     <string name="btn_play">Відтворення</string>
     <string name="btn_pause">Пауза</string>
     <string name="ui_volume">Звук: %d%%</string>
@@ -34,30 +31,22 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Швидкість відтворення</string>
     <string name="error_no_file">Не надано жодного файлу, виходжу</string>
     <string name="notice_file_appended">Файл додано до списку відтворення</string>
     <string name="exit_warning_playlist">Залишилось елементів в списку відтворення: %d.\nВи дійсно хочете вийти?</string>
     <string name="contrast">Контрастність</string>
-    <string name="video_brightness">Яскравість відео</string>
     <string name="gamma">Гамма</string>
     <string name="saturation">Насиченість</string>
     <string name="aspect_ratio">Співвідношення сторін</string>
-    <string name="audio_delay">Затримка звуку</string>
-    <string name="sub_delay">Затримка субтитрів</string>
     <string name="notice_show_all_files">Показ усіх файлів</string>
     <string name="notice_show_media_files">Показ лише медіафайлів</string>
     <string name="uri_invalid_protocol">Некоректний протокол</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Змінити орієнтацію</string>
     <string name="open_external_audio">Відкрити зовнішнє аудіо…</string>
     <string name="open_external_sub">Відкрити зовнішні субтитри…</string>
-    <string name="advanced_menu">Додатково…</string>
     <string name="resume_bg_playback">Фонове відтворення</string>
     <string name="toggle_stats">Показати/приховати статистику</string>
-    <string name="chapter_button">Розділ</string>
-    <string name="sub_seek_button">Позиціювання за субтитрами</string>
     <string name="action_settings">Налаштування</string>
     <string name="action_playlist">Список відтворення</string>
     <string name="action_open_url">Відкрити адресу</string>

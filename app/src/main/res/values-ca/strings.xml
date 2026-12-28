@@ -13,12 +13,9 @@
     <string name="dialog_no">No</string>
     <string name="dialog_prev">Anterior</string>
     <string name="dialog_next">Següent</string>
-    <string name="dialog_reset">Restableix</string>
     <string name="track_audio">Àudio</string>
     <string name="track_subs">Subtítols</string> <!-- short for "Subtitles" -->
     <string name="track_off">Desactivats</string>
-    <string name="track_primary">Principal</string>
-    <string name="track_secondary">Secundari</string>
     <string name="btn_play">Reprodueix</string>
     <string name="btn_pause">Pausa</string>
     <string name="ui_volume">Volum: %d%%</string>
@@ -34,30 +31,22 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Velocitat de reproducció</string>
     <string name="error_no_file">No s\'ha trobat cap fitxer, sortint</string>
     <string name="notice_file_appended">Fitxer afegit al final de la llista de reproducció</string>
     <string name="exit_warning_playlist">Resten %d elements de la lista de reproducció.\nSegur que vols sortir?</string>
     <string name="contrast">Contrast</string>
-    <string name="video_brightness">Lluminositat del vídeo</string>
     <string name="gamma">Gamma</string>
     <string name="saturation">Saturació</string>
     <string name="aspect_ratio">Relació d\'aspecte</string>
-    <string name="audio_delay">Retard de l\'àudio</string>
-    <string name="sub_delay">Retard dels subtítols</string>
     <string name="notice_show_all_files">Mostra tots els fitxers</string>
     <string name="notice_show_media_files">Mostra només els fitxers multimèdia</string>
     <string name="uri_invalid_protocol">Protocol invàlid</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Canvia l\'orientació</string>
     <string name="open_external_audio">Obre un àudio extern…</string>
     <string name="open_external_sub">Obre uns subtítols externs…</string>
-    <string name="advanced_menu">Avançat…</string>
     <string name="resume_bg_playback">Reprodueix en segon pla</string>
     <string name="toggle_stats">Commuta les estadístiques</string>
-    <string name="chapter_button">Capítol</string>
-    <string name="sub_seek_button">Filtra pels subtítols</string>
     <string name="action_settings">Paràmetres</string>
     <string name="action_playlist">Llista de reproducció</string>
     <string name="action_open_url">Obre l\'URL</string>

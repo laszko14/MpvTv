@@ -13,12 +13,9 @@
     <string name="dialog_no">否</string>
     <string name="dialog_prev">上一个</string>
     <string name="dialog_next">下一个</string>
-    <string name="dialog_reset">重置</string>
     <string name="track_audio">音频</string>
     <string name="track_subs">字幕</string>
     <string name="track_off">关</string>
-    <string name="track_primary">主要</string>
-    <string name="track_secondary">次要</string>
     <string name="btn_play">播放</string>
     <string name="btn_pause">暂停</string>
     <string name="ui_volume">音量: %d%%</string>
@@ -34,33 +31,25 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">播放速度</string>
     <string name="error_no_file">没有指定文件，正在退出</string>
     <string name="unsaved_changes">未保存的更改</string>
     <string name="notice_file_appended">文件已附加到播放列表</string>
     <string name="notice_file_play">正在开始播放文件</string>
     <string name="exit_warning_playlist">播放列表中还有 %d 项。\n您确定要退出吗？</string>
     <string name="contrast">对比度</string>
-    <string name="video_brightness">视频亮度</string>
     <string name="gamma">伽马值</string>
     <string name="saturation">饱和度</string>
     <string name="aspect_ratio">纵横比</string>
-    <string name="audio_delay">音频延迟</string>
-    <string name="sub_delay">字幕延迟</string>
     <string name="notice_show_all_files">显示所有文件</string>
     <string name="notice_show_media_files">仅显示媒体文件</string>
 
     <!-- Action buttons -->
     <string name="uri_invalid_protocol">无效的协议</string>
-    <string name="switch_orientation">切换显示方向</string>
     <string name="open_external_audio">打开外部音频…</string>
     <string name="open_external_sub">打开外部字幕…</string>
     <string name="action_playlist">播放列表</string>
-    <string name="advanced_menu">高级…</string>
     <string name="resume_bg_playback">后台播放</string>
     <string name="toggle_stats">切换统计数据</string>
-    <string name="chapter_button">章节</string>
-    <string name="sub_seek_button">按字幕定位</string>
     <string name="action_settings">设置</string>
     <string name="action_open_url">打开 URL</string>
     <string name="action_pick_file">打开文件</string>

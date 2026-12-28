@@ -27,22 +27,20 @@
 
         <LinearLayout
             android:id="@+id/controls"
-            style="?buttonBarStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
-            android:layout_centerHorizontal="true"
-            android:layout_marginLeft="24dp"
-            android:layout_marginTop="60dp"
-            android:layout_marginRight="24dp"
-            android:layout_marginBottom="60dp"
-            android:background="#bf000000"
-            android:orientation="vertical">
+            android:background="@drawable/bg_player_bottom"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingHorizontal="48dp"
+            android:paddingTop="110dp"
+            android:paddingBottom="24dp">
 
             <LinearLayout
                 android:id="@+id/controls_title_group"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:visibility="gone"
                 tools:visibility="visible">
@@ -52,9 +50,9 @@
                     android:id="@+id/titleTextView"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
                     android:textColor="@color/tint_normal"
-                    android:textSize="24sp"
+                    android:textSize="28sp"
+                    android:textStyle="bold"
                     android:visibility="gone"
                     tools:text="Song Title" />
 
@@ -62,9 +60,8 @@
                     android:id="@+id/minorTitleTextView"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:textColor="@color/tint_normal"
-                    android:textSize="14sp"
+                    android:textColor="@color/theme_text_secondary"
+                    android:textSize="16sp"
                     android:visibility="gone"
                     tools:text="Artist / Album" />
 
@@ -73,156 +70,178 @@
                     android:id="@+id/fullTitleTextView"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:ellipsize="middle"
-                    android:gravity="center"
-                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:textColor="@color/tint_normal"
-                    android:textSize="16sp"
+                    android:textSize="28sp"
+                    android:textStyle="bold"
                     tools:text="Video Title" />
 
             </LinearLayout>
 
-            <LinearLayout
-                android:id="@+id/controls_seekbar_group"
+            <!-- the padding leaves room for the thumb, the margin lines the track up with the title -->
+            <SeekBar
+                android:id="@+id/playbackSeekbar"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="28dp"
+                android:layout_marginHorizontal="-7dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="4dp"
+                android:background="@null"
                 android:layoutDirection="ltr"
-                android:orientation="horizontal"
-                android:weightSum="100">
+                android:maxHeight="4dp"
+                android:minHeight="4dp"
+                android:paddingStart="7dp"
+                android:paddingEnd="7dp"
+                android:progressDrawable="@drawable/player_seekbar"
+                android:splitTrack="false"
+                android:thumb="@drawable/player_seekbar_thumb" />
 
-                <ImageButton
-                    android:id="@+id/prevBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="48dp"
-                    android:minHeight="48dp"
-                    app:srcCompat="@drawable/ic_skip_previous_black_24dp"
-                    app:tint="@color/tint_normal" />
-
-                <TextView
-                    android:id="@+id/playbackPositionTxt"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:padding="8dp"
-                    android:textColor="@android:color/white"
-                    tools:text="00:00" />
-
-                <SeekBar
-                    android:id="@+id/playbackSeekbar"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_gravity="center_vertical"
-                    android:layout_weight="100"
-                    android:minHeight="24dp"
-                    android:progressBackgroundTint="@color/tint_seekbar_bg" />
-
-                <TextView
-                    android:id="@+id/playbackDurationTxt"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:padding="8dp"
-                    android:textColor="@android:color/white"
-                    tools:text="13:37" />
-
-                <ImageButton
-                    android:id="@+id/nextBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="48dp"
-                    android:minHeight="48dp"
-                    app:srcCompat="@drawable/ic_skip_next_black_24dp"
-                    app:tint="@color/tint_normal" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/controls_button_group"
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layoutDirection="ltr"
-                android:gravity="center"
-                android:orientation="horizontal">
+                android:layout_height="wrap_content"
+                android:layoutDirection="ltr">
 
-                <!-- the audio and speed buttons are only used for audio, see updateAudioUI() -->
-                <ImageButton
-                    android:id="@+id/cycleAudioBtn"
-                    style="?buttonBarButtonStyle"
+                <LinearLayout
+                    android:id="@+id/controls_button_group"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:visibility="gone"
-                    app:srcCompat="@drawable/ic_audiotrack_black_24dp"
-                    app:tint="@color/tint_normal" />
+                    android:layout_gravity="center_horizontal"
+                    android:divider="@drawable/divider_player_buttons"
+                    android:orientation="horizontal"
+                    android:showDividers="middle">
 
-                <!-- as wide as progressLineBtn, keeps the play button in the middle -->
-                <Space
-                    android:id="@+id/buttonSpacer"
-                    android:layout_width="64dp"
-                    android:layout_height="0dp" />
+                    <ImageButton
+                        android:id="@+id/prevBtn"
+                        style="@style/PlayerButton"
+                        android:contentDescription="@string/dialog_prev"
+                        app:srcCompat="@drawable/ic_skip_previous_black_24dp" />
 
-                <ImageButton
-                    android:id="@+id/rewind60Btn"
-                    style="?buttonBarButtonStyle"
+                    <!-- the audio and speed buttons are only used for audio, see updateAudioUI() -->
+                    <ImageButton
+                        android:id="@+id/cycleAudioBtn"
+                        style="@style/PlayerButton"
+                        android:visibility="gone"
+                        android:contentDescription="@string/track_audio"
+                        app:srcCompat="@drawable/ic_audiotrack_black_24dp" />
+
+                    <ImageButton
+                        android:id="@+id/rewind60Btn"
+                        style="@style/PlayerButton"
+                        android:contentDescription="@string/rewind_60"
+                        app:srcCompat="@drawable/ic_rewind_60" />
+
+                    <ImageButton
+                        android:id="@+id/rewind30Btn"
+                        style="@style/PlayerButton"
+                        android:contentDescription="@string/rewind_30"
+                        app:srcCompat="@drawable/ic_rewind_30" />
+
+                    <ImageButton
+                        android:id="@+id/playBtn"
+                        style="@style/PlayerButton"
+                        android:contentDescription="@string/btn_play"
+                        app:srcCompat="@drawable/ic_player_play" />
+
+                    <ImageButton
+                        android:id="@+id/forward30Btn"
+                        style="@style/PlayerButton"
+                        android:contentDescription="@string/forward_30"
+                        app:srcCompat="@drawable/ic_forward_30" />
+
+                    <ImageButton
+                        android:id="@+id/forward60Btn"
+                        style="@style/PlayerButton"
+                        android:contentDescription="@string/forward_60"
+                        app:srcCompat="@drawable/ic_forward_60" />
+
+                    <Button
+                        android:id="@+id/cycleSpeedBtn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="52dp"
+                        android:background="@drawable/bg_menu_pill"
+                        android:minWidth="52dp"
+                        android:textColor="@color/player_button"
+                        android:visibility="gone"
+                        tools:text="1.00X" />
+
+                    <ImageButton
+                        android:id="@+id/nextBtn"
+                        style="@style/PlayerButton"
+                        android:contentDescription="@string/dialog_next"
+                        app:srcCompat="@drawable/ic_skip_next_black_24dp" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/time_group"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    app:srcCompat="@drawable/ic_rewind_60"
-                    app:tint="@color/tint_normal" />
+                    android:layout_gravity="end|center_vertical"
+                    android:orientation="horizontal">
 
-                <ImageButton
-                    android:id="@+id/rewind30Btn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:srcCompat="@drawable/ic_rewind_30"
-                    app:tint="@color/tint_normal" />
+                    <TextView
+                        android:id="@+id/playbackPositionTxt"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="@color/tint_normal"
+                        android:textSize="16sp"
+                        tools:text="00:00" />
 
-                <ImageButton
-                    android:id="@+id/playBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textColor="@android:color/white"
-                    app:tint="@color/tint_normal"
-                    tools:src="@drawable/ic_play_arrow_black_24dp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:importantForAccessibility="no"
+                        android:text=" / "
+                        android:textColor="@color/theme_text_secondary"
+                        android:textSize="16sp"
+                        tools:ignore="HardcodedText" />
 
-                <ImageButton
-                    android:id="@+id/forward30Btn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:srcCompat="@drawable/ic_forward_30"
-                    app:tint="@color/tint_normal" />
+                    <TextView
+                        android:id="@+id/playbackDurationTxt"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="@color/theme_text_secondary"
+                        android:textSize="16sp"
+                        tools:text="13:37" />
 
-                <ImageButton
-                    android:id="@+id/forward60Btn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:srcCompat="@drawable/ic_forward_60"
-                    app:tint="@color/tint_normal" />
+                </LinearLayout>
 
-                <ImageButton
-                    android:id="@+id/progressLineBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:contentDescription="@string/progress_line_title"
-                    app:srcCompat="@drawable/ic_progress_line_settings"
-                    app:tint="@color/tint_normal" />
+            </FrameLayout>
+        </LinearLayout>
 
-                <Button
-                    android:id="@+id/cycleSpeedBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:visibility="gone"
-                    android:textColor="@android:color/white"
-                    tools:text="1.00X" />
+        <LinearLayout
+            android:id="@+id/top_controls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:background="@drawable/bg_player_top"
+            android:gravity="end"
+            android:orientation="horizontal"
+            android:paddingHorizontal="37dp"
+            android:paddingTop="20dp"
+            android:paddingBottom="48dp">
 
-            </LinearLayout>
+            <ImageButton
+                android:id="@+id/topLockBtn"
+                style="@style/PlayerButton"
+                android:contentDescription="@string/lock_controls"
+                app:srcCompat="@drawable/ic_lock_24dp" />
+
+            <ImageButton
+                android:id="@+id/topPiPBtn"
+                style="@style/PlayerButton"
+                android:contentDescription="@string/picture_in_picture"
+                app:srcCompat="@drawable/ic_player_pip" />
+
+            <ImageButton
+                android:id="@+id/topMenuBtn"
+                style="@style/PlayerButton"
+                android:contentDescription="@string/player_menu_title"
+                app:srcCompat="@drawable/ic_player_settings" />
+
         </LinearLayout>
 
         <TextView
@@ -256,52 +275,6 @@
             android:textStyle="bold"
             android:visibility="gone"
             tools:text="[gesture]" />
-
-        <LinearLayout
-            android:id="@+id/top_controls"
-            style="?buttonBarStyle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentTop="true"
-            android:layout_alignParentEnd="true"
-            android:alpha="0.5"
-            android:background="#bf000000"
-            android:orientation="horizontal">
-
-            <ImageButton
-                android:id="@+id/topLockBtn"
-                style="?buttonBarButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="40dp"
-                android:minHeight="40dp"
-                android:padding="4dp"
-                app:srcCompat="@drawable/ic_lock_24dp"
-                app:tint="@color/tint_normal" />
-
-            <ImageButton
-                android:id="@+id/topPiPBtn"
-                style="?buttonBarButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="40dp"
-                android:minHeight="40dp"
-                android:padding="4dp"
-                app:srcCompat="@drawable/ic_picture_in_picture_24dp"
-                app:tint="@color/tint_normal" />
-
-            <ImageButton
-                android:id="@+id/topMenuBtn"
-                style="?buttonBarButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="40dp"
-                android:minHeight="40dp"
-                android:padding="4dp"
-                app:srcCompat="@drawable/ic_settings_black_24dp"
-                app:tint="@color/tint_normal" />
-
-        </LinearLayout>
 
         <!-- mismatching width/height so that the button appears exactly square?! -->
         <ImageButton

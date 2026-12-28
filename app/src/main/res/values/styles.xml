@@ -35,6 +35,16 @@
         <item name="windowNoTitle">true</item>
     </style>
 
+    <!-- round button over the video -->
+    <style name="PlayerButton">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:background">@drawable/bg_player_button</item>
+        <item name="android:padding">11dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="tint">@color/player_button</item>
+    </style>
+
     <style name="MainMenuItem">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">54dp</item>

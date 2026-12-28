@@ -13,12 +13,9 @@
     <string name="dialog_no">Nie</string>
     <string name="dialog_prev">Wstecz</string>
     <string name="dialog_next">Dalej</string>
-    <string name="dialog_reset">Zresetuj</string>
     <string name="track_audio">Dźwięk</string>
     <string name="track_subs">Napisy</string>
     <string name="track_off">Wyłączone</string>
-    <string name="track_primary">Podstawowe</string>
-    <string name="track_secondary">Dodatkowe</string>
     <string name="btn_play">Odtwórz</string>
     <string name="btn_pause">Wstrzymaj</string>
     <string name="ui_volume">Głośność: %d%%</string>
@@ -38,32 +35,24 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Prędkość odtwarzania</string>
     <string name="error_no_file">Nie podano pliku, zamykanie</string>
     <string name="unsaved_changes">Niezapisane zmiany</string>
     <string name="notice_file_appended">Plik(i) dołączono do listy odtwarzania</string>
     <string name="notice_file_play">Rozpoczęcie odtwarzania pliku(-ów)</string>
     <string name="exit_warning_playlist">Pozostało %d elementów listy odtwarzania.\nCzy na pewno chcesz wyjść?</string>
     <string name="contrast">Kontrast</string>
-    <string name="video_brightness">Jasność wideo</string>
     <string name="gamma">Gamma</string>
     <string name="saturation">Nasycenie</string>
     <string name="aspect_ratio">Proporcje</string>
-    <string name="audio_delay">Opóźnienie dźwięku</string>
-    <string name="sub_delay">Opóźnienie napisów</string>
     <string name="notice_show_all_files">Pokazywanie wszystkich plików</string>
     <string name="notice_show_media_files">Pokazywanie tylko plików multimedialnych</string>
     <string name="uri_invalid_protocol">Nieprawidłowy protokół</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Przełącz orientację</string>
     <string name="open_external_audio">Otwórz zewnętrzne audio…</string>
     <string name="open_external_sub">Otwórz zewnętrzne napisy…</string>
-    <string name="advanced_menu">Zaawansowane…</string>
     <string name="resume_bg_playback">Odtwarzaj w tle</string>
     <string name="toggle_stats">Przełącz statystyki</string>
-    <string name="chapter_button">Rozdział</string>
-    <string name="sub_seek_button">Przeszukuj według podtytułu</string>
     <string name="action_settings">Ustawienia</string>
     <string name="action_playlist">Lista odtwarzania</string>
     <string name="action_open_url">Otwórz adres URL</string>
@@ -329,11 +318,9 @@
     <string name="title_creator">Twórcy: %s</string>
     <string name="title_cast">Obsada: %s</string>
     <string name="about_sources">Program korzysta z API TMDB, ale nie jest wspierany ani certyfikowany przez TMDB.\nOceny pochodzą z IMDb (https://www.imdb.com) i są używane za zgodą.</string>
-    <string name="menu_value">%1$s: %2$s</string>
     <string name="menu_decoder">Dekoder</string>
     <string name="menu_speed">Prędkość</string>
     <string name="progress_line_title">Pasek postępu</string>
-    <string name="progress_line_hint">Strzałki w lewo i w prawo zmieniają wartość. Pasek na ekranie zmienia się od razu.</string>
     <string name="progress_line_visibility">Pokazuj</string>
     <string name="progress_line_always">Zawsze</string>
     <string name="progress_line_with_controls">Razem z menu</string>
@@ -357,4 +344,29 @@
     <string name="color_purple">Fioletowy</string>
     <string name="color_pink">Różowy</string>
     <string name="color_white">Biały</string>
+    <string name="player_menu_title">Ustawienia filmu</string>
+    <string name="menu_subtitles">Napisy</string>
+    <string name="menu_picture">Obraz</string>
+    <string name="menu_brightness">Jasność</string>
+    <string name="menu_chapters">Rozdziały</string>
+    <string name="menu_more">Więcej</string>
+    <string name="menu_load_file">Wczytaj z pliku</string>
+    <string name="menu_delay">Opóźnienie</string>
+    <string name="menu_sub_line">Kwestia</string>
+    <string name="menu_prev_next">Poprzednia / następna</string>
+    <string name="menu_second_subtitles">Drugie napisy</string>
+    <string name="menu_second_delay">Opóźnienie drugich</string>
+    <string name="menu_speed_exact">Dokładnie</string>
+    <string name="menu_shuffle">Losowa kolejność</string>
+    <string name="menu_repeat">Powtarzanie</string>
+    <string name="menu_repeat_all">Cała lista</string>
+    <string name="menu_repeat_one">Ten plik</string>
+    <string name="menu_stats">Statystyki</string>
+    <string name="menu_stats_page">Strona %d</string>
+    <string name="rewind_60">Cofnij o 1 minutę</string>
+    <string name="rewind_30">Cofnij o 30 sekund</string>
+    <string name="forward_30">Przewiń o 30 sekund</string>
+    <string name="forward_60">Przewiń o 1 minutę</string>
+    <string name="lock_controls">Zablokuj sterowanie</string>
+    <string name="picture_in_picture">Obraz w obrazie</string>
 </resources>

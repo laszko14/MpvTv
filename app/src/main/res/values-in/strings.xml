@@ -13,12 +13,9 @@
     <string name="dialog_no">Tidak</string>
     <string name="dialog_prev">Sebelumnya</string>
     <string name="dialog_next">Berikutnya</string>
-    <string name="dialog_reset">Atur ulang</string>
     <string name="track_audio">Audio</string>
     <string name="track_subs">Sub</string> <!-- short for "Subtitles" -->
     <string name="track_off">Mati</string>
-    <string name="track_primary">Utama</string>
-    <string name="track_secondary">Sekunder</string>
     <string name="btn_play">Putar</string>
     <string name="btn_pause">Jeda</string>
     <string name="ui_volume">Volume: %d%%</string>
@@ -34,32 +31,24 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Kecepatan pemutaran</string>
     <string name="error_no_file">Tidak ada file yang diberikan, keluar</string>
     <string name="unsaved_changes">Perubahan belum disimpan</string>
     <string name="notice_file_appended">File ditambahkan ke daftar putar</string>
     <string name="notice_file_play">Memulai pemutaran file</string>
     <string name="exit_warning_playlist">%d item daftar putar tersisa.\nApakah Anda benar-benar ingin keluar?</string>
     <string name="contrast">Kontras</string>
-    <string name="video_brightness">Kecerahan video</string>
     <string name="gamma">Gamma</string>
     <string name="saturation">Saturasi</string>
     <string name="aspect_ratio">Rasio aspek</string>
-    <string name="audio_delay">Penundaan audio</string>
-    <string name="sub_delay">Penundaan subtitel</string>
     <string name="notice_show_all_files">Menampilkan semua file</string>
     <string name="notice_show_media_files">Menampilkan file media saja</string>
     <string name="uri_invalid_protocol">Protokol tidak valid</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Ubah orientasi</string>
     <string name="open_external_audio">Buka audio eksternal…</string>
     <string name="open_external_sub">Buka subtitel eksternal…</string>
-    <string name="advanced_menu">Lanjutan…</string>
     <string name="resume_bg_playback">Putar di latar belakang</string>
     <string name="toggle_stats">Alihkan statistik</string>
-    <string name="chapter_button">Bab</string>
-    <string name="sub_seek_button">Lompat per subtitel</string>
     <string name="action_settings">Setelan</string>
     <string name="action_playlist">Daftar putar</string>
     <string name="action_open_url">Buka URL</string>

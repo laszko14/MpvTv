@@ -13,12 +13,9 @@
     <string name="dialog_no">否</string>
     <string name="dialog_prev">上一個</string>
     <string name="dialog_next">下一個</string>
-    <string name="dialog_reset">重設</string>
     <string name="track_audio">音訊</string>
     <string name="track_subs">字幕</string> <!-- short for "Subtitles" -->
     <string name="track_off">關閉</string>
-    <string name="track_primary">主要</string>
-    <string name="track_secondary">次要</string>
     <string name="btn_play">播放</string>
     <string name="btn_pause">暫停</string>
     <string name="ui_volume">音量：%d%%</string>
@@ -34,32 +31,24 @@
     <string name="format_seconds">%.1f 秒</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">播放速度</string>
     <string name="error_no_file">未指定檔案，即將結束</string>
     <string name="unsaved_changes">有尚未儲存的變更</string>
     <string name="notice_file_appended">已將檔案加入播放清單</string>
     <string name="notice_file_play">開始播放檔案</string>
     <string name="exit_warning_playlist">播放清單中還有 %d 個項目。\n確定要結束嗎？</string>
     <string name="contrast">對比度</string>
-    <string name="video_brightness">影片亮度</string>
     <string name="gamma">伽瑪</string>
     <string name="saturation">飽和度</string>
     <string name="aspect_ratio">長寬比</string>
-    <string name="audio_delay">音訊延遲</string>
-    <string name="sub_delay">字幕延遲</string>
     <string name="notice_show_all_files">顯示所有檔案</string>
     <string name="notice_show_media_files">僅顯示媒體檔案</string>
     <string name="uri_invalid_protocol">無效的通訊協定</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">切換螢幕方向</string>
     <string name="open_external_audio">開啟外部音訊…</string>
     <string name="open_external_sub">開啟外部字幕…</string>
-    <string name="advanced_menu">進階…</string>
     <string name="resume_bg_playback">在背景播放</string>
     <string name="toggle_stats">切換統計資訊</string>
-    <string name="chapter_button">章節</string>
-    <string name="sub_seek_button">依字幕跳轉</string>
     <string name="action_settings">設定</string>
     <string name="action_playlist">播放清單</string>
     <string name="action_open_url">開啟網址</string>

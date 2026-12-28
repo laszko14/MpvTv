@@ -203,15 +203,6 @@ internal object Utils {
         return list
     }
 
-    fun viewGroupMove(from: ViewGroup, id: Int, to: ViewGroup, toIndex: Int) {
-        val view: View? = (0 until from.childCount)
-                .map { from.getChildAt(it) }.firstOrNull { it.id == id }
-        if (view == null)
-            error("$from does not have child with id=$id")
-        from.removeView(view)
-        to.addView(view, if (toIndex >= 0) toIndex else (to.childCount + 1 + toIndex))
-    }
-
     fun viewGroupReorder(group: ViewGroup, idOrder: Array<Int>) {
         val m = mutableMapOf<Int, View>()
         for (i in 0 until group.childCount) {
@@ -232,6 +223,12 @@ internal object Utils {
         }
     }
 
+    /** Removes the extension from the name of a video file, leaves other titles alone */
+    fun removeVideoExtension(title: String): String {
+        val extension = title.substringAfterLast('.', "").lowercase()
+        return if (extension in VIDEO_EXTENSIONS) title.substringBeforeLast('.') else title
+    }
+
     fun fileBasename(str: String): String {
         val isURL = str.indexOf("://") != -1
         val last = str.replaceBeforeLast('/', "").trimStart('/')
@@ -239,13 +236,6 @@ internal object Utils {
             Uri.decode(last.replaceAfter('?', "").trimEnd('?'))
         else
             last
-    }
-
-    fun visibleChildren(view: View): Int {
-        if (view is ViewGroup && view.visibility == View.VISIBLE) {
-            return (0 until view.childCount).sumOf { visibleChildren(view.getChildAt(it)) }
-        }
-        return if (view.visibility == View.VISIBLE) 1 else 0
     }
 
     /**

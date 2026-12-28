@@ -13,12 +13,9 @@
     <string name="dialog_no">Ei</string>
     <string name="dialog_prev">Eelmine</string>
     <string name="dialog_next">Järgmine</string>
-    <string name="dialog_reset">Lähtesta</string>
     <string name="track_audio">Audio</string>
     <string name="track_subs">Subtiitrid</string>
     <string name="track_off">Välja</string>
-    <string name="track_primary">Esimene</string>
-    <string name="track_secondary">Teine</string>
     <string name="btn_play">Esita</string>
     <string name="btn_pause">Paus</string>
     <string name="ui_volume">Helitugevus: %d%%</string>
@@ -34,30 +31,22 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Esituskiirus</string>
     <string name="error_no_file">Ei ole failid leidnud, väljub</string>
     <string name="notice_file_appended">Faili on lisanud esitusloendisse</string>
     <string name="exit_warning_playlist">%d esitusloend asjad jäänud.\nOled tahad väljuda?</string>
     <string name="contrast">Kontrastsus</string>
-    <string name="video_brightness">Videoheledus</string>
     <string name="gamma">Gamma</string>
     <string name="saturation">Saturatsioon</string>
     <string name="aspect_ratio">Külgede suhe</string>
-    <string name="audio_delay">Audio viivitus</string>
-    <string name="sub_delay">Subtiitri viivitus</string>
     <string name="notice_show_all_files">Näita kõik failid</string>
     <string name="notice_show_media_files">Näita ainult meediafailid</string>
     <string name="uri_invalid_protocol">Kehtetu protokolli</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Vaheta orientatsioon</string>
     <string name="open_external_audio">Avage väliaudio…</string>
     <string name="open_external_sub">Avage välisubtiitri…</string>
-    <string name="advanced_menu">Rohkem…</string>
     <string name="resume_bg_playback">Esita tagaesitus</string>
     <string name="toggle_stats">Lülita statistika</string>
-    <string name="chapter_button">Pealkiri</string>
-    <string name="sub_seek_button">Keri subtiitrilt</string>
     <string name="action_settings">Sätted</string>
     <string name="action_playlist">Esitusloend</string>
     <string name="action_open_url">Ava URL</string>

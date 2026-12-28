@@ -13,12 +13,9 @@
     <string name="dialog_no">خیر</string>
     <string name="dialog_prev">قبلی</string>
     <string name="dialog_next">بعدی</string>
-    <string name="dialog_reset">بازنشانی</string>
     <string name="track_audio">صدا</string>
     <string name="track_subs">زیرنویس</string> <!-- short for "Subtitles" -->
     <string name="track_off">خاموش</string>
-    <string name="track_primary">اولیه</string>
-    <string name="track_secondary">ثانویه</string>
     <string name="btn_play">پخش</string>
     <string name="btn_pause">مکث</string>
     <string name="ui_volume">صدا: %d٪</string>
@@ -36,30 +33,22 @@
     <string name="format_seconds">%.1f ثانیه</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">سرعت بازپخش</string>
     <string name="error_no_file">هیچ پرونده‌ای داده نشد، در حال خروج</string>
     <string name="notice_file_appended">پرونده به فهرست پخش اضافه شد</string>
     <string name="exit_warning_playlist">%d مورد از فهرست پخش مانده است.\nآیا هنوز می‌خواهید خارج شوید؟</string>
     <string name="contrast">کنتراست</string>
-    <string name="video_brightness">روشنایی ویدیو</string>
     <string name="gamma">گاما</string>
     <string name="saturation">اشباع</string>
     <string name="aspect_ratio">نسبت تصویر</string>
-    <string name="audio_delay">تأخیر صدا</string>
-    <string name="sub_delay">تأخیر زیرنویس</string>
     <string name="notice_show_all_files">نمایش همهٔ پرونده‌ها</string>
     <string name="notice_show_media_files">فقط نمایش پرونده‌های چندرسانه‌ای</string>
     <string name="uri_invalid_protocol">پیکربندی نامعتبر</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">تعویض جهت‌گیری</string>
     <string name="open_external_audio">گشودن صدای خارجی…</string>
     <string name="open_external_sub">گشودن زیرنویس خارجی…</string>
-    <string name="advanced_menu">پیشرفته…</string>
     <string name="resume_bg_playback">پخش در پس‌زمینه</string>
     <string name="toggle_stats">تغییر آمار</string>
-    <string name="chapter_button">فصل</string>
-    <string name="sub_seek_button">جابه‌جایی با زیرنویس</string>
     <string name="action_settings">تنظیمات</string>
     <string name="action_playlist">فهرست پخش</string>
     <string name="action_open_url">گشودن جریان</string>
