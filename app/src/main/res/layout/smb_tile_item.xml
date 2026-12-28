@@ -1,79 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Looks like xtream_cover_item.
+     duplicateParentState: the ring and the name change together with the focused item -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="116dp"
-    android:layout_margin="3dp"
-    android:background="@drawable/bg_tile"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="2dp"
+    android:layout_marginBottom="6dp"
     android:clickable="true"
-    android:focusable="true">
+    android:focusable="true"
+    android:orientation="vertical">
 
-    <ImageView
-        android:id="@+id/cover"
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="@dimen/smb_tile_cover_height"
-        android:background="@drawable/bg_tile_cover"
-        android:importantForAccessibility="no"
-        android:scaleType="centerCrop"
-        android:visibility="gone" />
-
-    <!-- makes the name readable on a picture that fills the tile -->
-    <View
-        android:id="@+id/shade"
-        android:layout_width="match_parent"
-        android:layout_height="76dp"
-        android:layout_gravity="bottom"
-        android:background="@drawable/bg_tile_shade"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_cover_ring"
         android:duplicateParentState="true"
-        android:visibility="gone" />
+        android:padding="6dp">
 
-    <LinearLayout
-        android:id="@+id/content"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingHorizontal="@dimen/smb_tile_padding"
-        android:paddingVertical="16dp">
+        <is.xyz.mpv.xtream.CoverImageView
+            android:id="@+id/cover"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_cover"
+            android:importantForAccessibility="no" />
 
+        <!-- shown while there is no picture -->
         <ImageView
             android:id="@+id/icon"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="center"
+            android:alpha="0.7"
             android:importantForAccessibility="no"
             tools:src="@drawable/ic_folder_tile" />
 
-        <!-- file names tend to be long -->
-        <TextView
-            android:id="@+id/name"
+        <ImageView
+            android:id="@+id/done"
+            android:layout_width="23dp"
+            android:layout_height="23dp"
+            android:layout_gravity="end"
+            android:layout_margin="6dp"
+            android:contentDescription="@string/watch_done"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_watched"
+            tools:visibility="visible" />
+
+        <ProgressBar
+            android:id="@+id/progress"
+            style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="bottom"
-            android:includeFontPadding="false"
-            android:maxLines="3"
-            android:textColor="#FFFFFF"
-            android:textSize="13.5sp"
-            tools:text="Folder" />
+            android:layout_height="4dp"
+            android:layout_gravity="bottom"
+            android:layout_margin="7dp"
+            android:max="1000"
+            android:minHeight="4dp"
+            android:progressDrawable="@drawable/cover_progress_bar"
+            android:visibility="gone"
+            tools:progress="230"
+            tools:visibility="visible" />
 
-    </LinearLayout>
+    </FrameLayout>
 
-    <!-- duplicateParentState: the bar changes its color together with the focused tile -->
-    <ProgressBar
-        android:id="@+id/progress"
-        style="?android:attr/progressBarStyleHorizontal"
+    <!-- file names tend to be long, and there is no line with the year here -->
+    <TextView
+        android:id="@+id/name"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_gravity="bottom"
-        android:layout_marginHorizontal="18dp"
-        android:layout_marginBottom="9dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="6dp"
+        android:layout_marginTop="2dp"
+        android:background="@drawable/bg_cover_name"
         android:duplicateParentState="true"
-        android:max="1000"
-        android:minHeight="4dp"
-        android:progressDrawable="@drawable/watch_progress_bar"
-        android:visibility="gone"
-        tools:progress="230"
-        tools:visibility="visible" />
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="2"
+        android:paddingHorizontal="5dp"
+        android:paddingVertical="2dp"
+        android:textColor="#FFFFFF"
+        android:textSize="12.5sp"
+        tools:text="Folder" />
 
-</FrameLayout>
+</LinearLayout>

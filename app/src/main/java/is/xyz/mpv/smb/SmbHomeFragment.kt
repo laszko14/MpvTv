@@ -197,7 +197,7 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
 
     companion object {
         private const val TAG = "mpv"
-        private const val TILES_PER_ROW = 4
+        private const val TILES_PER_ROW = 5
         private const val RETRY_INTERVAL = 5000L
     }
 }
