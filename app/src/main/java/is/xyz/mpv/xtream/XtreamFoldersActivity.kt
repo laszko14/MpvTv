@@ -6,7 +6,7 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
-import androidx.recyclerview.widget.GridLayoutManager
+import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
@@ -35,7 +35,7 @@ class XtreamFoldersActivity : AppCompatActivity() {
         with (binding) {
             title.setText(if (kind == XtreamKind.MOVIES)
                 R.string.xtream_folders_movies else R.string.xtream_folders_series)
-            list.layoutManager = GridLayoutManager(this@XtreamFoldersActivity, FOLDERS_PER_ROW)
+            list.layoutManager = FocusGridLayoutManager(this@XtreamFoldersActivity, FOLDERS_PER_ROW)
             list.setHasFixedSize(true)
             list.adapter = folderAdapter
             doneBtn.isSelected = true

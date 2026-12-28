@@ -8,6 +8,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
+import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
@@ -43,10 +44,10 @@ class XtreamSeriesActivity : AppCompatActivity() {
         )
         with (binding) {
             title.text = name
-            seasonList.layoutManager = LinearLayoutManager(this@XtreamSeriesActivity,
-                LinearLayoutManager.HORIZONTAL, false)
+            seasonList.layoutManager = FocusLinearLayoutManager(this@XtreamSeriesActivity,
+                LinearLayoutManager.HORIZONTAL)
             seasonList.adapter = seasonAdapter
-            episodeList.layoutManager = LinearLayoutManager(this@XtreamSeriesActivity)
+            episodeList.layoutManager = FocusLinearLayoutManager(this@XtreamSeriesActivity)
             episodeList.adapter = episodeAdapter
             retryBtn.setOnClickListener { load() }
         }

@@ -6,6 +6,7 @@
 
 package is.xyz.filepicker;
 
+import is.xyz.mpv.FocusLinearLayoutManager;
 import is.xyz.mpv.R;
 import is.xyz.mpv.WatchProgress;
 
@@ -80,7 +81,7 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
         //noinspection InvalidSetHasFixedSize
         recyclerView.setHasFixedSize(true);
         // use a linear layout manager
-        layoutManager = new LinearLayoutManager(getActivity());
+        layoutManager = new FocusLinearLayoutManager(requireContext(), LinearLayoutManager.VERTICAL);
         recyclerView.setLayoutManager(layoutManager);
         // Set Item Decoration if exists
         configureItemDecoration(inflater, recyclerView);
