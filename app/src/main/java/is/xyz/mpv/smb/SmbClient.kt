@@ -153,6 +153,14 @@ object SmbClient {
         }
     }
 
+    /** Find files in a directory by a pattern with wildcards, upper and lower case are the same. */
+    fun find(dir: SmbPath, pattern: String): List<SmbCover> = withShare(dir.share) { share ->
+        share.list(toNative(dir.path), pattern).map {
+            SmbCover(dir.child(it.fileName, (it.fileAttributes and DIRECTORY) != 0L),
+                it.lastWriteTime.toEpochMillis(), it.endOfFile)
+        }
+    }
+
     /** Open a file for reading. */
     fun open(path: SmbPath): File = withShare(path.share) { share ->
         share.openFile(

@@ -84,12 +84,14 @@ class ChipAdapter(private val onClick: (Int) -> Unit) : RecyclerView.Adapter<Xtr
 /**
  * Covers of movies or series.
  * @param width of an item in pixels, null to fill the space
+ * @param onFocus called with the item that got the focus, or null when it lost it
  */
 class CoverAdapter(
     private val width: Int?,
     private val onClick: (XtreamItem) -> Unit,
     private val onLongClick: (XtreamItem) -> Unit,
     private val getUrl: (XtreamItem) -> XtreamUrl?,
+    private val onFocus: ((View?) -> Unit)? = null,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamCoverItemBinding>>() {
     private var items = emptyList<XtreamItem>()
 
@@ -113,6 +115,9 @@ class CoverAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): XtreamViewHolder<XtreamCoverItemBinding> {
         val binding = XtreamCoverItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         width?.let { binding.root.layoutParams.width = it }
+        onFocus?.let {
+            binding.root.setOnFocusChangeListener { view, hasFocus -> it(if (hasFocus) view else null) }
+        }
         return XtreamViewHolder(binding.root, binding)
     }
 

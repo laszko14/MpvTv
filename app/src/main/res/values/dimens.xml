@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="shelf_cover_width">120dp</dimen>
+    <!-- the space inside a tile, without the 5dp that its background adds on each side -->
+    <dimen name="smb_tile_cover_width">149dp</dimen>
+    <dimen name="smb_tile_cover_height">106dp</dimen>
+    <dimen name="smb_tile_padding">18dp</dimen>
+    <dimen name="smb_tile_poster_padding">8dp</dimen>
     <dimen name="side_panel_width">350dp</dimen>
     <dimen name="player_menu_width">368dp</dimen>
     <dimen name="player_menu_row_height">49dp</dimen>
