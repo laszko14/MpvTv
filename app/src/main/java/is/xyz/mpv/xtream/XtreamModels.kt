@@ -49,7 +49,7 @@ data class XtreamItem(
 
 /** What the provider knows about a movie, any of it can be empty */
 data class XtreamMovieInfo(val plot: String, val genres: String, val director: String,
-    val cast: String, val duration: Long)
+    val cast: String, val duration: Long, val tmdbId: Long)
 
 /** @param duration in ms, 0 if unknown */
 data class XtreamEpisode(val url: XtreamUrl, val number: Int, val title: String, val duration: Long)

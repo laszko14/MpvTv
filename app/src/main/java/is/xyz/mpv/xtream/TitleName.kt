@@ -9,11 +9,15 @@ class TitleName private constructor(val name: String, val year: Int?) {
         private const val LINE = "[|¦ǀ│‖❘❙❚\\u2500-\\u259F]"
         private val PREFIX = Regex("^\\s*[\\p{Lu}0-9+]{2,4}\\s*$LINE+\\s*")
         // other separators are also used by real titles
-        private val KNOWN_PREFIX = Regex("^\\s*(PL|POL|EN|ENG|4K|UHD|FHD|HD)\\s*(\\s-|:|$LINE+)\\s+")
+        private val KNOWN_PREFIX = Regex("^\\s*(?:(?:PL|POL|EN|ENG|4K|UHD|FHD|HD)\\s*(?:\\s-|:|$LINE+)|PL|\\[[A-Z0-9 ]{2,4}])\\s+")
         private const val TAG = "(?:lektor|napisy|dubbing|dub|sub|subs|pl|pol|en|eng|multi|4k|uhd|fhd|hd|" +
                 "hdr|hevc|cam|ts|1080p|720p|2160p)"
         private val SUFFIX = Regex("\\s*(?:\\[(?!\\d{4}])[^\\[\\]]*]|\\($TAG(?:[ ,./|+-]+$TAG)*\\))\\s*$",
             RegexOption.IGNORE_CASE)
+        // the same without brackets, only what is never the last word of a title
+        private val PLAIN_SUFFIX = Regex("[\\s.,_+|/-]+(?:4k|uhd|fhd|hd|hdr|hdr10\\+?|hevc|[hx]\\.?26[45]|" +
+                "1080[pi]|720p|2160p|blu-?ray|brrip|bdrip|web-?rip|web-?dl|dvdrip|hdtv|remux|" +
+                "lektor|napisy|dubbing|pl|pldub|plsub|dubpl|subpl)\\s*$", RegexOption.IGNORE_CASE)
         private val YEAR = Regex("\\s*(?:[(\\[]((?:19|20)\\d{2})[)\\]]|\\s-\\s+((?:19|20)\\d{2}))\\s*$")
         private val MARKS = Regex("\\p{M}+")
         private val SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
@@ -25,6 +29,7 @@ class TitleName private constructor(val name: String, val year: Int?) {
                 val old = name
                 name = KNOWN_PREFIX.replace(name, "")
                 name = SUFFIX.replace(name, "")
+                name = PLAIN_SUFFIX.replace(name, "")
                 YEAR.find(name)?.let {
                     year = (it.groupValues[1] + it.groupValues[2]).toInt()
                     name = name.substring(0, it.range.first)
