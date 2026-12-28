@@ -45,6 +45,9 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     private lateinit var coverAdapter: CoverAdapter
     private lateinit var shelfAdapter: ShelfAdapter
     private lateinit var loader: XtreamLoader
+    // for what happens in the background while the old list is shown
+    private lateinit var refresher: XtreamLoader
+    private var refreshing = false
 
     /** null until there is an account and the user has chosen folders */
     private var folders: List<XtreamCategory>? = null
@@ -71,6 +74,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentXtreamLibraryBinding.bind(view)
         loader = XtreamLoader(viewLifecycleOwner)
+        refresher = XtreamLoader(viewLifecycleOwner)
+        refreshing = false
 
         tabAdapter = ChipAdapter { openTab(it) }
         coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl)
@@ -118,6 +123,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         // titles can also be added on the search screen
         updateMyList()
         library?.let { TitleIndexer.start(requireContext(), it.items) }
+        refreshOutdated()
         handler.post(updateRunnable)
     }
 
@@ -181,6 +187,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
 
     private fun showLogin() {
         loader.cancel()
+        cancelRefresh()
         val context = requireContext()
         with (binding) {
             server.setText(XtreamAccountStore.loadField(context, "server"))
@@ -247,7 +254,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
                     1 -> {
                         XtreamClient.clearCache()
                         if (!folders.isNullOrEmpty())
-                            loadLibrary()
+                            loadLibrary(refresh = true)
                     }
                     2 -> showLogin()
                 }
@@ -275,6 +282,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         filter = TitleFilter()
         if (new.isNullOrEmpty()) {
             loader.cancel()
+            cancelRefresh()
             tabAdapter.set(emptyList(), -1)
             updateSummary()
             showNoFolders()
@@ -283,13 +291,15 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         loadLibrary()
     }
 
-    private fun loadLibrary() {
+    /** @param refresh see [XtreamLibrary.load] */
+    private fun loadLibrary(refresh: Boolean = false) {
+        cancelRefresh()
         val context = requireContext().applicationContext
         val moveOn = binding.retryBtn.hasFocus()
         library = null
         showState(State.LOADING)
         updateSummary()
-        loader.load({ XtreamLibrary.load(context, kind) }) { result ->
+        loader.load({ XtreamLibrary.load(context, kind, refresh) }) { result ->
             result.onSuccess { new ->
                 library = new
                 TitleIndexer.start(context, new.items)
@@ -300,8 +310,38 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
                 }
                 showTabs(keepFocus = false)
                 showTab(moveOn && binding.searchBtn.hasFocus())
+                refreshOutdated()
             }.onFailure {
                 showMessage(XtreamClient.describeError(requireContext(), it), R.string.smb_retry)
+            }
+        }
+    }
+
+    private fun cancelRefresh() {
+        refresher.cancel()
+        refreshing = false
+    }
+
+    /** Looks for new titles while those from the last time are already shown. */
+    private fun refreshOutdated() {
+        if (refreshing || library?.isOutdated != true)
+            return
+        val context = requireContext().applicationContext
+        refreshing = true
+        refresher.load({ XtreamLibrary.load(context, kind, refresh = true) }) { result ->
+            refreshing = false
+            // if it fails the old list is still good, the next try is when this is opened again
+            val new = result.getOrNull() ?: return@load
+            if (new.items.isEmpty())
+                return@load
+            library = new
+            TitleIndexer.start(context, new.items)
+            showTabs(keepFocus = true)
+            when (tab) {
+                Tab.Start -> shelfAdapter.update(createShelves())
+                Tab.MyList -> updateMyList()
+                // shown when the tab is opened again, nothing should move while browsing
+                else -> {}
             }
         }
     }
@@ -394,9 +434,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             Shelf("added", getString(R.string.library_added), newest.take(TITLES_PER_SHELF)),
             Shelf("best", getString(R.string.library_best), library.getBest(TITLES_PER_SHELF)),
         )
-        library.getGenres().mapTo(shelves) { genre ->
-            Shelf(genre, getString(genre.label),
-                newest.filter { genre in library.getGenres(it) }.take(TITLES_PER_SHELF))
+        library.groupByGenre(newest, TITLES_PER_SHELF).mapTo(shelves) { (genre, items) ->
+            Shelf(genre, getString(genre.label), items)
         }
         return shelves.filter { it.items.isNotEmpty() }
     }

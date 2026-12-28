@@ -28,6 +28,7 @@
 
     <color name="watch_progress_bg">#47FFFFFF</color>
     <color name="playback_progress_line">#FF0000</color>
+    <color name="seek_indicator_bg">#80101018</color>
 
     <!-- 12% black in LIGHT THEME -->
     <color name="nnf_light_separator_color">#1e000000</color>

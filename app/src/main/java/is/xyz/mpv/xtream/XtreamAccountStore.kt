@@ -34,6 +34,7 @@ object XtreamAccountStore {
             putString("password", secrets.encrypt(account.password))
         }
         XtreamClient.clearCache()
+        XtreamItemCache.clear(context)
     }
 
     /** @return null if the user hasn't chosen yet */

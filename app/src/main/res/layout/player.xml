@@ -10,6 +10,15 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <!-- below the controls, but outside of the insets so that it touches the screen edge -->
+    <is.xyz.mpv.SeekIndicator
+        android:id="@+id/seekIndicator"
+        android:layout_width="300dp"
+        android:layout_height="100dp"
+        android:layout_centerVertical="true"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <!-- so that insets can be applied as margins -->
     <RelativeLayout
         android:id="@+id/outside"
