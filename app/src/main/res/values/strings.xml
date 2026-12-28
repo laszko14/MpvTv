@@ -3,8 +3,8 @@
      them to be changed based on the locale and options. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Simple strings. -->
-    <string name="mpv_activity">mpv</string>
-    <string name="label_share_intent">Play in mpv</string>
+    <string name="mpv_activity">MpvTv</string>
+    <string name="label_share_intent">Play in MpvTv</string>
     <string name="title_activity_settings">Settings</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancel</string>
@@ -212,4 +212,24 @@
     <!-- File picker -->
     <string name="nnf_name">Name</string>
     <string name="nnf_permission_external_write_denied">Permission to access file system denied</string>
+
+    <!-- Network shares -->
+    <string name="action_open_smb">Computer (SMB)</string>
+    <string name="smb_settings_title">Computer (SMB)</string>
+    <string name="smb_settings_summary">Address, user name, password and network shares</string>
+    <string name="smb_host">Computer address</string>
+    <string name="smb_host_hint">e.g. 192.168.1.10</string>
+    <string name="smb_user">User name</string>
+    <string name="smb_password">Password</string>
+    <string name="smb_shares">Share name (separate several with commas)</string>
+    <string name="smb_shares_hint">e.g. Movies</string>
+    <string name="smb_connecting">Connecting…</string>
+    <string name="smb_error_title">Can\'t show files</string>
+    <string name="smb_retry">Try again</string>
+    <string name="smb_change_settings">Change settings</string>
+    <string name="smb_error_connect">Can\'t connect to the computer. Check that it is turned on and that the address is correct.\n\n%s</string>
+    <string name="smb_error_login">Wrong user name or password.</string>
+    <string name="smb_error_share">There is no share with this name on the computer.</string>
+    <string name="smb_error_access">This user has no access to this folder.</string>
+    <string name="smb_error_other">The computer reported an error: %s</string>
 </resources>

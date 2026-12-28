@@ -8,11 +8,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
+        applicationId 'pl.laszko14.mpvtv'
         minSdkVersion 23
         targetSdk 36
 
-        versionCode 48
-        versionName "2026-09-17-release"
+        versionCode 1
+        versionName "0.1"
 
         vectorDrawables.useSupportLibrary = true
 
@@ -89,4 +90,5 @@ dependencies {
     implementation 'androidx.media:media:1.8.0'
     implementation 'androidx.preference:preference-ktx:1.2.1'
     implementation 'com.google.android.material:material:1.14.0'
+    implementation 'com.hierynomus:smbj:0.15.0'
 }
