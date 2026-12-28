@@ -155,6 +155,22 @@
                     app:tint="@color/tint_normal" />
 
                 <ImageButton
+                    android:id="@+id/rewind60Btn"
+                    style="?buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:srcCompat="@drawable/ic_rewind_60"
+                    app:tint="@color/tint_normal" />
+
+                <ImageButton
+                    android:id="@+id/rewind30Btn"
+                    style="?buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:srcCompat="@drawable/ic_rewind_30"
+                    app:tint="@color/tint_normal" />
+
+                <ImageButton
                     android:id="@+id/playBtn"
                     style="?buttonBarButtonStyle"
                     android:layout_width="wrap_content"
@@ -162,6 +178,22 @@
                     android:textColor="@android:color/white"
                     app:tint="@color/tint_normal"
                     tools:src="@drawable/ic_play_arrow_black_24dp" />
+
+                <ImageButton
+                    android:id="@+id/forward30Btn"
+                    style="?buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:srcCompat="@drawable/ic_forward_30"
+                    app:tint="@color/tint_normal" />
+
+                <ImageButton
+                    android:id="@+id/forward60Btn"
+                    style="?buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:srcCompat="@drawable/ic_forward_60"
+                    app:tint="@color/tint_normal" />
 
                 <Button
                     android:id="@+id/cycleDecoderBtn"
@@ -275,5 +307,20 @@
             app:srcCompat="@drawable/ic_lock_open_24dp" />
 
     </RelativeLayout>
+
+    <!-- outside of the insets so that it spans the whole screen width -->
+    <ProgressBar
+        android:id="@+id/progressLine"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_alignParentBottom="true"
+        android:importantForAccessibility="no"
+        android:layoutDirection="ltr"
+        android:minHeight="3dp"
+        android:progressDrawable="@drawable/playback_progress_line"
+        android:visibility="gone"
+        tools:progress="40"
+        tools:visibility="visible" />
 
 </RelativeLayout>
