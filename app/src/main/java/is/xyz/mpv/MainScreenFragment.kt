@@ -3,6 +3,7 @@ package `is`.xyz.mpv
 import `is`.xyz.filepicker.DocumentPickerFragment
 import `is`.xyz.mpv.preferences.PreferenceActivity
 import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SmbSettingsDialog
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import android.app.Activity
@@ -19,9 +20,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.LinearLayoutManager
 
 class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
     private lateinit var binding: FragmentMainScreenBinding
+    private lateinit var favoritesAdapter: FavoritesAdapter
 
     private lateinit var documentTreeOpener: ActivityResultLauncher<Uri?>
     private lateinit var filePickerLauncher: ActivityResultLauncher<Intent>
@@ -84,12 +87,14 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
 
         Utils.handleInsetsAsPadding(binding.root)
 
-        binding.smbBtn.setOnClickListener {
-            if (SmbAccountStore.load(requireContext()) == null)
-                SmbSettingsDialog.show(requireContext()) { openSmbPicker() }
-            else
-                openSmbPicker()
+        favoritesAdapter = FavoritesAdapter(::openFavorite, ::showFavoriteMenu)
+        with (binding.favoritesList) {
+            layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            setHasFixedSize(true)
+            adapter = favoritesAdapter
         }
+
+        binding.smbBtn.setOnClickListener { openSmbPicker() }
         binding.docBtn.setOnClickListener {
             try {
                 documentTreeOpener.launch(null)
@@ -110,15 +115,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
                 create().show()
             }
         }
-        binding.filepickerBtn.setOnClickListener {
-            saveChoice("file")
-            val i = Intent(context, FilePickerActivity::class.java)
-            i.putExtra("skip", FilePickerActivity.FILE_PICKER)
-            i.putExtra("allow_dir", true)
-            if (lastPath != "")
-                i.putExtra("default_path", lastPath)
-            filePickerLauncher.launch(i)
-        }
+        binding.filepickerBtn.setOnClickListener { openPicker("file") }
         binding.settingsBtn.setOnClickListener {
             saveChoice("") // will reset
             startActivity(Intent(context, PreferenceActivity::class.java))
@@ -131,14 +128,56 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
         onConfigurationChanged(view.resources.configuration)
     }
 
-    private fun openSmbPicker() {
-        saveChoice("smb")
+    /** @param folder where to start, null for the last used one */
+    private fun openSmbPicker(folder: String? = null) {
+        if (SmbAccountStore.load(requireContext()) == null)
+            SmbSettingsDialog.show(requireContext()) { openPicker("smb", folder) }
+        else
+            openPicker("smb", folder)
+    }
+
+    /**
+     * @param type "smb" or "file"
+     * @param folder where to start, null for the last used one
+     */
+    private fun openPicker(type: String, folder: String? = null) {
+        saveChoice(type, folder)
         val i = Intent(context, FilePickerActivity::class.java)
-        i.putExtra("skip", FilePickerActivity.SMB_PICKER)
+        i.putExtra("skip",
+            if (type == "smb") FilePickerActivity.SMB_PICKER else FilePickerActivity.FILE_PICKER)
         i.putExtra("allow_dir", true)
-        if (lastPath != "")
-            i.putExtra("default_path", lastPath)
+        val path = folder ?: lastPath
+        if (path != "")
+            i.putExtra("default_path", path)
         filePickerLauncher.launch(i)
+    }
+
+    private fun openFavorite(folder: String) {
+        if (SmbPath.isSmbUrl(folder))
+            openSmbPicker(folder)
+        else
+            openPicker("file", folder)
+    }
+
+    private fun showFavoriteMenu(folder: String) {
+        with (AlertDialog.Builder(requireContext())) {
+            setTitle(Favorites.displayName(folder))
+            setItems(arrayOf(getString(R.string.favorite_remove))) { _, _ ->
+                Favorites.set(context, folder, false)
+                favoritesAdapter.remove(folder)
+                if (favoritesAdapter.itemCount == 0) {
+                    binding.smbBtn.requestFocus()
+                    binding.favoritesList.isVisible = false
+                }
+            }
+            show()
+        }
+    }
+
+    private fun updateFavorites() {
+        val folders = Favorites.list(requireContext())
+        favoritesAdapter.setFolders(folders)
+        binding.favoritesList.isVisible = folders.isNotEmpty()
     }
 
     private fun showDebugMenu() {
@@ -165,6 +204,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
 
     override fun onResume() {
         super.onResume()
+        updateFavorites()
         if (firstRun) {
             restoreChoice()
         } else if (returningFromPlayer) {
@@ -221,8 +261,9 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen) {
                 filePickerLauncher.launch(i)
             }
             "url" -> binding.urlBtn.callOnClick()
-            "file" -> binding.filepickerBtn.callOnClick()
-            "smb" -> binding.smbBtn.callOnClick()
+            // the last used folder takes precedence over the favorite that was opened
+            "file" -> openPicker(type, data?.takeIf { it != "" && lastPath == "" })
+            "smb" -> openSmbPicker(data?.takeIf { it != "" && lastPath == "" })
         }
     }
 

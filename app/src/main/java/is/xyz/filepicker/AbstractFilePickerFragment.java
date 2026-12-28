@@ -6,6 +6,7 @@
 
 package is.xyz.filepicker;
 
+import is.xyz.mpv.Favorites;
 import is.xyz.mpv.R;
 import is.xyz.mpv.WatchProgress;
 
@@ -307,14 +308,17 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
         vh.text.setText(getName(data));
         if (vh instanceof AbstractFilePickerFragment.FileViewHolder)
             ((FileViewHolder) vh).updateProgress();
+        else
+            vh.updateFavorite();
     }
 
     /**
-     * @param path file in the list
-     * @return the path that mpv will be given to play this file, null if progress isn't available
+     * @param path file or directory in the list
+     * @return the path under which progress (for files, same as given to mpv) and favorites
+     * (for directories) are remembered, null if neither is available
      */
     @Nullable
-    protected String getProgressKey(@NonNull T path) {
+    protected String getStorageKey(@NonNull T path) {
         return null;
     }
 
@@ -452,14 +456,31 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
     }
 
     /**
-     * Called when a selectable item is long clicked. The item will be a directory.
+     * Called when a directory is long clicked. Shows a menu to add it to the favorites or remove it.
      *
      * @param view       that was clicked. Not used in default implementation.
      * @param viewHolder for the clicked view
      * @return true if the callback consumed the long click, false otherwise.
      */
     public boolean onLongClickCheckable(@NonNull View view, @NonNull DirViewHolder viewHolder) {
-        return false;
+        final T dir = viewHolder.file;
+        final String key = getStorageKey(dir);
+        if (key == null)
+            return false;
+        final Context context = viewHolder.itemView.getContext();
+        final CharSequence[] items = {
+                getString(R.string.favorite_add), getString(R.string.favorite_remove)
+        };
+        new AlertDialog.Builder(context)
+                .setTitle(getName(dir))
+                .setItems(items, (dialog, which) -> {
+                    Favorites.set(context, key, which == 0);
+                    // the view could show a different directory by now
+                    if (viewHolder.file == dir)
+                        viewHolder.updateFavorite();
+                })
+                .show();
+        return true;
     }
 
     /**
@@ -470,7 +491,7 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
      */
     protected boolean onLongClickFile(@NonNull FileViewHolder viewHolder) {
         final T file = viewHolder.file;
-        final String key = getProgressKey(file);
+        final String key = getStorageKey(file);
         if (key == null)
             return false;
         final Context context = viewHolder.itemView.getContext();
@@ -538,6 +559,8 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
 
         public final View icon;
         public final TextView text;
+        @Nullable
+        private final View favorite;
         public T file;
 
         public DirViewHolder(View v) {
@@ -546,6 +569,15 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
             v.setOnLongClickListener(this);
             icon = v.findViewById(R.id.item_icon);
             text = (TextView) v.findViewById(android.R.id.text1);
+            favorite = v.findViewById(R.id.item_favorite);
+        }
+
+        void updateFavorite() {
+            if (favorite == null)
+                return;
+            String key = getStorageKey(file);
+            favorite.setVisibility(key != null && Favorites.contains(itemView.getContext(), key)
+                    ? View.VISIBLE : View.GONE);
         }
 
         /**
@@ -581,7 +613,7 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
         }
 
         void updateProgress() {
-            String key = getProgressKey(file);
+            String key = getStorageKey(file);
             WatchProgress.Entry entry =
                     key == null ? null : WatchProgress.get(itemView.getContext(), key);
             done.setVisibility(entry != null && entry.getDone() ? View.VISIBLE : View.GONE);

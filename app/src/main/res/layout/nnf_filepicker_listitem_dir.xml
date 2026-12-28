@@ -28,6 +28,17 @@
         android:visibility="visible"
         tools:ignore="ContentDescription" />
 
+    <ImageView
+        android:id="@+id/item_favorite"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_marginStart="8dp"
+        android:contentDescription="@string/favorite_folder"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_bookmark"
+        tools:visibility="visible" />
+
     <TextView
         android:id="@android:id/text1"
         android:textAppearance="@style/TextAppearance.AppCompat.Large"

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- folder in the center with the bookmark to the right of it -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="48dp"
+        android:height="48dp"
+        android:drawable="@drawable/ic_folder_white_48dp"
+        android:end="28dp"
+        android:gravity="center"
+        android:start="28dp" />
+    <item
+        android:width="24dp"
+        android:height="34dp"
+        android:drawable="@drawable/ic_bookmark"
+        android:gravity="center_vertical|start"
+        android:start="80dp" />
+</layer-list>

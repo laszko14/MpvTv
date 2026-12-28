@@ -240,4 +240,8 @@
     <string name="watch_time_hours">%1$dh %2$dmin</string>
     <string name="watch_mark_done">Mark as watched</string>
     <string name="watch_mark_not_done">Mark as not watched</string>
+
+    <string name="favorite_folder">Favorite folder</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
 </resources>

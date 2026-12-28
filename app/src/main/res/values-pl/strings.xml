@@ -224,4 +224,8 @@
     <string name="watch_time_hours">%1$dh %2$dmin</string>
     <string name="watch_mark_done">Oznacz jako obejrzane</string>
     <string name="watch_mark_not_done">Oznacz jako nieobejrzane</string>
+
+    <string name="favorite_folder">Ulubiony folder</string>
+    <string name="favorite_add">Dodaj do ulubionych</string>
+    <string name="favorite_remove">Usuń z ulubionych</string>
 </resources>
