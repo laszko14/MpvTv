@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.XtreamCoverItemBinding
@@ -189,7 +190,7 @@ class CoverAdapter(
 }
 
 /** List of shelves that shows the whole shelf with its title when a cover gets the focus. */
-class ShelfLayoutManager(context: Context) : LinearLayoutManager(context) {
+class ShelfLayoutManager(context: Context) : FocusLinearLayoutManager(context) {
     override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect,
         immediate: Boolean, focusedChildVisible: Boolean): Boolean {
         rect.set(0, 0, child.width, child.height)
@@ -223,7 +224,7 @@ class ShelfAdapter(
         val binding = XtreamShelfItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         val context = parent.context
         with (binding.list) {
-            layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            layoutManager = FocusLinearLayoutManager(context, LinearLayoutManager.HORIZONTAL)
             setRecycledViewPool(coverPool)
             adapter = CoverAdapter(resources.getDimensionPixelSize(R.dimen.shelf_cover_width),
                 onClick, onLongClick, getUrl)

@@ -12,9 +12,10 @@ import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import `is`.xyz.mpv.FocusGridLayoutManager
+import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 
@@ -83,11 +84,11 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl)
         with (binding) {
             title.setText(if (kind == XtreamKind.MOVIES) R.string.xtream_movies else R.string.xtream_series)
-            tabList.layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            tabList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL)
             tabList.adapter = tabAdapter
             shelfList.layoutManager = ShelfLayoutManager(requireContext())
             shelfList.adapter = shelfAdapter
-            coverList.layoutManager = GridLayoutManager(context, COVERS_PER_ROW)
+            coverList.layoutManager = FocusGridLayoutManager(requireContext(), COVERS_PER_ROW)
             coverList.setHasFixedSize(true)
             coverList.adapter = coverAdapter
             searchBtn.setOnClickListener { startScreen(XtreamSearchActivity.createIntent(requireContext())) }
