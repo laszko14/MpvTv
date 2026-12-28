@@ -31,14 +31,12 @@ import android.util.Rational
 import androidx.core.content.ContextCompat
 import android.view.*
 import android.view.ViewGroup.MarginLayoutParams
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.RelativeLayout
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.annotation.DrawableRes
-import androidx.annotation.IdRes
-import androidx.annotation.LayoutRes
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
@@ -49,6 +47,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.media.AudioAttributesCompat
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
@@ -211,11 +210,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             playBtn.setOnClickListener { player.cyclePause() }
             forward30Btn.setOnClickListener { seekBy(30) }
             forward60Btn.setOnClickListener { seekBy(60) }
-            progressLineBtn.setOnClickListener { openProgressLineSettings() }
             cycleSpeedBtn.setOnClickListener { cycleSpeed() }
             topLockBtn.setOnClickListener { lockUI() }
             topPiPBtn.setOnClickListener { goIntoPiP() }
-            topMenuBtn.setOnClickListener { openTopMenu() }
+            topMenuBtn.setOnClickListener { openPlayerMenu() }
             unlockBtn.setOnClickListener { unlockUI() }
             playbackDurationTxt.setOnClickListener {
                 useTimeRemaining = !useTimeRemaining
@@ -223,10 +221,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 updatePlaybackDuration(psc.durationSec)
             }
 
-            cycleAudioBtn.setOnLongClickListener { pickAudio(); true }
-            cycleSpeedBtn.setOnLongClickListener { pickSpeed(); true }
-            prevBtn.setOnLongClickListener { openPlaylistMenu(pauseForDialog()); true }
-            nextBtn.setOnLongClickListener { openPlaylistMenu(pauseForDialog()); true }
+            cycleAudioBtn.setOnLongClickListener { openPlayerMenu { audioPage() }; true }
+            cycleSpeedBtn.setOnLongClickListener { openPlayerMenu { speedPage() }; true }
+            prevBtn.setOnLongClickListener { openPlayerMenu { playlistPage() }; true }
+            nextBtn.setOnLongClickListener { openPlayerMenu { playlistPage() }; true }
 
             playbackSeekbar.setOnSeekBarChangeListener(seekBarChangeListener)
         }
@@ -523,8 +521,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         this.backgroundPlayMode = getString("background_play", R.string.pref_background_play_default)
         this.noUIPauseMode = getString("no_ui_pause", R.string.pref_no_ui_pause_default)
         this.shouldSavePosition = prefs.getBoolean("save_position", true)
-        if (this.autoRotationMode != "manual") // don't reset
-            this.autoRotationMode = getString("auto_rotation", R.string.pref_auto_rotation_default)
+        this.autoRotationMode = getString("auto_rotation", R.string.pref_auto_rotation_default)
         this.controlsAtBottom = prefs.getBoolean("bottom_controls", true)
         this.showMediaTitle = prefs.getBoolean("display_media_title", false)
         this.useTimeRemaining = prefs.getBoolean("use_time_remaining", false)
@@ -1045,14 +1042,13 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     private fun updateSelectedDpadButton() {
-        val colorFocused = ContextCompat.getColor(this, R.color.tint_btn_bg_focused)
-        val colorNoFocus = ContextCompat.getColor(this, R.color.tint_btn_bg_nofocus)
-
-        dpadButtons().forEachIndexed { i, child ->
-            if (i == btnSelected)
-                child.setBackgroundColor(colorFocused)
-            else
-                child.setBackgroundColor(colorNoFocus)
+        val selected = dpadButtons().elementAtOrNull(btnSelected)
+        // includes hidden buttons, so that none of them is left activated
+        for (g in arrayOf(binding.controlsButtonGroup, binding.topControls)) {
+            for (i in 0 until g.childCount) {
+                val view = g.getChildAt(i)
+                view.isActivated = view === selected
+            }
         }
     }
 
@@ -1099,8 +1095,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             KeyEvent.KEYCODE_CAPTIONS -> cycleSub()
             KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> cycleAudio()
             KeyEvent.KEYCODE_INFO -> toggleControls()
-            KeyEvent.KEYCODE_MENU -> openTopMenu()
-            KeyEvent.KEYCODE_GUIDE -> openTopMenu()
+            KeyEvent.KEYCODE_MENU -> openPlayerMenu()
+            KeyEvent.KEYCODE_GUIDE -> openPlayerMenu()
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> cyclePauseFromKey(event)
 
             // (overrides a default binding)
@@ -1154,19 +1150,22 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             gestures.setMetrics(dm.widthPixels.toFloat(), dm.heightPixels.toFloat())
         }
 
-        // Adjust control margins
-        binding.controls.updateLayoutParams<MarginLayoutParams> {
-            bottomMargin = if (!controlsAtBottom) {
-                Utils.convertDp(this@MPVActivity, 60f)
-            } else {
-                0
-            }
-            leftMargin = if (!controlsAtBottom) {
-                Utils.convertDp(this@MPVActivity, if (isLandscape) 60f else 24f)
-            } else {
-                0
-            }
-            rightMargin = leftMargin
+        // Adjust the space around the controls, their background always reaches the edges
+        val horizontal = when {
+            isLandscape -> if (controlsAtBottom) 48f else 60f
+            else -> if (controlsAtBottom) 16f else 24f
+        }
+        with (binding.controls) {
+            val padding = Utils.convertDp(context, horizontal)
+            updatePadding(left = padding, right = padding,
+                bottom = Utils.convertDp(context, if (controlsAtBottom) 24f else 60f))
+        }
+        // there is no room for the time next to the buttons in portrait
+        binding.timeGroup.updateLayoutParams<FrameLayout.LayoutParams> {
+            gravity = Gravity.END or (if (isLandscape) Gravity.CENTER_VERTICAL else Gravity.TOP)
+        }
+        binding.controlsButtonGroup.updateLayoutParams<FrameLayout.LayoutParams> {
+            topMargin = if (isLandscape) 0 else Utils.convertDp(this@MPVActivity, 28f)
         }
     }
 
@@ -1393,132 +1392,80 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         player.cycleSub(); TrackData(player.sid, "sub")
     }
 
-    private fun selectTrack(type: String, restore: StateRestoreCallback, get: () -> Int, set: (Int) -> Unit) {
-        val tracks = player.tracks.getValue(type)
-        val selectedMpvId = get()
-        val selectedIndex = tracks.indexOfFirst { it.mpvId == selectedMpvId }
+    private fun cycleSpeed() {
+        player.cycleSpeed()
+    }
 
-        with (AlertDialog.Builder(this)) {
-            setSingleChoiceItems(tracks.map { it.name }.toTypedArray(), selectedIndex) { dialog, item ->
-                val trackId = tracks[item].mpvId
+    private fun openPlayerMenu(page: PlayerMenu.() -> MenuPage = { mainPage() }) {
+        val restoreState = pauseForDialog()
+        val host = object : PlayerMenu.Host {
+            override val isPlayingAudio get() = this@MPVActivity.isPlayingAudio
+            override val audioOnly get() = useAudioUI
+            override var progressLineStyle
+                get() = this@MPVActivity.progressLineStyle
+                set(v) {
+                    this@MPVActivity.progressLineStyle = v
+                    v.save(getDefaultSharedPreferences(applicationContext))
+                    applyProgressLineStyle()
+                }
 
-                set(trackId)
-                dialog.dismiss()
-                trackSwitchNotification { TrackData(trackId, type) }
+            override fun onTrackPicked(type: String, id: Int) =
+                trackSwitchNotification { TrackData(id, type) }
+
+            override fun addExternalFile(@StringRes title: Int, command: String, onDone: () -> Unit) {
+                val requestCode = if (command == "sub-add") RCODE_EXTERNAL_SUB else RCODE_EXTERNAL_AUDIO
+                openFilePickerFor(requestCode, title) { result, data ->
+                    if (result == RESULT_OK) {
+                        // file picker may return a content URI or a bare file path
+                        val path = data!!.getStringExtra("path")!!
+                        val path2 = if (path.startsWith("content://"))
+                            translateContentUri(Uri.parse(path))
+                        else
+                            path
+                        MPVLib.command(arrayOf(command, path2, "cached"))
+                    }
+                    onDone()
+                }
             }
-            setOnDismissListener { restore() }
-            create().show()
-        }
-    }
 
-    private fun pickAudio(restore: StateRestoreCallback = pauseForDialog()) =
-        selectTrack("audio", restore, { player.aid }, { player.aid = it })
-
-    private fun pickSub(restore: StateRestoreCallback) {
-        val impl = SubTrackDialog(player)
-        lateinit var dialog: AlertDialog
-        impl.listener = { it, secondary ->
-            if (secondary)
-                player.secondarySid = it.mpvId
-            else
-                player.sid = it.mpvId
-            dialog.dismiss()
-            trackSwitchNotification { TrackData(it.mpvId, SubTrackDialog.TRACK_TYPE) }
-        }
-
-        dialog = with (AlertDialog.Builder(this)) {
-            val inflater = LayoutInflater.from(context)
-            setView(impl.buildView(inflater))
-            setOnDismissListener { restore() }
-            create()
-        }
-        dialog.show()
-    }
-
-    private fun openPlaylistMenu(restore: StateRestoreCallback) {
-        val impl = PlaylistDialog(player)
-        lateinit var dialog: AlertDialog
-
-        impl.listeners = object : PlaylistDialog.Listeners {
-            private fun openFilePicker(skip: Int) {
-                openFilePickerFor(RCODE_LOAD_FILE, "", skip, true) { result, data ->
+            override fun addPlaylistFile(onDone: () -> Unit) {
+                openFilePickerFor(RCODE_LOAD_FILE, "", FilePickerActivity.FILE_PICKER, true) { result, data ->
                     if (result == RESULT_OK) {
                         val path = data!!.getStringExtra("path")!!
                         MPVLib.command(arrayOf("loadfile", path, "append"))
-                        impl.refresh()
+                        onDone()
                     }
                 }
             }
-            override fun pickFile() = openFilePicker(FilePickerActivity.FILE_PICKER)
 
-            override fun openUrl() {
+            override fun addPlaylistUrl(onDone: () -> Unit) {
                 val helper = Utils.OpenUrlDialog(this@MPVActivity)
                 with (helper) {
                     builder.setPositiveButton(R.string.dialog_ok) { _, _ ->
                         MPVLib.command(arrayOf("loadfile", helper.text, "append"))
-                        impl.refresh()
+                        onDone()
                     }
                     builder.setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
                     create().show()
                 }
             }
 
-            override fun onItemPicked(item: MPVView.PlaylistItem) {
-                MPVLib.setPropertyInt("playlist-pos", item.index)
-                dialog.dismiss()
+            override fun playInBackground() {
+                // restoring state may (un)pause so do that first
+                restoreState()
+                backgroundPlayMode = "always"
+                player.paused = false
+                moveTaskToBack(true)
             }
         }
-
-        dialog = with (AlertDialog.Builder(this)) {
-            val inflater = LayoutInflater.from(context)
-            setView(impl.buildView(inflater))
-            setOnDismissListener { restore() }
-            create()
-        }
-        dialog.show()
-    }
-
-    private fun pickDecoder(restore: StateRestoreCallback) {
-        val items = mutableListOf(
-            Pair("HW (mediacodec-copy)", "mediacodec-copy"),
-            Pair("SW", "no")
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            items.add(0, Pair("HW+ (mediacodec)", "mediacodec"))
-        val hwdecActive = player.hwdecActive
-        val selectedIndex = items.indexOfFirst { it.second == hwdecActive }
-        with (AlertDialog.Builder(this)) {
-            setSingleChoiceItems(items.map { it.first }.toTypedArray(), selectedIndex ) { dialog, idx ->
-                MPVLib.setPropertyString("hwdec", items[idx].second)
-                dialog.dismiss()
-            }
-            setOnDismissListener { restore() }
-            create().show()
-        }
-    }
-
-    private fun cycleSpeed() {
-        player.cycleSpeed()
-    }
-
-    private fun pickSpeed(restore: StateRestoreCallback = pauseForDialog()) {
-        // TODO: replace this with SliderPickerDialog
-        val picker = SpeedPickerDialog()
-
-        genericPickerDialog(picker, R.string.title_speed_dialog, "speed") {
-            restore()
-        }
-    }
-
-    private fun openProgressLineSettings() {
-        val restore = pauseForDialog()
-        val dialog = ProgressLineDialog(this, progressLineStyle) {
-            progressLineStyle = it
-            it.save(getDefaultSharedPreferences(applicationContext))
-            applyProgressLineStyle()
-        }
-        dialog.setOnDismissListener { restore() }
-        dialog.show()
+        // the controls would shine through the panel
+        binding.controls.alpha = 0f
+        binding.topControls.alpha = 0f
+        PlayerMenu(this, player, host) {
+            if (binding.controls.isVisible)
+                showControls()
+            restoreState()
+        }.show(page)
     }
 
     private fun goIntoPiP() {
@@ -1537,272 +1484,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         binding.unlockBtn.visibility = View.GONE
         lockedUI = false
         showControls()
-    }
-
-    data class MenuItem(@IdRes val idRes: Int, val handler: () -> Boolean)
-    private fun genericMenu(
-            @LayoutRes layoutRes: Int, buttons: List<MenuItem>, hiddenButtons: Set<Int>,
-            restoreState: StateRestoreCallback, labels: Map<Int, String> = emptyMap()) {
-        lateinit var dialog: AlertDialog
-
-        val builder = AlertDialog.Builder(this)
-        val dialogView = LayoutInflater.from(builder.context).inflate(layoutRes, null)
-
-        for (button in buttons) {
-            val buttonView = dialogView.findViewById<Button>(button.idRes)
-            buttonView.setOnClickListener {
-                val ret = button.handler()
-                if (ret) // restore state immediately
-                    restoreState()
-                dialog.dismiss()
-            }
-        }
-
-        labels.forEach { (id, text) -> dialogView.findViewById<Button>(id).text = text }
-        hiddenButtons.forEach { dialogView.findViewById<View>(it).isVisible = false }
-
-        if (Utils.visibleChildren(dialogView) == 0) {
-            Log.w(TAG, "Not showing menu because it would be empty")
-            restoreState()
-            return
-        }
-
-        Utils.handleInsetsAsPadding(dialogView)
-
-        with (builder) {
-            setView(dialogView)
-            setOnCancelListener { restoreState() }
-            dialog = create()
-        }
-        dialog.show()
-    }
-
-    private fun openTopMenu() {
-        val restoreState = pauseForDialog()
-
-        fun addExternalThing(cmd: String, result: Int, data: Intent?) {
-            if (result != RESULT_OK)
-                return
-            // file picker may return a content URI or a bare file path
-            val path = data!!.getStringExtra("path")!!
-            val path2 = if (path.startsWith("content://"))
-                translateContentUri(Uri.parse(path))
-            else
-                path
-            MPVLib.command(arrayOf(cmd, path2, "cached"))
-        }
-
-        /******/
-        val hiddenButtons = mutableSetOf<Int>()
-        val buttons: MutableList<MenuItem> = mutableListOf(
-                MenuItem(R.id.audioTrackBtn) { pickAudio(restoreState); false },
-                MenuItem(R.id.subTrackBtn) { pickSub(restoreState); false },
-                MenuItem(R.id.decoderBtn) { pickDecoder(restoreState); false },
-                MenuItem(R.id.speedBtn) { pickSpeed(restoreState); false },
-                MenuItem(R.id.audioBtn) {
-                    openFilePickerFor(RCODE_EXTERNAL_AUDIO, R.string.open_external_audio) { result, data ->
-                        addExternalThing("audio-add", result, data)
-                        restoreState()
-                    }; false
-                },
-                MenuItem(R.id.subBtn) {
-                    openFilePickerFor(RCODE_EXTERNAL_SUB, R.string.open_external_sub) { result, data ->
-                        addExternalThing("sub-add", result, data)
-                        restoreState()
-                    }; false
-                },
-                MenuItem(R.id.playlistBtn) {
-                    openPlaylistMenu(restoreState); false
-                },
-                MenuItem(R.id.backgroundBtn) {
-                    // restoring state may (un)pause so do that first
-                    restoreState()
-                    backgroundPlayMode = "always"
-                    player.paused = false
-                    moveTaskToBack(true)
-                    false
-                },
-                MenuItem(R.id.chapterBtn) {
-                    val chapters = player.loadChapters()
-                    if (chapters.isEmpty())
-                        return@MenuItem true
-                    val chapterArray = chapters.map {
-                        val timecode = Utils.prettyTime(it.time.roundToInt())
-                        if (!it.title.isNullOrEmpty())
-                            getString(R.string.ui_chapter, it.title, timecode)
-                        else
-                            getString(R.string.ui_chapter_fallback, it.index+1, timecode)
-                    }.toTypedArray()
-                    val selectedIndex = MPVLib.getPropertyInt("chapter") ?: 0
-                    with (AlertDialog.Builder(this)) {
-                        setSingleChoiceItems(chapterArray, selectedIndex) { dialog, item ->
-                            MPVLib.setPropertyInt("chapter", chapters[item].index)
-                            dialog.dismiss()
-                        }
-                        setOnDismissListener { restoreState() }
-                        create().show()
-                    }; false
-                },
-                MenuItem(R.id.chapterPrev) {
-                    MPVLib.command(arrayOf("add", "chapter", "-1")); true
-                },
-                MenuItem(R.id.chapterNext) {
-                    MPVLib.command(arrayOf("add", "chapter", "1")); true
-                },
-                MenuItem(R.id.advancedBtn) { openAdvancedMenu(restoreState); false },
-                MenuItem(R.id.orientationBtn) {
-                    autoRotationMode = "manual"
-                    cycleOrientation()
-                    true
-                }
-        )
-
-        if (!isPlayingAudio)
-            hiddenButtons.add(R.id.backgroundBtn)
-        if ((MPVLib.getPropertyInt("chapter-list/count") ?: 0) == 0)
-            hiddenButtons.add(R.id.rowChapter)
-        if (useAudioUI)
-            hiddenButtons.addAll(arrayOf(R.id.subTrackBtn, R.id.decoderBtn))
-
-        // show what is currently selected
-        fun trackName(type: String, id: Int) =
-            player.tracks.getValue(type).firstOrNull { it.mpvId == id }?.name
-                ?: getString(R.string.track_off)
-        val decoder = when (player.hwdecActive) {
-            "mediacodec" -> "HW+"
-            "no" -> "SW"
-            else -> "HW"
-        }
-        val labels = mapOf(
-            R.id.audioTrackBtn to (R.string.track_audio to trackName("audio", player.aid)),
-            R.id.subTrackBtn to (R.string.track_subs to trackName("sub", player.sid)),
-            R.id.decoderBtn to (R.string.menu_decoder to decoder),
-            R.id.speedBtn to (R.string.menu_speed to getString(R.string.ui_speed, psc.speed)),
-        ).mapValues { (_, v) -> getString(R.string.menu_value, getString(v.first), v.second) }
-        /******/
-
-        genericMenu(R.layout.dialog_top_menu, buttons, hiddenButtons, restoreState, labels)
-    }
-
-    private fun genericPickerDialog(
-        picker: PickerDialog, @StringRes titleRes: Int, property: String,
-        restoreState: StateRestoreCallback
-    ) {
-        val dialog = with(AlertDialog.Builder(this)) {
-            setTitle(titleRes)
-            val inflater = LayoutInflater.from(context)
-            setView(picker.buildView(inflater))
-            setPositiveButton(R.string.dialog_ok) { _, _ ->
-                picker.number?.let {
-                    if (picker.isInteger())
-                        MPVLib.setPropertyInt(property, it.toInt())
-                    else
-                        MPVLib.setPropertyDouble(property, it)
-                }
-            }
-            setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
-            setOnDismissListener { restoreState() }
-            create()
-        }
-
-        picker.number = MPVLib.getPropertyDouble(property)
-        dialog.show()
-    }
-
-    private fun openAdvancedMenu(restoreState: StateRestoreCallback) {
-        /******/
-        val hiddenButtons = mutableSetOf<Int>()
-        val buttons: MutableList<MenuItem> = mutableListOf(
-                MenuItem(R.id.subSeekPrev) {
-                    MPVLib.command(arrayOf("sub-seek", "-1")); true
-                },
-                MenuItem(R.id.subSeekNext) {
-                    MPVLib.command(arrayOf("sub-seek", "1")); true
-                },
-                MenuItem(R.id.statsBtn) {
-                    MPVLib.command(arrayOf("script-binding", "stats/display-stats-toggle")); true
-                },
-                MenuItem(R.id.aspectBtn) {
-                    val ratios = resources.getStringArray(R.array.aspect_ratios)
-                    with (AlertDialog.Builder(this)) {
-                        setItems(R.array.aspect_ratio_names) { dialog, item ->
-                            if (ratios[item] == "panscan") {
-                                MPVLib.setPropertyString("video-aspect-override", "-1")
-                                MPVLib.setPropertyDouble("panscan", 1.0)
-                            } else {
-                                MPVLib.setPropertyString("video-aspect-override", ratios[item])
-                                MPVLib.setPropertyDouble("panscan", 0.0)
-                            }
-                            dialog.dismiss()
-                        }
-                        setOnDismissListener { restoreState() }
-                        create().show()
-                    }; false
-                },
-        )
-
-        val statsButtons = arrayOf(R.id.statsBtn1, R.id.statsBtn2, R.id.statsBtn3)
-        for (i in 1..3) {
-            buttons.add(MenuItem(statsButtons[i-1]) {
-                MPVLib.command(arrayOf("script-binding", "stats/display-page-$i")); true
-            })
-        }
-
-        // contrast, brightness and others get a -100 to 100 slider
-        val basicIds = arrayOf(R.id.contrastBtn, R.id.brightnessBtn, R.id.gammaBtn, R.id.saturationBtn)
-        val basicProps = arrayOf("contrast", "brightness", "gamma", "saturation")
-        val basicTitles = arrayOf(R.string.contrast, R.string.video_brightness, R.string.gamma, R.string.saturation)
-        basicIds.forEachIndexed { index, id ->
-            buttons.add(MenuItem(id) {
-                val slider = SliderPickerDialog(-100.0, 100.0, 1, R.string.format_fixed_number)
-                genericPickerDialog(slider, basicTitles[index], basicProps[index], restoreState)
-                false
-            })
-        }
-
-        // audio / sub delay get a decimal picker
-        buttons.add(MenuItem(R.id.audioDelayBtn) {
-            val picker = DecimalPickerDialog(-600.0, 600.0)
-            genericPickerDialog(picker, R.string.audio_delay, "audio-delay", restoreState)
-            false
-        })
-        buttons.add(MenuItem(R.id.subDelayBtn) {
-            val picker = SubDelayDialog(-600.0, 600.0)
-            val dialog = with(AlertDialog.Builder(this)) {
-                setTitle(R.string.sub_delay)
-                val inflater = LayoutInflater.from(context)
-                setView(picker.buildView(inflater))
-                setPositiveButton(R.string.dialog_ok) { _, _ ->
-                    picker.delay1?.let { player.subDelay = it }
-                    picker.delay2?.let { player.secondarySubDelay = it }
-                }
-                setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
-                setOnDismissListener { restoreState() }
-                create()
-            }
-
-            picker.delay1 = player.subDelay ?: 0.0
-            picker.delay2 = if (player.secondarySid != -1) player.secondarySubDelay else null
-            dialog.show()
-            false
-        })
-
-        if (player.vid == -1)
-            hiddenButtons.addAll(arrayOf(R.id.rowVideo1, R.id.rowVideo2, R.id.aspectBtn))
-        if (player.aid == -1 || player.vid == -1)
-            hiddenButtons.add(R.id.audioDelayBtn)
-        if (player.sid == -1 && player.secondarySid == -1)
-            hiddenButtons.addAll(arrayOf(R.id.subDelayBtn, R.id.rowSubSeek))
-        /******/
-
-        genericMenu(R.layout.dialog_advanced_menu, buttons, hiddenButtons, restoreState)
-    }
-
-    private fun cycleOrientation() {
-        requestedOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        else
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     private var activityResultCallbacks: MutableMap<Int, ActivityResultCallback> = mutableMapOf()
@@ -1845,8 +1526,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun updateAudioUI() {
         val audioButtons = arrayOf(R.id.prevBtn, R.id.cycleAudioBtn, R.id.playBtn,
                 R.id.cycleSpeedBtn, R.id.nextBtn)
-        val videoButtons = arrayOf(R.id.buttonSpacer, R.id.rewind60Btn, R.id.rewind30Btn,
-                R.id.playBtn, R.id.forward30Btn, R.id.forward60Btn, R.id.progressLineBtn)
+        val videoButtons = arrayOf(R.id.prevBtn, R.id.rewind60Btn, R.id.rewind30Btn,
+                R.id.playBtn, R.id.forward30Btn, R.id.forward60Btn, R.id.nextBtn)
 
         val shouldUseAudioUI = isPlayingAudioOnly()
         if (shouldUseAudioUI == useAudioUI)
@@ -1855,14 +1536,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         Log.v(TAG, "Audio UI: $useAudioUI")
         updateProgressLine()
 
-        val seekbarGroup = binding.controlsSeekbarGroup
         val buttonGroup = binding.controlsButtonGroup
 
         if (useAudioUI) {
-            // Move prev/next file from seekbar group to buttons group
-            Utils.viewGroupMove(seekbarGroup, R.id.prevBtn, buttonGroup, 0)
-            Utils.viewGroupMove(seekbarGroup, R.id.nextBtn, buttonGroup, -1)
-
             // Change button layout of buttons group
             Utils.viewGroupReorder(buttonGroup, audioButtons)
 
@@ -1873,9 +1549,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
             showControls()
         } else {
-            Utils.viewGroupMove(buttonGroup, R.id.prevBtn, seekbarGroup, 0)
-            Utils.viewGroupMove(buttonGroup, R.id.nextBtn, seekbarGroup, -1)
-
             Utils.viewGroupReorder(buttonGroup, videoButtons)
 
             // Show title only depending on settings
@@ -1905,7 +1578,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun updateMetadataDisplay() {
         if (!useAudioUI) {
             if (showMediaTitle)
-                binding.fullTitleTextView.text = psc.meta.formatTitle()
+                binding.fullTitleTextView.text = psc.meta.formatTitle()?.let { Utils.removeVideoExtension(it) }
         } else {
             binding.titleTextView.text = psc.meta.formatTitle()
             binding.minorTitleTextView.text = psc.meta.formatArtistAlbum()
@@ -1977,8 +1650,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     private fun updatePlaybackStatus(paused: Boolean) {
-        val r = if (paused) R.drawable.ic_play_arrow_black_24dp else R.drawable.ic_pause_black_24dp
+        val r = if (paused) R.drawable.ic_player_play else R.drawable.ic_player_pause
         binding.playBtn.setImageResource(r)
+        binding.playBtn.contentDescription = getString(if (paused) R.string.btn_play else R.string.btn_pause)
         if (!paused && controlsOpenedByPause)
             deselectDpadButton()
         else if (!paused && btnSelected != -1 && !lockedUI)
@@ -2009,10 +1683,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         binding.prevBtn.visibility = View.VISIBLE
         binding.nextBtn.visibility = View.VISIBLE
 
-        val g = ContextCompat.getColor(this, R.color.tint_disabled)
-        val w = ContextCompat.getColor(this, R.color.tint_normal)
-        binding.prevBtn.imageTintList = ColorStateList.valueOf(if (plPos == 0) g else w)
-        binding.nextBtn.imageTintList = ColorStateList.valueOf(if (plPos == plCount-1) g else w)
+        val g = ContextCompat.getColorStateList(this, R.color.player_button_disabled)
+        val w = ContextCompat.getColorStateList(this, R.color.player_button)
+        binding.prevBtn.imageTintList = if (plPos == 0) g else w
+        binding.nextBtn.imageTintList = if (plPos == plCount-1) g else w
     }
 
     private fun updateOrientation(initial: Boolean = false) {

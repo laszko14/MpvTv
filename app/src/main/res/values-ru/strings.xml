@@ -12,12 +12,9 @@
     <string name="dialog_no">Нет</string>
     <string name="dialog_prev">Назад</string>
     <string name="dialog_next">Вперёд</string>
-    <string name="dialog_reset">Сброс</string>
     <string name="track_audio">Аудио</string>
     <string name="track_subs">Субтитры</string>
     <string name="track_off">Откл.</string>
-    <string name="track_primary">Основной</string>
-    <string name="track_secondary">Дополнительный</string>
     <string name="btn_play">Воспроизведение</string>
     <string name="btn_pause">Пауза</string>
     <string name="ui_volume">Громкость: %d%%</string>
@@ -26,32 +23,24 @@
     <string name="format_seconds">%.1f с.</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Скорость воспроизведения</string>
     <string name="error_no_file">Файл не указан, выход</string>
     <string name="unsaved_changes">Несохранённые изменения</string>
     <string name="notice_file_appended">Добавлено в список воспроизведения</string>
     <string name="notice_file_play">Запуск воспроизведения файла(ов)</string>
     <string name="exit_warning_playlist">В списке воспроизведения осталось %d элементов.\nВы действительно хотите выйти?</string>
     <string name="contrast">Контрастность</string>
-    <string name="video_brightness">Яркость видео</string>
     <string name="gamma">Гамма</string>
     <string name="saturation">Насыщенность</string>
     <string name="aspect_ratio">Соотношение сторон</string>
-    <string name="audio_delay">Задержка аудио</string>
-    <string name="sub_delay">Задержка субтитров</string>
     <string name="notice_show_all_files">Показывать все файлы</string>
     <string name="notice_show_media_files">Показывать только медиафайлы</string>
     <string name="uri_invalid_protocol">Неправильный протокол</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Сменить ориентацию</string>
     <string name="open_external_audio">Открыть внешнее аудио…</string>
     <string name="open_external_sub">Открыть внешние субтитры…</string>
-    <string name="advanced_menu">Расширенные…</string>
     <string name="resume_bg_playback">Проигрывать в фоне</string>
     <string name="toggle_stats">Переключить статистику</string>
-    <string name="chapter_button">Глава</string>
-    <string name="sub_seek_button">Искать по субтитрам</string>
     <string name="action_settings">Настройки</string>
     <string name="action_playlist">Список воспроизведения</string>
     <string name="action_open_url">Открыть URL</string>

@@ -9,7 +9,7 @@
 - Brak testów.
 
 ## Mapa (J = app/src/main/java/is/xyz/mpv)
-- Odtwarzacz: `J/MPVActivity.kt` (ok. 2200 linii), `MPVView.kt`, `BaseMPVView.kt`, `TouchGestures.kt`, `KeyMapping.kt`, `BackgroundPlaybackService.kt`, `SeekIndicator.kt` (animacja przewijania, wywołuje ją `seekBy`), `ProgressLineStyle.kt` i `ProgressLineDialog.kt` (wygląd paska postępu i panel jego ustawień).
+- Odtwarzacz: `J/MPVActivity.kt` (ok. 2000 linii), `MPVView.kt`, `BaseMPVView.kt`, `TouchGestures.kt`, `KeyMapping.kt`, `BackgroundPlaybackService.kt`, `SeekIndicator.kt` (animacja przewijania, wywołuje ją `seekBy`), `ProgressLineStyle.kt` (wygląd cienkiego paska postępu), `PlayerMenu.kt` (strony panelu pod zębatką) i `SidePanelMenu.kt` (sam panel: strony, wiersze, obsługa pilota).
 - Ekran główny: `J/MainScreenFragment.kt`, wybór plików: `J/FilePickerActivity.kt`.
 - Ustawienia: `J/preferences/`, układ w `app/src/main/res/xml/pref_*.xml`.
 - SMB (biblioteka smbj): `J/smb/`. `SmbHomeFragment.kt` i `SmbTileAdapter.kt` (kafelki z zawartością udziału na ekranie głównym), `SmbClient.kt` (połączenie), `SmbStream.kt` (odczyt dla mpv), `SmbPickerFragment.kt` (przeglądanie, `findStartIndex` staje na pierwszym nieobejrzanym filmie), `SmbSettingsDialog.kt` i `SmbAccountStore.kt` (dane logowania), `SubtitleFinder.kt` (napisy obok filmu).

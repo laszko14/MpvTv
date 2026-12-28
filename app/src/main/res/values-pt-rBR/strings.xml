@@ -25,26 +25,18 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Velocidade de reprodução</string>
     <string name="error_no_file">Nenhum arquivo indicado, saindo</string>
     <string name="notice_file_appended">O arquivo foi anexado à lista de reprodução</string>
     <string name="exit_warning_playlist">%d itens na lista de reprodução restantes.\nRealmente quer sair?</string>
     <string name="contrast">Contraste</string>
-    <string name="video_brightness">Brilho do vídeo</string>
     <string name="gamma">Gama</string>
     <string name="saturation">Saturação</string>
-    <string name="audio_delay">Atraso de áudio</string>
-    <string name="sub_delay">Atraso da legenda</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Alterar Orientação</string>
     <string name="open_external_audio">Abrir áudio externo…</string>
     <string name="open_external_sub">Abrir legenda externa…</string>
-    <string name="advanced_menu">Avançado…</string>
     <string name="resume_bg_playback">Reproduzir em segundo plano</string>
     <string name="toggle_stats">Alternar as estatísticas</string>
-    <string name="chapter_button">Capítulo</string>
-    <string name="sub_seek_button">Buscar por subtítulo</string>
     <string name="action_settings">Configurações</string>
     <string name="action_open_url">Abrir URL</string>
     <string name="action_pick_file">Selecione o arquivo</string>

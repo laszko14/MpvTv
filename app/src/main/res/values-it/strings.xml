@@ -16,8 +16,6 @@
     <string name="track_audio">Audio</string>
     <string name="track_subs">Sottotitoli</string>
     <string name="track_off">Off</string>
-    <string name="track_primary">Primario</string>
-    <string name="track_secondary">Secondario</string>
     <string name="btn_play">Riproduci</string>
     <string name="btn_pause">Pausa</string>
     <string name="ui_volume">Volume: %d%%</string>
@@ -33,30 +31,22 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Velocità riproduzione</string>
     <string name="error_no_file">Nessun file fornito, uscita</string>
     <string name="notice_file_appended">Il file è stato aggiunto alla scaletta</string>
     <string name="exit_warning_playlist">%d elementi rimasti in scaletta.\nVuoi davvero uscire?</string>
     <string name="contrast">Contrasto</string>
-    <string name="video_brightness">Luminosità video</string>
     <string name="gamma">Gamma</string>
     <string name="saturation">Saturazione</string>
     <string name="aspect_ratio">Rapporto d\'aspetto</string>
-    <string name="audio_delay">Ritardo audio</string>
-    <string name="sub_delay">Ritardo sottotitoli</string>
     <string name="notice_show_all_files">Visualizzazione di tutti i file</string>
     <string name="notice_show_media_files">Visualizzazione solo dei file multimediali</string>
     <string name="uri_invalid_protocol">Protocollo non valido</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Cambia orientamento</string>
     <string name="open_external_audio">Apri audio esterno…</string>
     <string name="open_external_sub">Apri sottotitoli esterni…</string>
-    <string name="advanced_menu">Avanzate…</string>
     <string name="resume_bg_playback">Riproduci in sottofondo</string>
     <string name="toggle_stats">Statistiche on/off</string>
-    <string name="chapter_button">Capitolo</string>
-    <string name="sub_seek_button">Cerca per sottotitolo</string>
     <string name="action_settings">Impostazioni</string>
     <string name="action_playlist">Scaletta</string>
     <string name="action_open_url">Apri URL</string>

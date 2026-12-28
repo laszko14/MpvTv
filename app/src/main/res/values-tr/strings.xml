@@ -30,29 +30,21 @@
     <string name="format_seconds">%.1f s</string>
 
     <!-- Less simple strings -->
-    <string name="title_speed_dialog">Oynatma hızı</string>
     <string name="error_no_file">Dosya belirtilmedi, çıkılıyor</string>
     <string name="notice_file_appended">Dosya oynatma listesine eklendi</string>
     <string name="exit_warning_playlist">Oynatma listesinde %d öge kaldı.\nGerçekten çıkmak istiyor musunuz?</string>
     <string name="contrast">Karşıtlık</string>
-    <string name="video_brightness">Video Parlaklığı</string>
     <string name="gamma">Gama</string>
     <string name="saturation">Doygunluk</string>
     <string name="aspect_ratio">En boy oranı</string>
-    <string name="audio_delay">Ses gecikmesi</string>
-    <string name="sub_delay">Alt yazı gecikmesi</string>
     <string name="notice_show_all_files">Tüm dosyalar gösteriliyor</string>
     <string name="notice_show_media_files">Yalnızca medya dosyaları gösteriliyor</string>
 
     <!-- Action buttons -->
-    <string name="switch_orientation">Yönü Değiştir</string>
     <string name="open_external_audio">Harici ses aç…</string>
     <string name="open_external_sub">Harici alt yazı aç…</string>
-    <string name="advanced_menu">Gelişmiş…</string>
     <string name="resume_bg_playback">Arka planda oynat</string>
     <string name="toggle_stats">İstatistikleri aç/kapat</string>
-    <string name="chapter_button">Bölüm</string>
-    <string name="sub_seek_button">Alt yazıya göre ara</string>
     <string name="action_settings">Ayarlar</string>
     <string name="action_playlist">Oynatma Listesi</string>
     <string name="action_open_url">URL Aç</string>
