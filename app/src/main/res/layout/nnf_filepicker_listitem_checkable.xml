@@ -37,15 +37,64 @@
         android:visibility="visible"
         tools:ignore="ContentDescription" />
 
-    <TextView
-        android:id="@android:id/text1"
-        android:textAppearance="@style/TextAppearance.AppCompat.Large"
-        android:layout_width="0dp"
+    <LinearLayout
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:minHeight="?listPreferredItemHeight"
-        android:gravity="center_vertical"
-        android:padding="8dp"
-        android:text="@string/nnf_name" />
+        android:layout_gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="4dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/item_done"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="@string/watch_done"
+                android:visibility="gone"
+                app:srcCompat="@drawable/ic_watched"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@android:id/text1"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/nnf_name"
+                android:textAppearance="@style/TextAppearance.AppCompat.Large" />
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/item_progress_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:textColor="@color/watch_progress"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="5min / 22min"
+            tools:visibility="visible" />
+
+        <ProgressBar
+            android:id="@+id/item_progress_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="2dp"
+            android:max="1000"
+            android:minHeight="3dp"
+            android:progressDrawable="@drawable/watch_progress_bar"
+            android:visibility="gone"
+            tools:progress="230"
+            tools:visibility="visible" />
+
+    </LinearLayout>
 
 </LinearLayout>

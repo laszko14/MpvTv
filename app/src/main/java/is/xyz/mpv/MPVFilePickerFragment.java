@@ -29,6 +29,11 @@ public class MPVFilePickerFragment extends FilePickerFragment {
         return true;
     }
 
+    @Override
+    protected String getProgressKey(@NonNull File path) {
+        return path.getAbsolutePath();
+    }
+
     @NonNull
     @Override
     public File getRoot() {

@@ -52,6 +52,7 @@ import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
 import java.io.File
 import java.lang.IllegalArgumentException
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
@@ -471,6 +472,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             // preventing useless busywork
             MPVLib.command(arrayOf("stop"))
         } else if (!shouldBackground) {
+            // the app may be killed at any point after this
+            saveProgress()
             player.paused = true
             // clear any old thumbnails
             BackgroundPlaybackService.thumbnail = null
@@ -577,11 +580,73 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun savePosition() {
         if (!shouldSavePosition)
             return
+        saveProgress()
         if (MPVLib.getPropertyBoolean("eof-reached") ?: true) {
             Log.d(TAG, "player indicates EOF, not saving watch-later config")
             return
         }
         MPVLib.command(arrayOf("write-watch-later-config"))
+    }
+
+    /** Path of the current file if its progress should be remembered */
+    @Volatile
+    private var progressPath: String? = null
+    /** Whether the current file is a video that has been playing at a meaningful position */
+    @Volatile
+    private var progressStarted = false
+    private var progressLastSaved = 0L
+    /** Whether the app that launched us has asked for a certain start position */
+    private var startPositionGiven = false
+
+    /**
+     * Prepares tracking for a new file and lets it start where it was left.
+     * @warning Call from event thread, not UI thread
+     */
+    private fun beginProgress() {
+        progressStarted = false
+        progressPath = null
+        val path = MPVLib.getPropertyString("path") ?: return
+        if (!shouldSavePosition || !WatchProgress.isSupported(path))
+            return
+        progressPath = path
+        if (startPositionGiven)
+            return
+        // Takes precedence over the position in mpv's watch-later config, which is
+        // written only on exit.
+        WatchProgress.get(this, path)?.let {
+            MPVLib.command(arrayOf("set", "file-local-options/start", "${it.position / 1000.0}"))
+        }
+    }
+
+    /**
+     * Regularly saves progress, since we can't rely on being closed properly.
+     * @warning Call from event thread, not UI thread
+     */
+    private fun updateProgress() {
+        if (progressPath == null)
+            return
+        if (!progressStarted) {
+            // The position can be wrong until mpv has finished seeking to the start position
+            if (psc.position < WatchProgress.MIN_POSITION)
+                return
+            // skip music and pictures
+            if (MPVLib.getPropertyString("current-tracks/video/image") != "no")
+                return
+            progressStarted = true
+        } else if (abs(psc.position - progressLastSaved) < PROGRESS_SAVE_INTERVAL) {
+            return
+        }
+        saveProgress()
+    }
+
+    private fun saveProgress() {
+        val path = progressPath ?: return
+        val position = psc.position
+        val duration = psc.duration
+        if (!progressStarted || position < 0 || duration <= 0)
+            return
+        progressLastSaved = position
+        WatchProgress.save(this, path, position, duration)
     }
 
     /**
@@ -1987,6 +2052,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     override fun eventProperty(property: String, value: Long) {
         if (psc.update(property, value))
             updateMediaSession()
+        if (property == "time-pos")
+            updateProgress()
 
         if (!activityIsForeground) return
         eventUiHandler.post { eventPropertyUi(property, value) }
@@ -2031,11 +2098,14 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     override fun event(eventId: Int) {
         if (eventId == MpvEvent.MPV_EVENT_HOOK) {
+            beginProgress()
             addSmbSubtitles()
             return
         }
 
         if (eventId == MpvEvent.MPV_EVENT_END_FILE) {
+            saveProgress()
+            progressPath = null
             psc.eof()
             updateMediaSession()
         }
@@ -2046,6 +2116,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         if (eventId == MpvEvent.MPV_EVENT_START_FILE) {
             val cmds = onloadCommands.toTypedArray()
             onloadCommands.clear()
+            startPositionGiven = cmds.any { it.getOrNull(1) == "file-local-options/start" }
             for (c in cmds)
                 MPVLib.command(c)
             if (this.statsLuaMode > 0 && !playbackHasStarted) {
@@ -2174,6 +2245,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         private const val CONTROLS_FADE_DURATION = 500L
         // smallest aspect ratio that is considered non-square
         private const val ASPECT_RATIO_MIN = 1.2f // covers 5:4 and up
+        // how far playback has to move until progress is saved again (ms)
+        private const val PROGRESS_SAVE_INTERVAL = 15_000L
         // fraction to which audio volume is ducked on loss of audio focus
         private const val AUDIO_FOCUS_DUCKING = 0.5f
         // request codes for invoking other activities
