@@ -200,7 +200,11 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             nextBtn.setOnClickListener { playlistNext() }
             cycleAudioBtn.setOnClickListener { cycleAudio() }
             cycleSubsBtn.setOnClickListener { cycleSub() }
+            rewind60Btn.setOnClickListener { seekBy(-60) }
+            rewind30Btn.setOnClickListener { seekBy(-30) }
             playBtn.setOnClickListener { player.cyclePause() }
+            forward30Btn.setOnClickListener { seekBy(30) }
+            forward60Btn.setOnClickListener { seekBy(60) }
             cycleDecoderBtn.setOnClickListener { player.cycleHwdec() }
             cycleSpeedBtn.setOnClickListener { cycleSpeed() }
             topLockBtn.setOnClickListener { lockUI() }
@@ -736,6 +740,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     /** dpad navigation */
     private var btnSelected = -1
+    // controls were opened by pausing with OK, so they should close on resume
+    private var controlsOpenedByPause = false
+    // the OK press that opened the controls must not also click the selected button
+    private var ignoreOkRelease = false
 
     private var mightWantToToggleControls = false
 
@@ -952,9 +960,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         when (ev.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (ev.action == KeyEvent.ACTION_DOWN) { // deactivate dpad navigation
-                    btnSelected = -1
-                    updateSelectedDpadButton()
-                    hideControlsFade()
+                    deselectDpadButton()
                 }
                 return true
             }
@@ -974,7 +980,11 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 return true
             }
             KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
-                if (ev.action == KeyEvent.ACTION_UP) {
+                if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
+                    ignoreOkRelease = false
+                } else if (ev.action == KeyEvent.ACTION_UP && ignoreOkRelease) {
+                    ignoreOkRelease = false
+                } else if (ev.action == KeyEvent.ACTION_UP) {
                     val view = dpadButtons().elementAtOrNull(btnSelected)
                     // 500ms appears to be the standard
                     if (ev.eventTime - ev.downTime > 500L)
@@ -986,6 +996,29 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             }
         }
         return false
+    }
+
+    /** Leave dpad navigation and fade out the controls */
+    private fun deselectDpadButton() {
+        btnSelected = -1
+        controlsOpenedByPause = false
+        updateSelectedDpadButton()
+        hideControlsFade()
+    }
+
+    /** Handle OK during playback: toggle pause and open the controls when pausing a video */
+    private fun cyclePauseFromKey(ev: KeyEvent) {
+        if (ev.repeatCount > 0)
+            return
+        val pausing = player.paused == false
+        player.cyclePause()
+        if (!pausing || useAudioUI)
+            return
+        btnSelected = dpadButtons().indexOf(binding.playBtn)
+        controlsOpenedByPause = true
+        ignoreOkRelease = true
+        updateSelectedDpadButton()
+        showControls()
     }
 
     private fun updateSelectedDpadButton() {
@@ -1023,10 +1056,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             KeyEvent.KEYCODE_INFO -> toggleControls()
             KeyEvent.KEYCODE_MENU -> openTopMenu()
             KeyEvent.KEYCODE_GUIDE -> openTopMenu()
-            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> player.cyclePause()
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> cyclePauseFromKey(event)
 
             // (overrides a default binding)
-            KeyEvent.KEYCODE_ENTER -> player.cyclePause()
+            KeyEvent.KEYCODE_ENTER -> cyclePauseFromKey(event)
 
             else -> unhandled++
         }
@@ -1037,6 +1070,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun onBackPressedImpl() {
         if (lockedUI)
             return showUnlockControls()
+
+        // close the controls first (they are always visible for audio)
+        if (!useAudioUI && binding.controls.visibility == View.VISIBLE && !fadeRunnable.hasStarted)
+            return deselectDpadButton()
 
         val notYetPlayed = psc.playlistCount - psc.playlistPos - 1
         if (notYetPlayed <= 0 || !playlistExitWarning) {
@@ -1090,6 +1127,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     private fun onPiPModeChangedImpl(state: Boolean) {
         Log.v(TAG, "onPiPModeChanged($state)")
+        updateProgressLine()
         if (state) {
             lockedUI = true
             hideControls()
@@ -1111,6 +1149,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     private fun playlistPrev() = MPVLib.command(arrayOf("playlist-prev"))
     private fun playlistNext() = MPVLib.command(arrayOf("playlist-next"))
+
+    /** Seek relative to the current position, exact because the buttons promise a fixed time */
+    private fun seekBy(seconds: Int) = MPVLib.command(arrayOf("seek", "$seconds", "relative+exact"))
 
     private fun showToast(msg: String, cancel: Boolean = false) {
         if (cancel)
@@ -1700,7 +1741,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun updateAudioUI() {
         val audioButtons = arrayOf(R.id.prevBtn, R.id.cycleAudioBtn, R.id.playBtn,
                 R.id.cycleSpeedBtn, R.id.nextBtn)
-        val videoButtons = arrayOf(R.id.cycleAudioBtn, R.id.cycleSubsBtn, R.id.playBtn,
+        val videoButtons = arrayOf(R.id.cycleAudioBtn, R.id.cycleSubsBtn, R.id.rewind60Btn,
+                R.id.rewind30Btn, R.id.playBtn, R.id.forward30Btn, R.id.forward60Btn,
                 R.id.cycleDecoderBtn, R.id.cycleSpeedBtn)
 
         val shouldUseAudioUI = isPlayingAudioOnly()
@@ -1708,6 +1750,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             return
         useAudioUI = shouldUseAudioUI
         Log.v(TAG, "Audio UI: $useAudioUI")
+        updateProgressLine()
 
         val seekbarGroup = binding.controlsSeekbarGroup
         val buttonGroup = binding.controlsButtonGroup
@@ -1777,6 +1820,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
         if (!userIsOperatingSeekbar)
             binding.playbackSeekbar.progress = position * SEEK_BAR_PRECISION
+        updateProgressLine()
 
         // Note: do NOT add other update functions here just because this is called every second.
         // Use property observation instead.
@@ -1788,11 +1832,26 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             binding.playbackDurationTxt.text = Utils.prettyTime(duration)
         if (!userIsOperatingSeekbar)
             binding.playbackSeekbar.max = duration * SEEK_BAR_PRECISION
+        updateProgressLine()
+    }
+
+    /** Thin line at the bottom of the screen, only for video with a known duration */
+    private fun updateProgressLine() {
+        val duration = psc.durationSec
+        val inPiP = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        val visible = duration > 0 && !useAudioUI && !inPiP
+        binding.progressLine.visibility = if (visible) View.VISIBLE else View.GONE
+        if (visible) {
+            binding.progressLine.max = duration
+            binding.progressLine.progress = psc.positionSec
+        }
     }
 
     private fun updatePlaybackStatus(paused: Boolean) {
         val r = if (paused) R.drawable.ic_play_arrow_black_24dp else R.drawable.ic_pause_black_24dp
         binding.playBtn.setImageResource(r)
+        if (!paused && controlsOpenedByPause)
+            deselectDpadButton()
 
         updatePiPParams()
         if (paused) {
