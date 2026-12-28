@@ -331,6 +331,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         assert(fragment3 == null)
         val account = SmbAccountStore.apply(this)
         fragment3 = SmbPickerFragment()
+        fragment3!!.isRootElsewhere = intent.getBooleanExtra("root_elsewhere", false)
         supportActionBar?.show()
 
         val defaultPathStr = intent.getStringExtra("default_path")
@@ -520,7 +521,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             }
         }
 
-        private val MEDIA_SMB_FILTER = { file: SmbPath ->
+        val MEDIA_SMB_FILTER = { file: SmbPath ->
             file.isDir || Utils.MEDIA_EXTENSIONS.contains(
                 file.name.substringAfterLast('.', "").lowercase())
         }

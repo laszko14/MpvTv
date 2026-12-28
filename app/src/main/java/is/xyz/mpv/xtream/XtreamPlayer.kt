@@ -33,22 +33,31 @@ object XtreamPlayer {
         XtreamKind.SERIES -> XtreamSeriesActivity.createIntent(context, item)
     }
 
-    /** @return false if there is no menu for this title */
-    fun showMenu(context: Context, item: XtreamItem, onChanged: () -> Unit): Boolean {
-        val url = getUrl(item) ?: return false
-        showMenu(context, url, item.name, onChanged)
-        return true
+    fun showMenu(context: Context, item: XtreamItem, onChanged: () -> Unit) {
+        val listed = MyList.contains(context, item)
+        val listAction = (if (listed) R.string.my_list_remove else R.string.my_list_add) to
+                { MyList.set(context, item, !listed) }
+        val url = getUrl(item)
+        showMenu(context, item.name,
+            listOf(listAction) + (if (url != null) watchActions(context, url) else emptyList()), onChanged)
     }
 
     /** Same menu as for files. */
-    fun showMenu(context: Context, url: XtreamUrl, title: String, onChanged: () -> Unit) {
+    fun showMenu(context: Context, url: XtreamUrl, title: String, onChanged: () -> Unit) =
+        showMenu(context, title, watchActions(context, url), onChanged)
+
+    private fun watchActions(context: Context, url: XtreamUrl) = listOf(
+        R.string.watch_mark_done to { WatchProgress.setDone(context, url.toString(), true) },
+        R.string.watch_mark_not_done to { WatchProgress.setDone(context, url.toString(), false) },
+    )
+
+    /** @param actions labels and what they do */
+    private fun showMenu(context: Context, title: String, actions: List<Pair<Int, () -> Unit>>,
+        onChanged: () -> Unit) {
         with (AlertDialog.Builder(context)) {
             setTitle(title)
-            setItems(arrayOf(
-                context.getString(R.string.watch_mark_done),
-                context.getString(R.string.watch_mark_not_done)
-            )) { _, which ->
-                WatchProgress.setDone(context, url.toString(), which == 0)
+            setItems(actions.map { context.getString(it.first) }.toTypedArray()) { _, which ->
+                actions[which].second()
                 onChanged()
             }
             show()

@@ -1,5 +1,6 @@
 package `is`.xyz.mpv.smb
 
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import android.view.View
@@ -23,8 +24,11 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
     @Volatile
     private var lastError: Exception? = null
 
+    /** Whether the contents of the topmost directory are shown on the screen that opened this one */
+    var isRootElsewhere = false
+
     val isBackTop
-        get() = mCurrentPath == getRoot()
+        get() = mCurrentPath == getRoot() || (isRootElsewhere && getParent(mCurrentPath) == getRoot())
 
     override fun isDir(path: SmbPath) = path.isDir
     override fun getName(path: SmbPath) = path.name
@@ -86,7 +90,7 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
         // fragments can't be changed in this callback, dialogs like this one are fine though
         with (AlertDialog.Builder(requireContext())) {
             setTitle(R.string.smb_error_title)
-            setMessage(describeError(error))
+            setMessage(describeError(requireContext(), error))
             setPositiveButton(R.string.smb_retry) { _, _ -> refresh(mCurrentPath) }
             setNeutralButton(R.string.smb_change_settings) { _, _ ->
                 SmbSettingsDialog.show(requireContext()) { goToDir(getRoot()) }
@@ -96,20 +100,20 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
         }
     }
 
-    private fun describeError(error: Exception): String {
-        val status = generateSequence<Throwable>(error) { it.cause }.take(10)
-            .filterIsInstance<SMBApiException>().firstOrNull()?.status
-        return when (status) {
-            null -> getString(R.string.smb_error_connect, error.message ?: error.toString())
-            NtStatus.STATUS_LOGON_FAILURE -> getString(R.string.smb_error_login)
-            NtStatus.STATUS_BAD_NETWORK_NAME -> getString(R.string.smb_error_share)
-            NtStatus.STATUS_ACCESS_DENIED -> getString(R.string.smb_error_access)
-            else -> getString(R.string.smb_error_other, status.name)
-        }
-    }
-
     companion object {
         private const val TAG = "mpv"
+
+        fun describeError(context: Context, error: Throwable): String {
+            val status = generateSequence(error) { it.cause }.take(10)
+                .filterIsInstance<SMBApiException>().firstOrNull()?.status
+            return when (status) {
+                null -> context.getString(R.string.smb_error_connect, error.message ?: error.toString())
+                NtStatus.STATUS_LOGON_FAILURE -> context.getString(R.string.smb_error_login)
+                NtStatus.STATUS_BAD_NETWORK_NAME -> context.getString(R.string.smb_error_share)
+                NtStatus.STATUS_ACCESS_DENIED -> context.getString(R.string.smb_error_access)
+                else -> context.getString(R.string.smb_error_other, status.name)
+            }
+        }
 
         fun listSorted(dir: SmbPath, filter: ((SmbPath) -> Boolean)?): List<SmbPath> {
             return SmbClient.list(dir)

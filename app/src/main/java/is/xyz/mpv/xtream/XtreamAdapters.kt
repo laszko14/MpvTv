@@ -23,7 +23,7 @@ import java.util.Locale
 class XtreamViewHolder<B>(view: View, val binding: B) : RecyclerView.ViewHolder(view)
 
 /** Tells an adapter what is different, so that the focus stays where it is. */
-private fun <T> RecyclerView.Adapter<*>.notifyChanges(old: List<T>, new: List<T>, id: (T) -> Any) {
+fun <T> RecyclerView.Adapter<*>.notifyChanges(old: List<T>, new: List<T>, id: (T) -> Any) {
     DiffUtil.calculateDiff(object : DiffUtil.Callback() {
         override fun getOldListSize() = old.size
         override fun getNewListSize() = new.size
@@ -88,7 +88,7 @@ class ChipAdapter(private val onClick: (Int) -> Unit) : RecyclerView.Adapter<Xtr
 class CoverAdapter(
     private val width: Int?,
     private val onClick: (XtreamItem) -> Unit,
-    private val onLongClick: (XtreamItem) -> Boolean,
+    private val onLongClick: (XtreamItem) -> Unit,
     private val getUrl: (XtreamItem) -> XtreamUrl?,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamCoverItemBinding>>() {
     private var items = emptyList<XtreamItem>()
@@ -133,7 +133,7 @@ class CoverAdapter(
             cover.tag = null
             loadCover(this, item)
             root.setOnClickListener { onClick(item) }
-            root.setOnLongClickListener { onLongClick(item) }
+            root.setOnLongClickListener { onLongClick(item); true }
         }
         bindState(holder.binding, item)
     }
@@ -158,6 +158,7 @@ class CoverAdapter(
         binding.rating.text = formatRating(info?.rating ?: 0f)
         val entry = getUrl(item)?.let { WatchProgress.get(binding.root.context, it.toString()) }
         binding.done.isVisible = entry?.done == true
+        binding.listed.isVisible = MyList.contains(binding.root.context, item)
         binding.progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
         if (entry != null && entry.duration > 0)
             binding.progress.progress = (entry.position * binding.progress.max / entry.duration).toInt()
@@ -197,7 +198,7 @@ class Shelf(val id: Any, val title: String, val items: List<XtreamItem>)
 /** Titled rows of covers. */
 class ShelfAdapter(
     private val onClick: (XtreamItem) -> Unit,
-    private val onLongClick: (XtreamItem) -> Boolean,
+    private val onLongClick: (XtreamItem) -> Unit,
     private val getUrl: (XtreamItem) -> XtreamUrl?,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamShelfItemBinding>>() {
     private var shelves = emptyList<Shelf>()

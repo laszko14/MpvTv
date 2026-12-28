@@ -23,6 +23,8 @@ object XtreamAccountStore {
     fun save(context: Context, account: XtreamAccount) {
         val isOther = loadField(context, "server") != account.server ||
                 loadField(context, "user") != account.user
+        if (isOther)
+            MyList.forgetIds(context)
         prefs(context).edit {
             // other accounts have other folders
             if (isOther)
