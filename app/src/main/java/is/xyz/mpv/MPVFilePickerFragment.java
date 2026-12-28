@@ -24,13 +24,7 @@ public class MPVFilePickerFragment extends FilePickerFragment {
     }
 
     @Override
-    public boolean onLongClickCheckable(@NonNull View v, @NonNull DirViewHolder vh) {
-        mListener.onDirPicked(vh.file);
-        return true;
-    }
-
-    @Override
-    protected String getProgressKey(@NonNull File path) {
+    protected String getStorageKey(@NonNull File path) {
         return path.getAbsolutePath();
     }
 
