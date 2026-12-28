@@ -12,6 +12,8 @@ import com.hierynomus.mserref.NtStatus
 import com.hierynomus.mssmb2.SMBApiException
 import `is`.xyz.filepicker.AbstractFilePickerFragment
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.Utils
+import `is`.xyz.mpv.WatchProgress
 
 /** File picker for the configured computer. */
 class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
@@ -37,6 +39,20 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
     override fun pathFromString(path: String) = SmbPath.fromUrl(path, true)
     override fun getRoot() = SmbClient.root
     override fun getStorageKey(path: SmbPath) = path.toUrl()
+
+    /** The first video that wasn't watched yet */
+    override fun findStartIndex(data: List<SmbPath>): Int {
+        fun isDone(file: SmbPath) = WatchProgress.get(requireContext(), file.toUrl())?.done == true
+
+        val videos = data.filter {
+            !it.isDir && it.name.substringAfterLast('.', "").lowercase() in Utils.VIDEO_EXTENSIONS
+        }
+        val first = videos.firstOrNull { !isDone(it) } ?: return -1
+        // don't skip the folders above if nothing was watched here
+        if (first == videos[0] && data[0].isDir)
+            return -1
+        return data.indexOf(first)
+    }
 
     override fun onClickCheckable(view: View, vh: FileViewHolder) {
         mListener.onDocumentPicked(Uri.parse(vh.file.toUrl()), false)
