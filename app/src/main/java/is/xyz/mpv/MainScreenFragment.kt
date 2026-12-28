@@ -1,9 +1,8 @@
 package `is`.xyz.mpv
 
 import `is`.xyz.mpv.preferences.PreferenceActivity
-import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbHomeFragment
 import `is`.xyz.mpv.smb.SmbPath
-import `is`.xyz.mpv.smb.SmbSettingsDialog
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLibraryFragment
@@ -20,11 +19,12 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.GridLayoutManager
 
-class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host {
+class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host,
+    SmbHomeFragment.Host {
     private lateinit var binding: FragmentMainScreenBinding
-    private lateinit var favoritesAdapter: FavoritesAdapter
+    private val smbHome
+        get() = childFragmentManager.findFragmentById(R.id.smbContainer) as SmbHomeFragment
 
     private lateinit var filePickerLauncher: ActivityResultLauncher<Intent>
     private lateinit var playerLauncher: ActivityResultLauncher<Intent>
@@ -33,18 +33,18 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     // set when we open another screen of the app, to tell apart coming back from it and
     // the user opening the app
     private var openedOwnScreen = false
-    private var focusFavorites = false
+    private var focusFirst = false
 
-    /** What is shown next to the menu, null for the favorites */
+    /** What is shown next to the menu, null for the computer */
     private var library: XtreamKind? = null
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            // first back to the menu, then back to the favorites
+            // first back to the menu, then back to the computer
             if (binding.libraryContainer.hasFocus()) {
                 menuButton(library).requestFocus()
             } else {
                 showSection(null)
-                binding.favoritesBtn.requestFocus()
+                binding.smbBtn.requestFocus()
             }
         }
     }
@@ -88,13 +88,6 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
         Utils.handleInsetsAsPadding(binding.root)
 
-        favoritesAdapter = FavoritesAdapter(::openFavorite, ::showFavoriteMenu)
-        with (binding.favoritesList) {
-            layoutManager = GridLayoutManager(context, FAVORITES_PER_ROW)
-            setHasFixedSize(true)
-            adapter = favoritesAdapter
-        }
-
         // a new instance is made when it's needed
         childFragmentManager.findFragmentById(R.id.libraryContainer)?.let {
             childFragmentManager.beginTransaction().remove(it).commitNow()
@@ -102,13 +95,12 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         showSection(null)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
 
-        binding.favoritesBtn.setOnClickListener {
+        binding.smbBtn.setOnClickListener {
             showSection(null)
-            focusFirstFavorite()
+            focusSmbSection()
         }
         binding.moviesBtn.setOnClickListener { openLibrary(XtreamKind.MOVIES) }
         binding.seriesBtn.setOnClickListener { openLibrary(XtreamKind.SERIES) }
-        binding.smbBtn.setOnClickListener { openSmbPicker() }
         binding.filepickerBtn.setOnClickListener { openPicker("file") }
         binding.settingsBtn.setOnClickListener {
             openedOwnScreen = true
@@ -121,18 +113,18 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     }
 
     private fun menuButton(kind: XtreamKind?) = when (kind) {
-        null -> binding.favoritesBtn
+        null -> binding.smbBtn
         XtreamKind.MOVIES -> binding.moviesBtn
         XtreamKind.SERIES -> binding.seriesBtn
     }
 
-    /** @param kind null for the favorites */
+    /** @param kind null for the computer */
     private fun showSection(kind: XtreamKind?) {
         library = kind
         backCallback.isEnabled = kind != null
         for (k in listOf(null, XtreamKind.MOVIES, XtreamKind.SERIES))
             menuButton(k).isSelected = k == kind
-        binding.favorites.isVisible = kind == null
+        binding.smbContainer.isVisible = kind == null
         binding.libraryContainer.isVisible = kind != null
     }
 
@@ -160,14 +152,6 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         return focus == null || focus == menuButton(library)
     }
 
-    /** @param folder where to start, null for the last used one */
-    private fun openSmbPicker(folder: String? = null) {
-        if (SmbAccountStore.load(requireContext()) == null)
-            SmbSettingsDialog.show(requireContext()) { openPicker("smb", folder) }
-        else
-            openPicker("smb", folder)
-    }
-
     /**
      * @param type "smb" or "file"
      * @param folder where to start, null for the last used one
@@ -182,6 +166,8 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         i.putExtra("skip",
             if (type == "smb") FilePickerActivity.SMB_PICKER else FilePickerActivity.FILE_PICKER)
         i.putExtra("allow_dir", true)
+        // it is what this screen shows
+        i.putExtra("root_elsewhere", true)
         val path = folder ?: lastPath
         if (path != "")
             i.putExtra("default_path", path)
@@ -189,52 +175,25 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         filePickerLauncher.launch(i)
     }
 
-    private fun openFavorite(folder: String) {
-        if (SmbPath.isSmbUrl(folder))
-            openSmbPicker(folder)
-        else
-            openPicker("file", folder)
+    override fun openSmbFolder(folder: SmbPath) = openPicker("smb", folder.toUrl())
+
+    override fun playSmbFile(file: SmbPath) {
+        // there is no file picker to go back to
+        prev = ""
+        playFile(file.toUrl())
     }
 
-    private fun showFavoriteMenu(folder: String) {
-        with (AlertDialog.Builder(requireContext())) {
-            setTitle(Favorites.displayName(folder))
-            setItems(arrayOf(getString(R.string.favorite_remove))) { _, _ ->
-                Favorites.set(context, folder, false)
-                favoritesAdapter.remove(folder)
-                if (favoritesAdapter.itemCount == 0) {
-                    binding.smbBtn.requestFocus()
-                    showFavorites(false)
-                }
-            }
-            show()
-        }
+    override fun canSmbTakeFocus() = library == null && canTakeFocus()
+
+    override fun focusSmbButton() {
+        binding.smbBtn.requestFocus()
     }
 
-    private fun updateFavorites() {
-        val folders = Favorites.list(requireContext())
-        favoritesAdapter.setFolders(folders)
-        showFavorites(folders.isNotEmpty())
-    }
-
-    private fun showFavorites(show: Boolean) {
-        binding.favoritesList.isVisible = show
-        binding.favoritesEmpty.isVisible = !show
-    }
-
-    /** Moves the focus to the first favorite folder, or to the computer if there are none. */
-    private fun focusFirstFavorite() {
-        // views can't take the focus before they're laid out, and the tiles don't even exist
-        if (favoritesAdapter.itemCount == 0) {
+    /** Moves the focus to the first folder or video. If they are still loading this happens later. */
+    private fun focusSmbSection() {
+        // views can't take the focus before they're laid out
+        if (!smbHome.takeFocus())
             binding.smbBtn.doOnLayout { it.requestFocus() }
-            return
-        }
-        with (binding.favoritesList) {
-            scrollToPosition(0)
-            doOnLayout {
-                findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
-            }
-        }
     }
 
     private fun showDebugMenu() {
@@ -253,18 +212,17 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     override fun onStart() {
         super.onStart()
-        focusFavorites = !openedOwnScreen
+        focusFirst = !openedOwnScreen
         openedOwnScreen = false
     }
 
     override fun onResume() {
         super.onResume()
-        updateFavorites()
-        if (focusFavorites) {
+        if (focusFirst) {
             showSection(null)
-            focusFirstFavorite()
+            focusSmbSection()
         }
-        focusFavorites = false
+        focusFirst = false
         if (returningFromPlayer)
             reopenPicker()
         returningFromPlayer = false
@@ -272,12 +230,10 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     /** Shows the picker from which the last file was opened. */
     private fun reopenPicker() {
-        // the last used folder takes precedence over the favorite that was opened
+        // the last used folder takes precedence over the one that was opened
         val folder = prevData?.takeIf { lastPath == "" }
-        when (prev) {
-            "file" -> openPicker(prev, folder)
-            "smb" -> openSmbPicker(folder)
-        }
+        if (prev != "")
+            openPicker(prev, folder)
     }
 
     private fun playFile(filepath: String) {
@@ -296,7 +252,6 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     companion object {
         private const val TAG = "mpv"
-        private const val FAVORITES_PER_ROW = 4
 
         // list of debug or testing activities that can be launched
         private val DEBUG_ACTIVITIES = arrayOf(

@@ -208,6 +208,8 @@
     <string name="smb_error_title">Nie można pokazać plików</string>
     <string name="smb_retry">Spróbuj ponownie</string>
     <string name="smb_change_settings">Zmień dane</string>
+    <string name="smb_enter_settings">Podaj dane</string>
+    <string name="smb_not_configured">Podaj adres komputera, login, hasło i nazwę udziału, a tutaj pokażą się Twoje filmy i seriale.</string>
     <string name="smb_error_connect">Nie można połączyć się z komputerem. Sprawdź, czy jest włączony i czy adres jest poprawny.\n\n%s</string>
     <string name="smb_error_login">Zły login lub hasło.</string>
     <string name="smb_error_share">Na komputerze nie ma udziału o tej nazwie.</string>
@@ -222,13 +224,7 @@
     <string name="watch_mark_done">Oznacz jako obejrzane</string>
     <string name="watch_mark_not_done">Oznacz jako nieobejrzane</string>
 
-    <string name="favorite_folder">Ulubiony folder</string>
-    <string name="favorite_add">Dodaj do ulubionych</string>
-    <string name="favorite_remove">Usuń z ulubionych</string>
-
     <!-- Ekran główny -->
-    <string name="main_favorites">Ulubione</string>
-    <string name="main_favorites_empty">Przytrzymaj OK na folderze, aby dodać go do ulubionych.</string>
     <string name="main_files">Pliki</string>
     <string name="picker_back">Wstecz</string>
 
@@ -295,6 +291,10 @@
     <string name="library_ratings">Pobieram oceny IMDb…</string>
     <string name="library_key_refused">TMDB odrzuciło klucz</string>
     <string name="library_nothing">Nic nie pasuje. Zmień filtry pod guzikiem „Sortuj”.</string>
+    <string name="my_list">Moja Lista</string>
+    <string name="my_list_add">Dodaj do Mojej Listy</string>
+    <string name="my_list_remove">Usuń z Mojej Listy</string>
+    <string name="my_list_empty">Tu jeszcze nic nie ma. Przytrzymaj OK na okładce, aby dodać tytuł do Mojej Listy.</string>
     <string name="sort">Sortuj</string>
     <string name="sort_title">Sortuj i filtruj</string>
     <string name="order">Kolejność</string>

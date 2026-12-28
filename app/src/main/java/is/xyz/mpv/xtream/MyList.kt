@@ -1,0 +1,83 @@
+package `is`.xyz.mpv.xtream
+
+import android.content.Context
+import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * Movies and series the user has put on their list, the last added one first.
+ * Everything about them is saved, so they stay available if their folder isn't chosen anymore.
+ */
+object MyList {
+    // read for every cover that is shown
+    private val cache = mutableMapOf<XtreamKind, List<XtreamItem>>()
+
+    /** Titles that the current account is known to have */
+    fun list(context: Context, kind: XtreamKind) = load(context, kind).filter { it.id.isNotEmpty() }
+
+    fun contains(context: Context, item: XtreamItem) = load(context, item.kind).any { it.id == item.id }
+
+    @Synchronized
+    fun set(context: Context, item: XtreamItem, listed: Boolean) {
+        val others = load(context, item.kind).filter { it.id != item.id }
+        save(context, item.kind, if (listed) listOf(item) + others else others)
+    }
+
+    /** To be called when the account changes. Its IDs mean something else to another provider. */
+    @Synchronized
+    fun forgetIds(context: Context) {
+        for (kind in XtreamKind.entries)
+            save(context, kind, load(context, kind).map { it.copy(id = "") })
+    }
+
+    /** Finds titles from another account by their names. */
+    @Synchronized
+    fun findIds(context: Context, kind: XtreamKind, available: List<XtreamItem>) {
+        val old = load(context, kind)
+        if (old.none { it.id.isEmpty() })
+            return
+        val byName = available.groupBy { TitleName.normalize(it.name) }
+        val new = old.map { item ->
+            if (item.id.isNotEmpty())
+                return@map item
+            val found = byName[TitleName.normalize(item.name)].orEmpty()
+            found.find { it.year == item.year } ?: found.find { it.year == 0 || item.year == 0 } ?: item
+        }
+        if (new != old)
+            save(context, kind, new)
+    }
+
+    @Synchronized
+    private fun load(context: Context, kind: XtreamKind) = cache.getOrPut(kind) {
+        val text = prefs(context).getString(kind.name, null) ?: return@getOrPut emptyList()
+        try {
+            val array = JSONArray(text)
+            List(array.length()) {
+                with (array.getJSONObject(it)) {
+                    XtreamItem(kind, getString("id"), getString("name"),
+                        optString("cover").ifEmpty { null }, getString("extension"), getInt("year"),
+                        getLong("added"), getString("genres"), getLong("tmdb"))
+                }
+            }
+        } catch (_: JSONException) {
+            emptyList()
+        }
+    }
+
+    private fun save(context: Context, kind: XtreamKind, items: List<XtreamItem>) {
+        val array = JSONArray()
+        for (item in items) {
+            array.put(JSONObject().put("id", item.id).put("name", item.name)
+                .put("cover", item.cover.orEmpty()).put("extension", item.extension)
+                .put("year", item.year).put("added", item.added).put("genres", item.genres)
+                .put("tmdb", item.tmdbId))
+        }
+        prefs(context).edit { putString(kind.name, array.toString()) }
+        cache[kind] = items
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences("my_list", Context.MODE_PRIVATE)
+}

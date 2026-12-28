@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="116dp"
+    android:layout_margin="3dp"
+    android:background="@drawable/bg_tile"
+    android:clickable="true"
+    android:focusable="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="16dp">
+
+        <ImageView
+            android:id="@+id/icon"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:importantForAccessibility="no"
+            tools:src="@drawable/ic_folder_tile" />
+
+        <!-- file names tend to be long -->
+        <TextView
+            android:id="@+id/name"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="bottom"
+            android:includeFontPadding="false"
+            android:maxLines="3"
+            android:textColor="#FFFFFF"
+            android:textSize="13.5sp"
+            tools:text="Folder" />
+
+    </LinearLayout>
+
+    <!-- duplicateParentState: the bar changes its color together with the focused tile -->
+    <ProgressBar
+        android:id="@+id/progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="18dp"
+        android:layout_marginBottom="9dp"
+        android:duplicateParentState="true"
+        android:max="1000"
+        android:minHeight="4dp"
+        android:progressDrawable="@drawable/watch_progress_bar"
+        android:visibility="gone"
+        tools:progress="230"
+        tools:visibility="visible" />
+
+</FrameLayout>

@@ -34,6 +34,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
 
     private sealed interface Tab {
         data object Start : Tab
+        data object MyList : Tab
         data object All : Tab
         data class OfGenre(val genre: Genre) : Tab
     }
@@ -114,6 +115,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         // what the user has just watched goes to the front
         if (state == State.CONTENT && tab == Tab.Start)
             shelfAdapter.update(createShelves())
+        // titles can also be added on the search screen
+        updateMyList()
         library?.let { TitleIndexer.start(requireContext(), it.items) }
         handler.post(updateRunnable)
     }
@@ -307,7 +310,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
 
     private fun showTabs(keepFocus: Boolean) {
         val library = library ?: return
-        val new = listOf(Tab.Start, Tab.All) + library.getGenres().map { Tab.OfGenre(it) }
+        val new = listOf(Tab.Start, Tab.MyList, Tab.All) + library.getGenres().map { Tab.OfGenre(it) }
         if (keepFocus && new == tabs)
             return
         tabs = new
@@ -316,6 +319,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         val names = new.map {
             when (it) {
                 Tab.Start -> getString(R.string.library_start)
+                Tab.MyList -> getString(R.string.my_list)
                 Tab.All -> getString(R.string.library_all)
                 is Tab.OfGenre -> getString(it.genre.label)
             }
@@ -342,12 +346,19 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             shelfAdapter.update(createShelves())
             binding.shelfList.scrollToPosition(0)
         } else {
-            val items = library.select((tab as? Tab.OfGenre)?.genre,
-                XtreamAccountStore.loadOrder(requireContext(), kind), filter)
+            val order = XtreamAccountStore.loadOrder(requireContext(), kind)
+            val items = if (tab == Tab.MyList)
+                library.selectMyList(requireContext(), kind, order, filter)
+            else
+                library.select((tab as? Tab.OfGenre)?.genre, order, filter)
             coverAdapter.set(items)
             binding.coverList.scrollToPosition(0)
             if (items.isEmpty()) {
-                binding.message.setText(R.string.library_nothing)
+                binding.message.setText(
+                    if (tab == Tab.MyList && MyList.list(requireContext(), kind).isEmpty())
+                        R.string.my_list_empty
+                    else
+                        R.string.library_nothing)
                 showState(State.MESSAGE)
                 updateSummary()
                 return
@@ -357,6 +368,21 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         updateSummary()
         if (host.canTakeFocus() || moveOn)
             focusFirstCover()
+    }
+
+    /** Shows what was added or removed, without moving the focus. */
+    private fun updateMyList() {
+        val library = library ?: return
+        if (tab != Tab.MyList || library.items.isEmpty() || (state != State.CONTENT && state != State.MESSAGE))
+            return
+        val items = library.selectMyList(requireContext(), kind,
+            XtreamAccountStore.loadOrder(requireContext(), kind), filter)
+        if (state == State.CONTENT && items.isNotEmpty()) {
+            coverAdapter.update(items)
+            updateSummary()
+        } else {
+            showTab(false)
+        }
     }
 
     private fun createShelves(): List<Shelf> {
@@ -396,6 +422,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     private fun updateSummary() {
         val name = when (val tab = tab) {
             Tab.Start -> null
+            Tab.MyList -> getString(R.string.my_list)
             Tab.All -> getString(R.string.library_all)
             is Tab.OfGenre -> getString(tab.genre.label)
         }
@@ -453,6 +480,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         coverAdapter.updateState()
         if (tab == Tab.Start)
             shelfAdapter.update(createShelves())
+        updateMyList()
     }
 
     companion object {

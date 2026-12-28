@@ -49,13 +49,28 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
 
     /** @param genre null for all */
     fun select(genre: Genre?, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
-        val list = (if (filter.folder == null) items else itemsByFolder[filter.folder].orEmpty()).filter {
-            (genre == null || genre in getGenres(it)) &&
-                    (filter.minRating == 0 || (store[it]?.rating ?: 0f) >= filter.minRating) &&
-                    getYear(it) in filter.years.years
-        }
+        val list = (if (filter.folder == null) items else itemsByFolder[filter.folder].orEmpty())
+            .filter { (genre == null || genre in getGenres(it)) && matches(it, filter) }
+        return if (order == TitleOrder.ADDED) list.sortedByDescending { it.added } else sort(list, order)
+    }
+
+    /** What the user has put on their list, where [TitleOrder.ADDED] means added to that list */
+    fun selectMyList(context: Context, kind: XtreamKind, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
+        val folder = filter.folder?.let { id -> itemsByFolder[id].orEmpty().mapTo(mutableSetOf()) { it.id } }
+        // the provider may have changed something since the title was added
+        val list = MyList.list(context, kind).map { itemsById[it.id] ?: it }
+            .filter { (folder == null || it.id in folder) && matches(it, filter) }
+        return sort(list, order)
+    }
+
+    /** The folder isn't checked here. */
+    private fun matches(item: XtreamItem, filter: TitleFilter) =
+        (filter.minRating == 0 || (store[item]?.rating ?: 0f) >= filter.minRating) &&
+                getYear(item) in filter.years.years
+
+    private fun sort(list: List<XtreamItem>, order: TitleOrder): List<XtreamItem> {
         return when (order) {
-            TitleOrder.ADDED -> list.sortedByDescending { it.added }
+            TitleOrder.ADDED -> list
             TitleOrder.RATING -> sortByRating(list)
             TitleOrder.YEAR -> list.sortedByDescending { getYear(it) }
             TitleOrder.NAME -> list.map { it to TitleName.toWords(it.name) }.sortedBy { it.second }.map { it.first }
@@ -104,8 +119,10 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
             val folders = XtreamAccountStore.loadFolders(context, kind).orEmpty()
             val store = TitleStore.get(context)
             store.load()
-            return XtreamLibrary(folders,
+            val library = XtreamLibrary(folders,
                 folders.associate { it.id to XtreamClient.getItems(account, kind, it.id) }, store)
+            MyList.findIds(context, kind, library.items)
+            return library
         }
     }
 }

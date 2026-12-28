@@ -32,10 +32,10 @@
             app:drawableStartCompat="@drawable/ic_logo_tile" />
 
         <TextView
-            android:id="@+id/favoritesBtn"
+            android:id="@+id/smbBtn"
             style="@style/MainMenuItem"
-            android:text="@string/main_favorites"
-            app:drawableStartCompat="@drawable/ic_main_favorites" />
+            android:text="@string/action_open_smb"
+            app:drawableStartCompat="@drawable/ic_main_computer" />
 
         <TextView
             android:id="@+id/moviesBtn"
@@ -48,12 +48,6 @@
             style="@style/MainMenuItem"
             android:text="@string/xtream_series"
             app:drawableStartCompat="@drawable/ic_main_series" />
-
-        <TextView
-            android:id="@+id/smbBtn"
-            style="@style/MainMenuItem"
-            android:text="@string/action_open_smb"
-            app:drawableStartCompat="@drawable/ic_main_computer" />
 
         <TextView
             android:id="@+id/filepickerBtn"
@@ -74,45 +68,12 @@
 
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/favorites"
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/smbContainer"
+        android:name="is.xyz.mpv.smb.SmbHomeFragment"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:paddingHorizontal="32dp"
-        android:paddingTop="34dp">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="8dp"
-            android:layout_marginBottom="18dp"
-            android:text="@string/main_favorites"
-            android:textColor="#FFFFFF"
-            android:textSize="32sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/favoritesEmpty"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="8dp"
-            android:text="@string/main_favorites_empty"
-            android:textColor="@color/theme_text_secondary"
-            android:textSize="16sp"
-            android:visibility="gone" />
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/favoritesList"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingBottom="32dp"
-            android:visibility="gone"
-            tools:listitem="@layout/favorite_item" />
-
-    </LinearLayout>
+        android:layout_weight="1" />
 
     <FrameLayout
         android:id="@+id/libraryContainer"

@@ -39,6 +39,17 @@
             android:importantForAccessibility="no" />
 
         <ImageView
+            android:id="@+id/listed"
+            android:layout_width="18dp"
+            android:layout_height="26dp"
+            android:layout_gravity="start"
+            android:layout_marginStart="8dp"
+            android:contentDescription="@string/my_list"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_bookmark"
+            tools:visibility="visible" />
+
+        <ImageView
             android:id="@+id/done"
             android:layout_width="23dp"
             android:layout_height="23dp"
