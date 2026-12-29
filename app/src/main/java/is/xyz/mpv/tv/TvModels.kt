@@ -27,9 +27,11 @@ data class TvList(val id: String, val type: TvListType, val name: String = "",
  * @param group ID of a [TvGroup]
  * @param guideId what the provider calls this channel in the TV guide, can be empty
  * @param url of the stream, see [TvChannels.resolve]. Must not be logged.
+ * @param archive null if only what is on now can be watched
  */
 data class TvChannel(val key: String, val name: String, val logo: String, val group: String,
-    val guideId: String, val url: String, val userAgent: String = "", val referrer: String = "") {
+    val guideId: String, val url: String, val userAgent: String = "", val referrer: String = "",
+    val archive: TvArchive? = null) {
     override fun toString() = "TvChannel($key)"
 }
 

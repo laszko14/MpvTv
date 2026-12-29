@@ -34,14 +34,19 @@ class TvGuideStore private constructor(context: Context) :
     /** When a download of this list was last tried, and for what */
     private val tried = mutableMapOf<String, Pair<Long, Int>>()
 
-    /** @return sorted and without overlaps, empty if nothing is known */
-    fun getProgrammes(list: TvList, channel: TvChannel): List<TvProgramme> {
+    /**
+     * @param from nothing that starts earlier is returned
+     * @return sorted and without overlaps, empty if nothing is known
+     */
+    fun getProgrammes(list: TvList, channel: TvChannel, from: Long): List<TvProgramme> {
         val found = mutableListOf<TvProgramme>()
         try {
             readableDatabase.rawQuery("SELECT start, stop, title, description FROM programmes " +
                     "WHERE list = ?1 AND source = " +
-                    "(SELECT source FROM channels WHERE list = ?1 AND channel = ?2) ORDER BY start",
-                arrayOf(list.id, channel.key)).use {
+                    "(SELECT source FROM channels WHERE list = ?1 AND channel = ?2) " +
+                    // numbers can only be passed as text
+                    "AND start >= CAST(?3 AS INTEGER) ORDER BY start",
+                arrayOf(list.id, channel.key, from.toString())).use {
                 while (it.moveToNext())
                     found.add(TvProgramme(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3)))
             }
@@ -60,7 +65,7 @@ class TvGuideStore private constructor(context: Context) :
     fun refresh(context: Context, list: TvList, playlist: TvPlaylist, force: Boolean): Boolean {
         val addresses = getAddresses(context, list, playlist)
         val signature = (addresses.map { it.hashCode() } +
-                playlist.channels.map { 31 * it.key.hashCode() + it.guideId.hashCode() }).hashCode()
+                playlist.channels.map { 31 * it.key.hashCode() + it.guideId.hashCode() + (it.archive?.days ?: 0) }).hashCode()
         val now = System.currentTimeMillis()
         if (!force) {
             if (isUpToDate(list, signature, now))
@@ -72,7 +77,9 @@ class TvGuideStore private constructor(context: Context) :
         }
         tried[list.id] = now to signature
 
-        val parser = XmltvParser(playlist.channels, now - KEEP_BEFORE, now + KEEP_AFTER)
+        val parser = XmltvParser(playlist.channels, now + KEEP_AFTER) {
+            minOf(now - KEEP_BEFORE, it.archive?.getStart(now) ?: now)
+        }
         val db = try {
             writableDatabase.also { it.beginTransactionNonExclusive() }
         } catch (e: SQLiteException) {

@@ -86,6 +86,15 @@
             android:importantForAccessibility="no"
             app:srcCompat="@drawable/ic_star" />
 
+        <ImageView
+            android:id="@+id/archive"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="10dp"
+            android:importantForAccessibility="no"
+            app:srcCompat="@drawable/ic_tv_archive"
+            app:tint="@color/tv_text_dim" />
+
     </LinearLayout>
 
     <is.xyz.mpv.tv.TvGuideStripView

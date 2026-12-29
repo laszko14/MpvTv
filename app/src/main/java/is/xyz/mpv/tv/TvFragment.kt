@@ -1,11 +1,15 @@
 package `is`.xyz.mpv.tv
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.format.DateFormat
+import android.text.style.ForegroundColorSpan
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -32,6 +36,7 @@ import `is`.xyz.mpv.PlayerMenu
 import `is`.xyz.mpv.ProgressLineStyle
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.SidePanelMenu
+import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.FragmentTvBinding
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
@@ -74,6 +79,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     private lateinit var loader: XtreamLoader
     private lateinit var refreshLoader: XtreamLoader
     private lateinit var guideLoader: XtreamLoader
+    private lateinit var archiveLoader: XtreamLoader
     private lateinit var filePicker: ActivityResultLauncher<Intent>
     private var pickedType = TvListType.FILE
 
@@ -110,15 +116,25 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     /** Where to look for the next channel */
     private var playingFrom = emptyList<TvChannel>()
     private var playingTitle = ""
+    /** What is being watched from the archive, null if this is live */
+    private var archived: TvProgramme? = null
+    /** Everything else that could be watched there */
+    private var archivedFrom = emptyList<TvProgramme>()
+    /** Where the user is skipping to, null if not */
+    private var seekTarget: Long? = null
+    private var savedPosition = 0L
     /** What the user is switching to, as long as keys are still being pressed */
     private var zapTarget: TvChannel? = null
     private var isPausing = false
     private var typedNumber = ""
     private var openMenu: SidePanelMenu? = null
+    private var openDialog: Dialog? = null
 
     private val tickRunnable = Runnable { tick() }
     private val zapRunnable = Runnable { commitZap() }
-    private val hideInfoRunnable = Runnable { binding.infoBar.isVisible = false }
+    private val hideInfoRunnable = Runnable { hideInfoBar() }
+    private val seekRunnable = Runnable { commitSeek() }
+    private val positionRunnable = Runnable { updatePosition() }
     private val numberRunnable = Runnable { commitNumber() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -135,7 +151,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         loader = XtreamLoader(viewLifecycleOwner)
         refreshLoader = XtreamLoader(viewLifecycleOwner)
         guideLoader = XtreamLoader(viewLifecycleOwner)
-        player = TvPlayer(binding.video, ::onPlayerState)
+        archiveLoader = XtreamLoader(viewLifecycleOwner)
+        player = TvPlayer(binding.video, ::onPlayerState, ::onProgrammeEnded)
         schedule = TvScheduleCache(requireContext(), ::onScheduleChanged)
         guideAdapter = TvGuideAdapter(this)
         drawerAdapter = TvDrawerAdapter(::onDrawerKey)
@@ -180,10 +197,14 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         // groups or accounts may have been changed on another screen
         updateLists()
         tick()
-        playing?.let { player.play(it) }
+        playing?.let { player.play(it, archived, savedPosition) }
+        if (binding.infoBar.isVisible)
+            showInfoBar()
     }
 
     override fun onPause() {
+        savedPosition = seekTarget ?: player.position
+        seekTarget = null
         handler.removeCallbacksAndMessages(null)
         zapTarget = null
         typedNumber = ""
@@ -195,6 +216,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     }
 
     override fun onDestroyView() {
+        openDialog?.dismiss()
         stopPlayer()
         super.onDestroyView()
     }
@@ -619,6 +641,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
                 rows += TvDrawerAdapter.Row(getGroupName(id), isSelected = id == group) { openGroup(id) }
             }
         }
+        if (source != null && playlist.channels.isNotEmpty())
+            rows += TvDrawerAdapter.Row(getString(R.string.tv_search), icon = R.drawable.ic_search) { openSearch() }
         rows += TvDrawerAdapter.Row(getString(R.string.tv_add_list), icon = R.drawable.ic_tv_add) { addList() }
         if (list != null)
             rows += TvDrawerAdapter.Row(getString(R.string.tv_settings), icon = R.drawable.ic_main_settings) {
@@ -695,8 +719,16 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     }
 
     override fun onLongClick(position: Int) {
-        val list = list ?: return
         val channel = guideAdapter.channels.getOrNull(position) ?: return
+        if (channel.archive == null)
+            return toggleFavorite(channel)
+        val dialog = TvDialogs.showChannel(requireContext(), channel, channel.key in favorites,
+            { openArchive(channel, guideAdapter.channels, getGroupName(group)) }, { toggleFavorite(channel) })
+        keepDialog(dialog)
+    }
+
+    private fun toggleFavorite(channel: TvChannel) {
+        val list = list ?: return
         val added = TvListStore.toggleFavorite(requireContext(), list, channel)
         favorites = TvListStore.loadFavorites(requireContext(), list)
         toast(getString(if (added) R.string.tv_favorite_added else R.string.tv_favorite_removed, channel.name))
@@ -715,6 +747,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
                     openDrawer()
             }
             keyCode == KeyEvent.KEYCODE_MENU -> if (isDown && event.repeatCount == 0) showSettings()
+            keyCode == KeyEvent.KEYCODE_SEARCH -> if (isDown && event.repeatCount == 0) openSearch()
             digit != null -> if (isDown && event.repeatCount == 0) typeDigit(digit)
             else -> return false
         }
@@ -737,6 +770,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             channelAdapter.update()
         if (binding.infoBar.isVisible)
             updateInfoBar()
+        (openDialog as? TvSearchDialog)?.update()
     }
 
     private fun updateGuide() {
@@ -765,7 +799,12 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         val channel = currentChannel()
         val list = list
         with (binding) {
-            infoPlaying.text = playing?.let { getString(R.string.tv_now_playing, it.name) }.orEmpty()
+            infoPlaying.text = playing?.let {
+                val programme = archived ?: return@let getString(R.string.tv_now_playing, it.name)
+                getString(R.string.tv_archive_playing, it.name, programme.title)
+            }
+            infoPlaying.setTextColor(ContextCompat.getColor(requireContext(),
+                if (archived == null) R.color.tv_red_text else R.color.tv_archive))
             infoFavorite.isInvisible = channel == null
             if (channel == null || list == null) {
                 infoTitle.text = getGroupName(group)
@@ -804,16 +843,21 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
 
     // Playback
 
-    private fun play(channel: TvChannel, from: List<TvChannel>, title: String) {
+    /** @param programme from the archive, null for what is on now */
+    private fun play(channel: TvChannel, from: List<TvChannel>, title: String, programme: TvProgramme? = null) {
         val list = list ?: return
         playing = channel
+        archived = programme
+        if (programme == null)
+            archivedFrom = emptyList()
+        clearSeek()
         playingFrom = from
         playingTitle = title
         zapTarget = null
         handler.removeCallbacks(zapRunnable)
         TvListStore.saveLastChannel(requireContext(), list, channel)
         openMenu?.dismiss()
-        player.play(channel)
+        player.play(channel, programme)
         guideAdapter.updatePlaying(channel.key)
         updateInfo()
     }
@@ -832,6 +876,9 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         if (playing != null) {
             playing = null
             playingFrom = emptyList()
+            archived = null
+            archivedFrom = emptyList()
+            clearSeek()
             guideAdapter.updatePlaying(null)
         }
         stopPlayer()
@@ -845,7 +892,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             videoLoading.isVisible = new == TvPlayer.State.LOADING
             videoMessage.text = when (new) {
                 TvPlayer.State.STOPPED -> getString(R.string.tv_press_ok)
-                TvPlayer.State.FAILED -> getString(R.string.tv_error_play)
+                TvPlayer.State.FAILED ->
+                    getString(if (archived == null) R.string.tv_error_play else R.string.tv_error_archive)
                 TvPlayer.State.BUSY -> getString(R.string.tv_error_busy)
                 else -> ""
             }
@@ -898,7 +946,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
                 handler.removeCallbacks(zapRunnable)
                 zapTarget = null
                 clearNumber()
-                infoBar.isVisible = false
+                commitSeek()
+                hideInfoBar()
                 channelPanel.isVisible = false
                 browser.isInvisible = false
                 video.isInvisible = state != State.CONTENT
@@ -923,6 +972,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         val isDown = event.action == KeyEvent.ACTION_DOWN
         val isFirst = isDown && event.repeatCount == 0
         val digit = getDigit(keyCode)
+        if (archived != null && zapTarget == null && onArchiveKey(keyCode, event))
+            return true
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> if (isDown) zap(1)
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (isDown) zap(-1)
@@ -947,7 +998,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             typedNumber.isNotEmpty() -> commitNumber()
             zapTarget != null -> commitZap()
             player.state == TvPlayer.State.FAILED || player.state == TvPlayer.State.BUSY ->
-                playing?.let { player.play(it) }
+                playing?.let { player.play(it, archived, player.position) }
             else -> toggleInfoBar()
         }
     }
@@ -955,6 +1006,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     private fun zap(by: Int) {
         if (playingFrom.isEmpty())
             return
+        clearSeek()
         val index = playingFrom.indexOfFirst { it.key == (zapTarget ?: playing)?.key }
         zapTarget = playingFrom[(index + by).mod(playingFrom.size)]
         showInfoBar()
@@ -984,9 +1036,9 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             override fun addPlaylistUrl(onDone: () -> Unit) {}
             override fun playInBackground() {}
         }
-        binding.infoBar.isVisible = false
+        hideInfoBar()
         openMenu = PlayerMenu(requireContext(), view, host) { openMenu = null }.also {
-            it.show { livePage() }
+            it.show { livePage(createActions()) }
         }
     }
 
@@ -996,18 +1048,29 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         binding.infoBar.isVisible = true
         updateInfoBar()
         handler.removeCallbacks(hideInfoRunnable)
-        handler.postDelayed(hideInfoRunnable, INFO_DURATION)
+        if (archived == null || zapTarget != null || !player.isPaused)
+            handler.postDelayed(hideInfoRunnable, INFO_DURATION)
+        updatePosition()
+    }
+
+    private fun hideInfoBar() {
+        handler.removeCallbacks(hideInfoRunnable)
+        handler.removeCallbacks(positionRunnable)
+        binding.infoBar.isVisible = false
     }
 
     private fun toggleInfoBar() {
         if (binding.infoBar.isVisible)
-            binding.infoBar.isVisible = false
+            hideInfoBar()
         else
             showInfoBar()
     }
 
     private fun updateInfoBar() {
         val channel = zapTarget ?: playing ?: return
+        val archived = archived
+        if (archived != null && zapTarget == null)
+            return showArchived(channel, archived)
         val now = System.currentTimeMillis()
         val programmes = schedule.get(channel).orEmpty()
         val programme = TvGuideWindow.cellAt(programmes, now)
@@ -1029,6 +1092,190 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         }
     }
 
+    // Watching from the archive
+
+    private fun keepDialog(dialog: Dialog) {
+        openDialog = dialog
+        dialog.setOnDismissListener {
+            if (openDialog === dialog)
+                openDialog = null
+        }
+    }
+
+    /** @param from see [playingFrom] */
+    private fun openArchive(channel: TvChannel, from: List<TvChannel>, title: String) {
+        val list = list ?: return
+        val context = requireContext()
+        var programmes = emptyList<TvProgramme>()
+        val dialog = TvArchiveDialog(context, channel, archived.takeIf { channel.key == playing?.key }) {
+            archivedFrom = programmes
+            play(channel, from, title, it)
+            setFullscreen(true)
+            showInfoBar()
+        }
+        openDialog?.dismiss()
+        keepDialog(dialog)
+        dialog.show()
+        archiveLoader.load({ TvArchiveGuide.load(context, list, channel) }) { result ->
+            result.onSuccess {
+                programmes = it
+                if (dialog.isShowing)
+                    dialog.show(it)
+            }
+        }
+    }
+
+    /** What the menu offers for the current channel */
+    private fun createActions(): List<MenuRow> {
+        val channel = playing ?: return emptyList()
+        fun action(@StringRes label: Int, icon: Int, onClick: () -> Unit) = MenuRow.Item(getString(label), icon) {
+            openMenu?.dismiss()
+            onClick()
+        }
+        val actions = mutableListOf<MenuRow>()
+        if (archived != null)
+            actions += action(R.string.tv_archive_live, R.drawable.ic_tv_live) { goLive() }
+        if (channel.archive != null)
+            actions += action(R.string.tv_archive, R.drawable.ic_tv_archive) {
+                openArchive(channel, playingFrom, playingTitle)
+            }
+        return actions
+    }
+
+    private fun goLive() {
+        play(playing ?: return, playingFrom, playingTitle)
+        if (isFullscreen)
+            showInfoBar()
+    }
+
+    /** Goes on with what came next, like the channel did. */
+    private fun onProgrammeEnded() {
+        val channel = playing ?: return
+        val last = archived ?: return
+        // more may have started since the choice was made
+        val next = (archivedFrom + schedule.get(channel).orEmpty())
+            .filter { it.start >= last.end - LIVE_DISTANCE && it.start > last.start }.minByOrNull { it.start }
+        if (next == null || next.start > System.currentTimeMillis() - LIVE_DISTANCE)
+            goLive()
+        else {
+            play(channel, playingFrom, playingTitle, next)
+            if (isFullscreen)
+                showInfoBar()
+        }
+    }
+
+    /** @return whether the key was used, otherwise it does the same as always */
+    private fun onArchiveKey(keyCode: Int, event: KeyEvent): Boolean {
+        val isDown = event.action == KeyEvent.ACTION_DOWN
+        val isFirst = isDown && event.repeatCount == 0
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> if (isDown) seek(false, event.repeatCount)
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ->
+                if (isDown) seek(true, event.repeatCount)
+            KeyEvent.KEYCODE_DPAD_UP -> if (isFirst) toggleInfoBar()
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (isFirst) showPlayerMenu()
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                if (typedNumber.isNotEmpty() || player.state == TvPlayer.State.FAILED ||
+                    player.state == TvPlayer.State.BUSY)
+                    return false
+                if (isFirst)
+                    setPaused(!player.isPaused)
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> if (isFirst) setPaused(false)
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> if (isFirst) setPaused(true)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun setPaused(paused: Boolean) {
+        commitSeek()
+        player.setPaused(paused)
+        showInfoBar()
+    }
+
+    /** @param repeats how long the key has been held */
+    private fun seek(forward: Boolean, repeats: Int) {
+        val programme = archived ?: return
+        val step = SEEK_STEP * (if (repeats < 10) 1 else if (repeats < 30) 2 else 6)
+        val limit = minOf(programme.end, System.currentTimeMillis()) - programme.start - SEEK_END
+        val old = seekTarget ?: player.position
+        seekTarget = (if (forward) old + step else old - step).coerceIn(0, limit.coerceAtLeast(0))
+        showInfoBar()
+        handler.removeCallbacks(seekRunnable)
+        handler.postDelayed(seekRunnable, SEEK_DELAY)
+    }
+
+    private fun commitSeek() {
+        val target = seekTarget ?: return
+        clearSeek()
+        player.seekTo(target)
+    }
+
+    private fun clearSeek() {
+        handler.removeCallbacks(seekRunnable)
+        seekTarget = null
+    }
+
+    /** Keeps the position up to date as long as it's shown. */
+    private fun updatePosition() {
+        handler.removeCallbacks(positionRunnable)
+        if (archived == null || !binding.infoBar.isVisible)
+            return
+        updateInfoBar()
+        handler.postDelayed(positionRunnable, POSITION_INTERVAL)
+    }
+
+    private fun showArchived(channel: TvChannel, programme: TvProgramme) {
+        val context = requireContext()
+        val position = seekTarget ?: player.position
+        val length = programme.end - programme.start
+        with (binding) {
+            TvChannelAdapter.showChannelLogo(barLogo, barLogoText, channel)
+            val label = getString(R.string.tv_archive_label)
+            val text = SpannableString(getString(R.string.tv_archive_place, label, channel.name,
+                TvArchiveDialog.formatDay(context, programme.start), formatTime(programme.start)))
+            val start = text.indexOf(label)
+            text.setSpan(ForegroundColorSpan(ContextCompat.getColor(context, R.color.tv_archive)),
+                start, start + label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            barChannel.text = text
+            barTitle.text = programme.title.ifEmpty { channel.name }
+            barTimes.isVisible = true
+            barStart.text = Utils.prettyTime((position / 1000).toInt())
+            barEnd.text = Utils.prettyTime((length / 1000).toInt())
+            barProgress.progress = (position * barProgress.max / length.coerceAtLeast(1)).toInt()
+            barNext.isVisible = true
+            barNext.setText(if (player.isPaused) R.string.tv_archive_paused else R.string.tv_archive_hint)
+        }
+    }
+
+    // Search
+
+    private fun openSearch() {
+        if (state != State.CONTENT || playlist.channels.isEmpty())
+            return
+        val dialog = TvSearchDialog(requireContext(), playlist.channels, schedule::get, ::getGroupName, ::openFound)
+        keepDialog(dialog)
+        dialog.show()
+    }
+
+    private fun openFound(channel: TvChannel) {
+        val list = list ?: return
+        // the list may have been refreshed in the meantime
+        if (state != State.CONTENT || playlist.channels.none { it.key == channel.key })
+            return
+        val isHere = guideAdapter.channels.any { it.key == channel.key }
+        // the numbers in the search are the ones that channels have among all of them
+        if (!isHere)
+            TvListStore.saveLastGroup(requireContext(), list, null)
+        showGroup(if (isHere) group else null, channel.key)
+        updateDrawer()
+        if (channel.key != playing?.key || archived != null)
+            play(channel, guideAdapter.channels, getGroupName(group))
+        focusGuide()
+    }
+
     // List of channels over the picture
 
     private fun openChannelList() {
@@ -1036,7 +1283,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             return
         commitZap()
         with (binding) {
-            infoBar.isVisible = false
+            hideInfoBar()
             channelPanel.isVisible = true
             listTitle.text = playingTitle
             channelAdapter.set(playingFrom)
@@ -1105,7 +1352,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         clearNumber()
         if (isFullscreen) {
             val channel = playingFrom.getOrNull(position) ?: return
-            if (channel.key != playing?.key)
+            if (channel.key != playing?.key || archived != null)
                 play(channel, playingFrom, playingTitle)
             showInfoBar()
         } else if (position in guideAdapter.channels.indices && binding.guide.hasFocus()) {
@@ -1125,5 +1372,13 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         private const val NUMBER_DELAY = 1800L
         private const val MAX_DIGITS = 5
         private const val ROWS_BEFORE = 3
+
+        private const val SEEK_STEP = 30_000L
+        private const val SEEK_DELAY = 600L
+        // so that it doesn't end at once
+        private const val SEEK_END = 10_000L
+        private const val POSITION_INTERVAL = 500L
+        // what started so recently is watched live
+        private const val LIVE_DISTANCE = 60_000L
     }
 }

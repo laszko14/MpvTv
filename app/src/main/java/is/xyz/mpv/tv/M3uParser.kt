@@ -29,6 +29,7 @@ object M3uParser {
         val groups = linkedMapOf<String, TvGroup>()
         val channels = mutableListOf<TvChannel>()
         val guides = linkedSetOf<String>()
+        var defaults = emptyMap<String, String>()
         val usedKeys = mutableMapOf<String, Int>()
 
         var info: Info? = null
@@ -44,6 +45,7 @@ object M3uParser {
             when {
                 line.startsWith("#EXTM3U", true) -> {
                     val attributes = readAttributes(line)
+                    defaults = attributes
                     for (name in arrayOf("url-tvg", "x-tvg-url", "tvg-url"))
                         attributes[name]?.split(',')?.map { it.trim() }
                             ?.filterTo(guides) { it.startsWith("http://", true) || it.startsWith("https://", true) }
@@ -86,7 +88,8 @@ object M3uParser {
                         val count = usedKeys.merge(id, 1, Int::plus)!!
                         channels.add(TvChannel(if (count == 1) id else "$id|$count", name,
                             current?.logo.orEmpty(), group, current?.guideId.orEmpty(), address,
-                            cleanHeader(userAgent), cleanHeader(referrer)))
+                            cleanHeader(userAgent), cleanHeader(referrer),
+                            readArchive(address, current?.attributes.orEmpty(), defaults)))
                     }
                     info = null
                     userAgent = ""
@@ -99,7 +102,8 @@ object M3uParser {
         return TvPlaylist(groups.values.toList(), channels, guides.toList())
     }
 
-    private class Info(val name: String, val guideId: String, val logo: String, val group: String)
+    private class Info(val name: String, val guideId: String, val logo: String, val group: String,
+        val attributes: Map<String, String>)
 
     private fun readAttributes(line: String) =
         ATTRIBUTE.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
@@ -119,7 +123,39 @@ object M3uParser {
         val logo = attributes["tvg-logo"].orEmpty()
         return Info(name.ifEmpty { attributes["tvg-name"].orEmpty() }, attributes["tvg-id"].orEmpty(),
             if (logo.startsWith("http", true) && logo.length <= MAX_LOGO) logo else "",
-            attributes["group-title"].orEmpty())
+            attributes["group-title"].orEmpty(), attributes)
+    }
+
+    /** @param defaults from the start of the list, for all channels */
+    private fun readArchive(address: String, attributes: Map<String, String>, defaults: Map<String, String>): TvArchive? {
+        fun get(vararg names: String) = names.firstNotNullOfOrNull { attributes[it]?.ifEmpty { null } }
+            ?: names.firstNotNullOfOrNull { defaults[it]?.ifEmpty { null } }
+        val source = get("catchup-source").orEmpty()
+        val days = get("catchup-days", "tvg-rec", "timeshift")?.toDoubleOrNull()?.toInt()
+        val isWebSource = source.substringBefore("://", "").lowercase() in SCHEMES
+        val sourceMode = if (isWebSource) TvArchive.Mode.DEFAULT else TvArchive.Mode.APPEND
+        val mode = when (val name = get("catchup", "catchup-type")?.lowercase()) {
+            null -> when {
+                source.isNotEmpty() -> sourceMode
+                days == null || days <= 0 -> return null
+                TvArchiveUrls.isXtream(address) -> TvArchive.Mode.XTREAM
+                else -> TvArchive.Mode.SHIFT
+            }
+            "default", "append", "vod" -> if (source.isEmpty()) return null else sourceMode
+            "shift", "timeshift" -> TvArchive.Mode.SHIFT
+            "xc", "xtream", "xstream" -> TvArchive.Mode.XTREAM
+            else -> when {
+                name == "fs" || name.startsWith("flussonic") -> TvArchive.Mode.FLUSSONIC
+                source.isNotEmpty() && name != "0" && name != "disabled" -> sourceMode
+                else -> return null
+            }
+        }
+        if ("://" in source && !isWebSource || !TvArchiveUrls.isSupported(source) || !address.startsWith("http", true))
+            return null
+        if (mode == TvArchive.Mode.XTREAM && !TvArchiveUrls.isXtream(address))
+            return null
+        val correction = get("catchup-correction")?.toDoubleOrNull()?.takeIf { it in -14.0..14.0 } ?: 0.0
+        return TvArchive(mode, TvArchive.limitDays(days), source, (correction * 3600_000).toLong())
     }
 
     /** @return null if this can't be played */

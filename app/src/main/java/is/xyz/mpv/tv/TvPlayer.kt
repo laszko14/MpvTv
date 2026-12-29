@@ -19,13 +19,16 @@ import `is`.xyz.mpv.MPVView
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.xtream.TitleIndexer
+import java.util.concurrent.Executors
 
 /**
  * Plays channels. libmpv exists only while there is something to play, since everything in the app
  * has to share it.
  * @param container gets the view with the picture
+ * @param onProgrammeEnded something from the archive was watched to its end, or up to the current time
  */
-internal class TvPlayer(private val container: ViewGroup, private val onStateChanged: (State) -> Unit) :
+internal class TvPlayer(private val container: ViewGroup, private val onStateChanged: (State) -> Unit,
+    private val onProgrammeEnded: () -> Unit) :
     MPVLib.EventObserver {
     enum class State {
         STOPPED,
@@ -49,10 +52,27 @@ internal class TvPlayer(private val container: ViewGroup, private val onStateCha
 
     private var channel: TvChannel? = null
     private var addresses = emptyList<String>()
+    /** which of them is used, stays the same as long as it works */
+    private var addressIndex = 0
     private var failures = 0
     private var busyTries = 0
     /** when the picture appeared, 0 if it hasn't */
     private var playingSince = 0L
+
+    // Only for the archive
+
+    /** null if this is live */
+    private var programme: TvProgramme? = null
+    /** where in the programme the stream starts, since not all servers allow seeking */
+    private var offset = 0L
+    /** where in the programme the user is, in ms */
+    var position = 0L
+        private set
+    var isPaused = false
+        private set
+    /** changes when something else is to be played */
+    private var request = 0
+    private var isResolving = false
 
     var state = State.STOPPED
         private set(value) {
@@ -65,23 +85,100 @@ internal class TvPlayer(private val container: ViewGroup, private val onStateCha
     private val startRunnable = Runnable { start() }
     private val endRunnable = Runnable { checkEnd() }
 
-    fun play(channel: TvChannel) {
+    /**
+     * @param programme from the archive of the channel, null for what is on now
+     * @param position where to start in the programme, in ms
+     */
+    fun play(channel: TvChannel, programme: TvProgramme? = null, position: Long = 0) {
         this.channel = channel
-        addresses = TvChannels.resolve(context, channel)
+        this.programme = programme
+        this.position = position
+        setPaused(false)
+        request++
+        isResolving = false
+        addressIndex = 0
         failures = 0
         busyTries = 0
         playingSince = 0
         handler.removeCallbacks(startRunnable)
         handler.removeCallbacks(endRunnable)
         state = State.LOADING
+        if (programme != null)
+            return openArchive(position)
+        addresses = TvChannels.resolve(context, channel)
         if (addresses.isEmpty())
             state = State.FAILED
         else
             start()
     }
 
+    /**
+     * Asks for the rest of the programme.
+     * @param from in ms, already as exact as the server can take it
+     */
+    private fun openArchive(from: Long) {
+        val channel = channel ?: return
+        val programme = programme ?: return
+        offset = from
+        position = from
+        playingSince = 0
+        isResolving = true
+        handler.removeCallbacks(startRunnable)
+        handler.removeCallbacks(endRunnable)
+        state = State.LOADING
+        val current = ++request
+        executor.execute {
+            val found = TvArchiveUrls.get(context, channel, programme.start + from, programme.end)
+            handler.post {
+                if (current != request)
+                    return@post
+                isResolving = false
+                addresses = found
+                if (found.isEmpty())
+                    state = State.FAILED
+                else
+                    start()
+            }
+        }
+    }
+
+    fun setPaused(paused: Boolean) {
+        isPaused = paused
+        if (view != null)
+            MPVLib.setPropertyBoolean("pause", paused)
+    }
+
+    /** Only for the archive. @param target in ms from the start of the programme */
+    fun seekTo(target: Long) {
+        val channel = channel ?: return
+        if (programme == null)
+            return
+        val canSeek = playingSince != 0L && target >= offset &&
+                MPVLib.getPropertyBoolean("seekable") == true &&
+                MPVLib.getPropertyBoolean("partially-seekable") != true
+        if (canSeek) {
+            position = target
+            MPVLib.command(arrayOf("seek", ((target - offset) / 1000).toString(), "absolute"))
+            return
+        }
+        failures = 0
+        openArchive(round(target, channel, target > position))
+    }
+
+    /** The server may take only whole minutes, but a step must not lead into the other direction. */
+    private fun round(target: Long, channel: TvChannel, up: Boolean): Long {
+        val precision = channel.archive?.let { TvArchiveUrls.getPrecision(it) } ?: 1
+        val length = programme?.let { minOf(it.end, System.currentTimeMillis()) - it.start } ?: 0
+        val limit = (length - 1).coerceAtLeast(0) / precision
+        return ((if (up) target + precision - 1 else target) / precision).coerceAtMost(limit) * precision
+    }
+
     fun stop() {
         channel = null
+        programme = null
+        isPaused = false
+        isResolving = false
+        request++
         handler.removeCallbacksAndMessages(null)
         release()
         state = State.STOPPED
@@ -98,7 +195,7 @@ internal class TvPlayer(private val container: ViewGroup, private val onStateCha
             return
         }
         // a provider can offer the same in several ways
-        val address = addresses[failures % addresses.size]
+        val address = addresses[addressIndex % addresses.size]
         MPVLib.setPropertyString("user-agent", channel.userAgent.ifEmpty { DEFAULT_USER_AGENT })
         MPVLib.setPropertyString("referrer", channel.referrer)
         if (hasSurface)
@@ -165,17 +262,35 @@ internal class TvPlayer(private val container: ViewGroup, private val onStateCha
     private fun checkEnd() {
         if (view == null || state == State.FAILED || MPVLib.getPropertyBoolean("idle-active") != true)
             return
+        if (isResolving)
+            return
+        val programme = programme
+        if (programme != null && playingSince != 0L) {
+            val reached = programme.start + position
+            if (minOf(programme.end, System.currentTimeMillis()) - reached < END_TOLERANCE)
+                return onProgrammeEnded()
+        }
         val now = SystemClock.elapsedRealtime()
         if (playingSince != 0L && now - playingSince > STABLE_AFTER)
             failures = 0
-        else
+        else {
             failures++
+            addressIndex++
+        }
         playingSince = 0
         if (failures >= MAX_FAILURES) {
+            // the recording may be shorter than announced
+            if (programme != null && position > 0 && programme.end - programme.start - position < MAX_MISSING)
+                return onProgrammeEnded()
             state = State.FAILED
             return
         }
         state = State.LOADING
+        if (programme != null && position != offset) {
+            // go on where it broke off
+            openArchive(round(position, channel ?: return, false))
+            return
+        }
         // the other address can be tried right away
         val delay = if (failures in 1 until addresses.size) 0 else RETRY_INTERVAL
         handler.postDelayed(startRunnable, delay)
@@ -236,7 +351,16 @@ internal class TvPlayer(private val container: ViewGroup, private val onStateCha
     }
 
     override fun eventProperty(property: String) {}
-    override fun eventProperty(property: String, value: Long) {}
+    override fun eventProperty(property: String, value: Long) {
+        if (property != "time-pos")
+            return
+        handler.post {
+            // could still be about what was played before
+            if (programme != null && playingSince != 0L && !isResolving)
+                position = offset + value * 1000
+        }
+    }
+
     override fun eventProperty(property: String, value: Double) {}
     override fun eventProperty(property: String, value: String) {}
 
@@ -250,5 +374,10 @@ internal class TvPlayer(private val container: ViewGroup, private val onStateCha
         private const val MAX_FAILURES = 6
         private const val BUSY_INTERVAL = 250L
         private const val MAX_BUSY_TRIES = 12
+        // recordings aren't cut exactly
+        private const val END_TOLERANCE = 60_000L
+        private const val MAX_MISSING = 5 * 60_000L
+
+        private val executor = Executors.newCachedThreadPool()
     }
 }

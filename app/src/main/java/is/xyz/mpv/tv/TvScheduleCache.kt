@@ -31,7 +31,8 @@ internal class TvScheduleCache(private val context: Context, private val onChang
             return null
         val current = generation
         executor.execute {
-            val result = TvGuideStore.get(context).getProgrammes(list, channel)
+            val result = TvGuideStore.get(context).getProgrammes(list, channel,
+                System.currentTimeMillis() - KEEP_BEFORE)
             handler.post {
                 if (current != generation)
                     return@post
@@ -47,6 +48,8 @@ internal class TvScheduleCache(private val context: Context, private val onChang
 
     companion object {
         private const val MAX_CHANNELS = 500
+        // there can be much more for channels with an archive, but it isn't shown in the grid
+        private const val KEEP_BEFORE = 12 * 3600_000L
         private val executor = Executors.newSingleThreadExecutor()
         private val handler = Handler(Looper.getMainLooper())
     }

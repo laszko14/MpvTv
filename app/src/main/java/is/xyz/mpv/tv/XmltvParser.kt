@@ -12,20 +12,30 @@ import java.util.zip.GZIPInputStream
 /**
  * Reads TV guides in the XMLTV format. These can have hundreds of megabytes and cover thousands of
  * channels, so only what is needed is picked out while reading.
+ * @param getStart from when on the programmes of a channel are needed
  */
-class XmltvParser(channels: List<TvChannel>, private val from: Long, private val until: Long) {
+class XmltvParser(channels: List<TvChannel>, private val until: Long, getStart: (TvChannel) -> Long) {
     interface Output {
         /** @param end 0 if unknown */
         fun add(source: String, start: Long, end: Long, title: String, description: String)
     }
 
-    private val wantedIds = channels.mapNotNullTo(HashSet()) { it.guideId.lowercase().ifEmpty { null } }
-    private val wantedNames = channels.mapNotNullTo(HashSet()) { normalizeName(it.name).ifEmpty { null } }
+    /** Each with the time from when on it's needed */
+    private val wantedIds = HashMap<String, Long>()
+    private val wantedNames = HashMap<String, Long>()
 
     private val foundIds = HashSet<String>()
     /** Normalized name to channel in the guide */
     private val foundNames = HashMap<String, String>()
-    private val sourcesByName = HashSet<String>()
+    private val sourcesByName = HashMap<String, Long>()
+
+    init {
+        for (channel in channels) {
+            val start = getStart(channel)
+            channel.guideId.lowercase().ifEmpty { null }?.let { wantedIds.merge(it, start, ::minOf) }
+            normalizeName(channel.name).ifEmpty { null }?.let { wantedNames.merge(it, start, ::minOf) }
+        }
+    }
 
     /** @return under which source the programmes of this channel were added, null if there are none */
     fun getSource(channel: TvChannel): String? =
@@ -66,9 +76,10 @@ class XmltvParser(channels: List<TvChannel>, private val from: Long, private val
             if (name != "display-name" || id.isEmpty())
                 return@forEachChild false
             val normalized = normalizeName(readText(parser))
-            if (normalized in wantedNames && normalized !in foundNames) {
+            val from = wantedNames[normalized]
+            if (from != null && normalized !in foundNames) {
                 foundNames[normalized] = id
-                sourcesByName.add(id)
+                sourcesByName.merge(id, from, ::minOf)
             }
             true
         }
@@ -77,9 +88,10 @@ class XmltvParser(channels: List<TvChannel>, private val from: Long, private val
     private fun readProgramme(parser: XmlPullParser, output: Output) {
         val source = parser.getAttributeValue(null, "channel")?.trim()?.lowercase().orEmpty()
         val isWanted = source in wantedIds
+        val from = minOf(wantedIds[source] ?: Long.MAX_VALUE, sourcesByName[source] ?: Long.MAX_VALUE)
         val start = parseTime(parser.getAttributeValue(null, "start"))
         val end = parseTime(parser.getAttributeValue(null, "stop")) ?: 0
-        if ((!isWanted && source !in sourcesByName) || start == null || start >= until ||
+        if (from == Long.MAX_VALUE || start == null || start >= until ||
             (if (end != 0L) end else start) <= from) {
             forEachChild(parser) { false }
             return

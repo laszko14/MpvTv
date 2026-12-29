@@ -29,7 +29,7 @@ object TvChannels {
 
     private const val TAG = "mpv"
     // to be increased when the contents of the files change
-    private const val FORMAT = 1
+    private const val FORMAT = 2
     private const val MAX_AGE = 6 * 3600_000L
     // stands for the real address, which contains the credentials
     private const val XTREAM_PREFIX = "xtream-live:"
@@ -76,7 +76,10 @@ object TvChannels {
             .groupBy { it.category }
         return TvPlaylist(chosen.map { TvGroup(it.id, it.name) }, chosen.flatMap { group ->
             channels[group.id].orEmpty().map {
-                TvChannel(it.id, it.name, it.logo, group.id, it.guideId, XTREAM_PREFIX + it.id)
+                TvChannel(it.id, it.name, it.logo, group.id, it.guideId, XTREAM_PREFIX + it.id,
+                    archive = it.archiveDays?.let { days ->
+                        TvArchive(TvArchive.Mode.XTREAM, TvArchive.limitDays(days))
+                    })
             }
         }.distinctBy { it.key })
     }
@@ -107,14 +110,17 @@ object TvChannels {
      * @return empty if the account is gone
      */
     fun resolve(context: Context, channel: TvChannel): List<String> {
-        if (!channel.url.startsWith(XTREAM_PREFIX))
-            return listOf(channel.url)
+        val id = getXtreamId(channel) ?: return listOf(channel.url)
         val account = XtreamAccountStore.load(context) ?: return emptyList()
         val base = account.server + "/live/" + Uri.encode(account.user) + "/" +
-                Uri.encode(account.password) + "/" + Uri.encode(channel.url.removePrefix(XTREAM_PREFIX))
+                Uri.encode(account.password) + "/" + Uri.encode(id)
         // some accounts permit only one of these
         return listOf("$base.ts", "$base.m3u8")
     }
+
+    /** @return null if this channel doesn't come from the account */
+    fun getXtreamId(channel: TvChannel) =
+        if (channel.url.startsWith(XTREAM_PREFIX)) channel.url.removePrefix(XTREAM_PREFIX) else null
 
     fun describeError(context: Context, list: TvList, error: Throwable): String = when {
         error is NoChannelsException -> context.getString(R.string.tv_error_no_channels)
@@ -173,6 +179,12 @@ object TvChannels {
                 with (channel) {
                     for (text in arrayOf(key, name, logo, group, guideId, url, userAgent, referrer))
                         out.writeUTF(text)
+                    out.writeUTF(archive?.mode?.name.orEmpty())
+                    if (archive != null) {
+                        out.writeInt(archive.days)
+                        out.writeUTF(archive.source)
+                        out.writeLong(archive.correction)
+                    }
                 }
             }
         }
@@ -186,8 +198,14 @@ object TvChannels {
         val guides = List(input.readInt()) { input.readUTF() }
         val channels = List(input.readInt()) {
             TvChannel(input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF(),
-                input.readUTF(), input.readUTF(), input.readUTF())
+                input.readUTF(), input.readUTF(), input.readUTF(), readArchive(input))
         }
         Entry(TvPlaylist(groups, channels, guides), time)
+    }
+
+    private fun readArchive(input: DataInputStream): TvArchive? {
+        val mode = input.readUTF().ifEmpty { return null }
+        return TvArchive(TvArchive.Mode.entries.find { it.name == mode } ?: throw IOException("unknown archive"),
+            input.readInt(), input.readUTF(), input.readLong())
     }
 }

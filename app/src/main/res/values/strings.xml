@@ -435,4 +435,26 @@
     <string name="tv_clock">%1$s, %2$s</string>
     <string name="tv_time_range">%1$s – %2$s</string>
     <string name="tv_list_position">%1$d / %2$d</string>
+    <string name="tv_archive">Watch earlier programmes</string>
+    <string name="tv_archive_keys">◀ ▶ day  •  ▲ ▼ programme  •  OK play  •  Back close</string>
+    <string name="tv_archive_running">On now, from the start</string>
+    <string name="tv_archive_playing">From the archive: %1$s, %2$s</string>
+    <string name="tv_archive_label">From the archive</string>
+    <string name="tv_archive_place">%1$s  •  %2$s  •  %3$s, %4$s</string>
+    <string name="tv_archive_hint">◀ ▶ skip  •  OK pause  •  ▼ audio, subtitles, back to live</string>
+    <string name="tv_archive_paused">Paused  •  OK resume  •  ▼ audio, subtitles, back to live</string>
+    <string name="tv_archive_live">Back to live</string>
+    <string name="tv_error_archive">This programme couldn’t be played from the archive. Try again with OK or choose another one.</string>
+    <string name="tv_favorite_add">Add to favorites</string>
+    <string name="tv_favorite_remove">Remove from favorites</string>
+    <string name="tv_today">Today</string>
+    <string name="tv_yesterday">Yesterday</string>
+    <string name="tv_hours">%1$d h %2$d min</string>
+    <string name="tv_search">Search channels</string>
+    <string name="tv_search_hint">Name of the channel</string>
+    <string name="tv_search_nothing">There is no such channel in the visible groups.</string>
+    <plurals name="tv_channels">
+        <item quantity="one">%d channel</item>
+        <item quantity="other">%d channels</item>
+    </plurals>
 </resources>
