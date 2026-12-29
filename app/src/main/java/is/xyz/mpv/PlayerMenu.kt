@@ -90,8 +90,12 @@ internal class PlayerMenu(
         return MenuPage(str(R.string.player_menu_title), rows)
     }
 
-    /** Start page for a TV channel */
-    fun livePage() = MenuPage(str(R.string.tv_menu_title), listOf(
+    /**
+     * Start page for a TV channel
+     * @param actions shown first
+     */
+    fun livePage(actions: List<MenuRow>) = MenuPage(str(R.string.tv_menu_title),
+        actions + (if (actions.isEmpty()) emptyList() else listOf(MenuRow.Divider)) + listOf(
         link(R.string.track_audio, R.drawable.ic_menu_audio, trackName("audio", player.aid), ::audioPage),
         link(R.string.menu_subtitles, R.drawable.ic_menu_subs, trackName("sub", player.sid), ::subtitlePage),
         link(R.string.menu_picture, R.drawable.ic_menu_picture, page = ::picturePage),

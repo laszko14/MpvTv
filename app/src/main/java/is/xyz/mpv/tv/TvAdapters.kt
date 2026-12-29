@@ -140,6 +140,7 @@ internal class TvGuideAdapter(private val host: Host) : RecyclerView.Adapter<TvV
         val channel = channels[position]
         with (holder.binding) {
             favorite.isVisible = channel.key in favorites
+            archive.isVisible = channel.archive != null
             playing.visibility =
                 if (channel.key == this@TvGuideAdapter.playing) View.VISIBLE else View.INVISIBLE
             strip.isCurrent = position == current
@@ -162,9 +163,17 @@ internal class TvChannelAdapter(
     private val onKey: (keyCode: Int, event: KeyEvent) -> Boolean,
 ) : RecyclerView.Adapter<TvViewHolder<TvChannelItemBinding>>() {
     private var channels = emptyList<TvChannel>()
+    private var numbers: List<Int>? = null
+    private var groups: List<String>? = null
 
-    fun set(channels: List<TvChannel>) {
+    /**
+     * @param numbers of the channels, null to count them
+     * @param groups names to show next to the channels
+     */
+    fun set(channels: List<TvChannel>, numbers: List<Int>? = null, groups: List<String>? = null) {
         this.channels = channels
+        this.numbers = numbers
+        this.groups = groups
         notifyDataSetChanged()
     }
 
@@ -187,8 +196,10 @@ internal class TvChannelAdapter(
     override fun onBindViewHolder(holder: TvViewHolder<TvChannelItemBinding>, position: Int) {
         val channel = channels[position]
         with (holder.binding) {
-            number.text = (position + 1).toString()
+            number.text = (numbers?.get(position) ?: (position + 1)).toString()
             name.text = channel.name
+            group.isVisible = groups != null
+            group.text = groups?.get(position)
             showLogo(logo, logoText, channel)
         }
         bindProgramme(holder, channel)

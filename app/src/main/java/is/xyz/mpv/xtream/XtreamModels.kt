@@ -61,9 +61,13 @@ data class XtreamItem(
  * A TV channel
  * @param logo empty if unknown
  * @param guideId what it is called in the TV guide, empty if unknown
+ * @param archiveDays for how long everything is kept, 0 if unknown, null if it isn't
  */
 data class XtreamLiveStream(val id: String, val name: String, val category: String, val logo: String,
-    val guideId: String)
+    val guideId: String, val archiveDays: Int?)
+
+/** A programme in the TV guide of the server, times are in ms */
+class XtreamProgramme(val start: Long, val end: Long, val title: String, val description: String)
 
 /** What the provider knows about a movie, any of it can be empty */
 data class XtreamMovieInfo(val plot: String, val genres: String, val director: String,

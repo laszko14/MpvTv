@@ -13,10 +13,12 @@ import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.DialogTvAddListBinding
+import `is`.xyz.mpv.databinding.DialogTvChannelBinding
 import `is`.xyz.mpv.databinding.DialogTvListBinding
 
 internal object TvDialogs {
     private const val WIDTH = 450f // dp
+    private const val CHANNEL_WIDTH = 400f // dp
 
     /** Asks where the channels should come from. */
     fun pickSource(context: Context, onPicked: (TvListType) -> Unit) {
@@ -39,6 +41,28 @@ internal object TvDialogs {
         dialog.window?.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         dialog.window?.setLayout(Utils.convertDp(context, WIDTH), ViewGroup.LayoutParams.WRAP_CONTENT)
         binding.xtream.requestFocus()
+    }
+
+    /** What can be done with a channel that has an archive */
+    fun showChannel(context: Context, channel: TvChannel, isFavorite: Boolean, onArchive: () -> Unit,
+        onFavorite: () -> Unit): AlertDialog {
+        val binding = DialogTvChannelBinding.inflate(LayoutInflater.from(context))
+        val dialog = AlertDialog.Builder(context).setView(binding.root).create()
+        binding.title.text = channel.name
+        binding.favoriteLabel.setText(if (isFavorite) R.string.tv_favorite_remove else R.string.tv_favorite_add)
+        binding.archive.setOnClickListener {
+            dialog.dismiss()
+            onArchive()
+        }
+        binding.favorite.setOnClickListener {
+            dialog.dismiss()
+            onFavorite()
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
+        dialog.window?.setLayout(Utils.convertDp(context, CHANNEL_WIDTH), ViewGroup.LayoutParams.WRAP_CONTENT)
+        binding.archive.requestFocus()
+        return dialog
     }
 
     /** Asks for the address of a new list. */

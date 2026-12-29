@@ -2,6 +2,7 @@ package `is`.xyz.mpv.xtream
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.LruCache
@@ -12,6 +13,11 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.SimpleTimeZone
+import java.util.TimeZone
 
 /** @param code HTTP status for [Reason.SERVER] */
 class XtreamException(val reason: Reason, val code: Int = 0) : IOException(reason.name) {
@@ -132,12 +138,75 @@ object XtreamClient {
                         out.add(XtreamLiveStream(id, fields["name"]?.trim().orEmpty().ifEmpty { id }, from,
                             fields["stream_icon"]?.trim()?.takeIf { it.startsWith("http") && it.length < 1000 }
                                 .orEmpty(),
-                            fields["epg_channel_id"]?.trim().orEmpty()))
+                            fields["epg_channel_id"]?.trim().orEmpty(),
+                            if (fields["tv_archive"] == "1" || fields["tv_archive"] == "true")
+                                fields["tv_archive_duration"]?.toDoubleOrNull()?.toInt() ?: 0
+                            else null))
                     }
                 }
                 out
             }
         }
+    }
+
+    /** @return what the clock of the server is set to, null if unknown */
+    fun getTimeZone(account: XtreamAccount): TimeZone? = request(account, null) { reader ->
+        val info = mutableMapOf<String, String?>()
+        reader.forEachField { name ->
+            if (name == "server_info")
+                reader.forEachField { info[it] = reader.nextText() }
+            else
+                reader.skipValue()
+        }
+        val name = info["timezone"]?.trim().orEmpty()
+        // unknown names would silently turn into GMT
+        if (name in TimeZone.getAvailableIDs())
+            return@request TimeZone.getTimeZone(name)
+        val local = parseTime(info["time_now"])
+        val time = info["timestamp_now"]?.toLongOrNull()
+        if (local == null || time == null)
+            return@request null
+        // real offsets are multiples of a quarter of an hour
+        val quarters = Math.round((local - time * 1000) / 900_000.0)
+        SimpleTimeZone((quarters * 900_000).toInt(), "server")
+    }
+
+    /** @param text as local time, which is treated like UTC here */
+    private fun parseTime(text: String?): Long? {
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        return try {
+            format.parse(text ?: return null)?.time
+        } catch (_: ParseException) {
+            null
+        }
+    }
+
+    /** The guide of one channel, which often goes back further than the one for all of them. */
+    fun getProgrammes(account: XtreamAccount, stream: String): List<XtreamProgramme> =
+        request(account, "get_simple_data_table", "stream_id" to stream) { reader ->
+            val out = mutableListOf<XtreamProgramme>()
+            reader.forEachField { name ->
+                if (name != "epg_listings") {
+                    reader.skipValue()
+                    return@forEachField
+                }
+                reader.forEachObject { fields ->
+                    val start = fields["start_timestamp"]?.toLongOrNull()
+                    val end = fields["stop_timestamp"]?.toLongOrNull()
+                    if (start != null && end != null && end > start)
+                        out.add(XtreamProgramme(start * 1000, end * 1000, decode(fields["title"]),
+                            decode(fields["description"])))
+                }
+            }
+            out.sortedBy { it.start }
+        }
+
+    private fun decode(text: String?): String = try {
+        String(Base64.decode(text.orEmpty(), Base64.DEFAULT)).trim()
+    } catch (_: IllegalArgumentException) {
+        // some servers send it as it is
+        text.orEmpty().trim()
     }
 
     /** Address of the TV guide in the XMLTV format. Must not be logged. */
