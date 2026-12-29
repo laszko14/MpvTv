@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="54dp"
+    android:layout_marginBottom="3dp"
+    android:background="@drawable/bg_tv_row"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="11dp">
+
+    <TextView
+        android:id="@+id/number"
+        android:layout_width="34dp"
+        android:layout_height="wrap_content"
+        android:duplicateParentState="true"
+        android:maxLines="1"
+        android:textColor="@color/tv_text"
+        android:textSize="14.5sp"
+        tools:text="1" />
+
+    <FrameLayout
+        android:layout_width="45dp"
+        android:layout_height="27dp"
+        android:background="@drawable/bg_tv_logo"
+        android:layout_marginEnd="11dp">
+
+        <TextView
+            android:id="@+id/logoText"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:padding="2dp"
+            android:textColor="#FFFFFF"
+            android:textSize="7sp"
+            android:textStyle="bold"
+            android:importantForAccessibility="no" />
+
+        <ImageView
+            android:id="@+id/logo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:padding="3dp" />
+
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:duplicateParentState="true"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:textColor="@color/tv_text"
+            android:textSize="15sp"
+            tools:text="TVP 1" />
+
+        <TextView
+            android:id="@+id/programmeTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/tv_text_secondary"
+            android:textSize="12.5sp"
+            tools:text="Teleexpress" />
+
+        <ProgressBar
+            android:id="@+id/progress"
+            android:layout_width="match_parent"
+            android:layout_height="2.5dp"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:max="1000"
+            android:progressDrawable="@drawable/bg_tv_progress"
+            android:layout_marginTop="3dp" />
+
+    </LinearLayout>
+
+</LinearLayout>

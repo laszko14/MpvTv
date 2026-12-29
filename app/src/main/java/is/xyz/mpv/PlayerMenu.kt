@@ -21,6 +21,8 @@ internal class PlayerMenu(
         /** nothing but audio is being played */
         val audioOnly: Boolean
         var progressLineStyle: ProgressLineStyle
+        /** a TV channel, for which not everything makes sense */
+        val isLive: Boolean get() = false
 
         fun onTrackPicked(type: String, id: Int)
         /** Let the user pick a file and pass it to an mpv command, calls [onDone] in any case */
@@ -88,6 +90,14 @@ internal class PlayerMenu(
         return MenuPage(str(R.string.player_menu_title), rows)
     }
 
+    /** Start page for a TV channel */
+    fun livePage() = MenuPage(str(R.string.tv_menu_title), listOf(
+        link(R.string.track_audio, R.drawable.ic_menu_audio, trackName("audio", player.aid), ::audioPage),
+        link(R.string.menu_subtitles, R.drawable.ic_menu_subs, trackName("sub", player.sid), ::subtitlePage),
+        link(R.string.menu_picture, R.drawable.ic_menu_picture, page = ::picturePage),
+        link(R.string.menu_more, R.drawable.ic_main_settings, page = ::morePage),
+    ))
+
     // Audio and subtitles
 
     private fun trackName(type: String, id: Int) =
@@ -120,7 +130,8 @@ internal class PlayerMenu(
     fun audioPage(): MenuPage {
         val rows = trackRows("audio", player.aid) { player.aid = it }.toMutableList()
         rows += MenuRow.Divider
-        rows += externalFile(R.string.open_external_audio, "audio-add")
+        if (!host.isLive)
+            rows += externalFile(R.string.open_external_audio, "audio-add")
         if (player.aid != -1 && player.vid != -1)
             rows += delay(R.string.menu_delay, { MPVLib.getPropertyDouble("audio-delay") }) {
                 MPVLib.setPropertyDouble("audio-delay", it)
@@ -131,7 +142,8 @@ internal class PlayerMenu(
     private fun subtitlePage(): MenuPage {
         val rows = trackRows("sub", player.sid, player.secondarySid) { player.sid = it }.toMutableList()
         rows += MenuRow.Divider
-        rows += externalFile(R.string.open_external_sub, "sub-add")
+        if (!host.isLive)
+            rows += externalFile(R.string.open_external_sub, "sub-add")
         val hasSecondary = player.secondarySid != -1
         if (player.sid != -1 || hasSecondary) {
             rows += delay(R.string.menu_delay, { player.subDelay }) { player.subDelay = it }
@@ -311,7 +323,7 @@ internal class PlayerMenu(
             rows += link(R.string.menu_decoder, value = decoder, page = ::decoderPage)
         }
         rows += link(R.string.menu_stats, page = ::statsPage)
-        if (host.isPlayingAudio)
+        if (host.isPlayingAudio && !host.isLive)
             rows += action(R.string.resume_bg_playback) { host.playInBackground() }
         return MenuPage(str(R.string.menu_more), rows)
     }

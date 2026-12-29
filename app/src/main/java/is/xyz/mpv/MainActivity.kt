@@ -1,6 +1,7 @@
 package `is`.xyz.mpv
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity(R.layout.activity_main) {
@@ -18,5 +19,17 @@ class MainActivity : AppCompatActivity(R.layout.activity_main) {
                 commit()
             }
         }
+    }
+
+    // Only works because back gestures are turned off for this activity in the manifest,
+    // the key isn't reported otherwise since Android 16
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            val screen = supportFragmentManager.findFragmentById(R.id.fragment_container_view)
+            // releasing the key then doesn't go back anymore
+            if ((screen as? MainScreenFragment)?.onBackLongPress() == true)
+                return true
+        }
+        return super.onKeyLongPress(keyCode, event)
     }
 }

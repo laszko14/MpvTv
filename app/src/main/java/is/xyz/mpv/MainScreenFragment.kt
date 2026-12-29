@@ -4,6 +4,7 @@ import `is`.xyz.mpv.preferences.PreferenceActivity
 import `is`.xyz.mpv.smb.SmbHomeFragment
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
+import `is`.xyz.mpv.tv.TvFragment
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLibraryFragment
 import android.app.Activity
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,7 +23,9 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 
 class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host,
-    SmbHomeFragment.Host {
+    SmbHomeFragment.Host, TvFragment.Host {
+    private enum class Section { COMPUTER, TV, MOVIES, SERIES }
+
     private lateinit var binding: FragmentMainScreenBinding
     private val smbHome
         get() = childFragmentManager.findFragmentById(R.id.smbContainer) as SmbHomeFragment
@@ -35,15 +39,21 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     private var openedOwnScreen = false
     private var focusFirst = false
 
-    /** What is shown next to the menu, null for the computer */
-    private var library: XtreamKind? = null
+    /** null until it was opened */
+    private val tv
+        get() = childFragmentManager.findFragmentById(R.id.tvContainer) as? TvFragment
+
+    /** What is shown next to the menu */
+    private var section = Section.COMPUTER
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+            if (section == Section.TV && tv?.handleBack() == true)
+                return
             // first back to the menu, then back to the computer
             if (binding.libraryContainer.hasFocus()) {
-                menuButton(library).requestFocus()
+                menuButton(section).requestFocus()
             } else {
-                showSection(null)
+                showSection(Section.COMPUTER)
                 binding.smbBtn.requestFocus()
             }
         }
@@ -89,16 +99,32 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         Utils.handleInsetsAsPadding(binding.root)
 
         // a new instance is made when it's needed
-        childFragmentManager.findFragmentById(R.id.libraryContainer)?.let {
-            childFragmentManager.beginTransaction().remove(it).commitNow()
+        for (id in intArrayOf(R.id.libraryContainer, R.id.tvContainer)) {
+            childFragmentManager.findFragmentById(id)?.let {
+                childFragmentManager.beginTransaction().remove(it).commitNow()
+            }
         }
-        showSection(null)
+        showSection(Section.COMPUTER)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
 
+        // television needs all of the screen, so the menu is there only while it's used
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTvWidth() }
+        val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, new ->
+            if (section == Section.TV && new != null && binding.tvContainer.hasFocus())
+                binding.menu.isVisible = false
+        }
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) =
+                v.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
+            override fun onViewDetachedFromWindow(v: View) =
+                v.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
+        })
+
         binding.smbBtn.setOnClickListener {
-            showSection(null)
+            showSection(Section.COMPUTER)
             focusSmbSection()
         }
+        binding.tvBtn.setOnClickListener { openTv() }
         binding.moviesBtn.setOnClickListener { openLibrary(XtreamKind.MOVIES) }
         binding.seriesBtn.setOnClickListener { openLibrary(XtreamKind.SERIES) }
         binding.filepickerBtn.setOnClickListener { openPicker("file") }
@@ -112,34 +138,71 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         }
     }
 
-    private fun menuButton(kind: XtreamKind?) = when (kind) {
-        null -> binding.smbBtn
-        XtreamKind.MOVIES -> binding.moviesBtn
-        XtreamKind.SERIES -> binding.seriesBtn
+    private fun menuButton(section: Section) = when (section) {
+        Section.COMPUTER -> binding.smbBtn
+        Section.TV -> binding.tvBtn
+        Section.MOVIES -> binding.moviesBtn
+        Section.SERIES -> binding.seriesBtn
     }
 
-    /** @param kind null for the computer */
-    private fun showSection(kind: XtreamKind?) {
-        library = kind
-        backCallback.isEnabled = kind != null
-        for (k in listOf(null, XtreamKind.MOVIES, XtreamKind.SERIES))
-            menuButton(k).isSelected = k == kind
-        binding.smbContainer.isVisible = kind == null
-        binding.libraryContainer.isVisible = kind != null
+    private fun showSection(new: Section) {
+        section = new
+        backCallback.isEnabled = new != Section.COMPUTER
+        for (s in Section.entries)
+            menuButton(s).isSelected = s == new
+        if (new != Section.TV)
+            binding.menu.isVisible = true
+        binding.smbContainer.isVisible = new == Section.COMPUTER
+        binding.tvContainer.isVisible = new == Section.TV
+        binding.libraryContainer.isVisible = new == Section.MOVIES || new == Section.SERIES
+        tv?.setActive(new == Section.TV)
     }
 
     private fun openLibrary(kind: XtreamKind) {
+        showSection(if (kind == XtreamKind.MOVIES) Section.MOVIES else Section.SERIES)
         val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? XtreamLibraryFragment
         if (current != null && current.kind == kind) {
-            showSection(kind)
             current.takeFocus()
             return
         }
-        showSection(kind)
         childFragmentManager.beginTransaction()
             .replace(R.id.libraryContainer, XtreamLibraryFragment.newInstance(kind))
             .commitNow()
     }
+
+    private fun openTv() {
+        updateTvWidth()
+        if (tv == null) {
+            childFragmentManager.beginTransaction()
+                .replace(R.id.tvContainer, TvFragment())
+                .commitNow()
+        }
+        val wasOpen = section == Section.TV
+        showSection(Section.TV)
+        if (wasOpen)
+            tv?.takeFocus()
+    }
+
+    /** It keeps the width of the screen and is pushed aside by the menu. */
+    private fun updateTvWidth() {
+        val width = binding.root.width - binding.root.paddingLeft - binding.root.paddingRight
+        val params = binding.tvContainer.layoutParams
+        if (width <= 0 || params.width == width)
+            return
+        params.width = width
+        // can't be requested during a layout
+        binding.tvContainer.post { binding.tvContainer.requestLayout() }
+    }
+
+    override fun focusTvButton() {
+        binding.menu.isVisible = true
+        binding.tvBtn.doOnLayout { it.requestFocus() }
+    }
+
+    override fun openXtreamLogin() = openLibrary(XtreamKind.MOVIES)
+
+    /** Called when the back key is held. */
+    fun onBackLongPress() = section == Section.TV && tv?.handleLongBack() == true
 
     override fun onOpenScreen() {
         openedOwnScreen = true
@@ -149,7 +212,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     override fun canTakeFocus(): Boolean {
         val focus = binding.root.rootView.findFocus()
-        return focus == null || focus == menuButton(library)
+        return focus == null || focus == menuButton(section)
     }
 
     /**
@@ -183,7 +246,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         playFile(file.toUrl())
     }
 
-    override fun canSmbTakeFocus() = library == null && canTakeFocus()
+    override fun canSmbTakeFocus() = section == Section.COMPUTER && canTakeFocus()
 
     override fun focusSmbButton() {
         binding.smbBtn.requestFocus()
@@ -219,7 +282,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     override fun onResume() {
         super.onResume()
         if (focusFirst) {
-            showSection(null)
+            showSection(Section.COMPUTER)
             focusSmbSection()
         }
         focusFirst = false

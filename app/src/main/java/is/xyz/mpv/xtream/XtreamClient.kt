@@ -9,6 +9,7 @@ import android.util.MalformedJsonException
 import `is`.xyz.mpv.R
 import java.io.EOFException
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -28,6 +29,7 @@ object XtreamClient {
     // some servers take their time to put together long lists
     private const val READ_TIMEOUT = 60_000
     private const val MAX_REDIRECTS = 5
+    private const val MAX_LIVE_REQUESTS = 6
 
     private val categoryCache = LruCache<XtreamKind, List<XtreamCategory>>(2)
 
@@ -63,17 +65,19 @@ object XtreamClient {
     fun getCategories(account: XtreamAccount, kind: XtreamKind): List<XtreamCategory> {
         categoryCache[kind]?.let { return it }
         val action = if (kind == XtreamKind.MOVIES) "get_vod_categories" else "get_series_categories"
-        val list = request(account, action) { reader ->
-            val out = mutableListOf<XtreamCategory>()
-            reader.forEachObject { fields ->
-                val id = fields["category_id"]
-                if (!id.isNullOrEmpty())
-                    out.add(XtreamCategory(id, fields["category_name"]?.trim().orEmpty().ifEmpty { id }))
-            }
-            out.distinctBy { it.id }
-        }
+        val list = request(account, action, parse = ::readCategories)
         categoryCache.put(kind, list)
         return list
+    }
+
+    private fun readCategories(reader: JsonReader): List<XtreamCategory> {
+        val out = mutableListOf<XtreamCategory>()
+        reader.forEachObject { fields ->
+            val id = fields["category_id"]
+            if (!id.isNullOrEmpty())
+                out.add(XtreamCategory(id, fields["category_name"]?.trim().orEmpty().ifEmpty { id }))
+        }
+        return out.distinctBy { it.id }
     }
 
     /** Can take many seconds, see [XtreamItemCache]. */
@@ -100,6 +104,56 @@ object XtreamClient {
                 }
             }
             out.distinctBy { it.id }
+        }
+    }
+
+    // Television
+
+    fun getLiveCategories(account: XtreamAccount): List<XtreamCategory> =
+        request(account, "get_live_categories", parse = ::readCategories)
+
+    /**
+     * Can take many seconds.
+     * @param categories only channels of these are returned
+     */
+    fun getLiveStreams(account: XtreamAccount, categories: Set<String>): List<XtreamLiveStream> {
+        // a few small requests are faster than one for everything, but many aren't
+        val requests = if (categories.size > MAX_LIVE_REQUESTS) listOf(null) else categories
+        return requests.flatMap { category ->
+            val params = if (category == null) emptyArray() else arrayOf("category_id" to category)
+            request(account, "get_live_streams", *params) { reader ->
+                val out = mutableListOf<XtreamLiveStream>()
+                reader.forEachObject { fields ->
+                    val id = fields["stream_id"]
+                    val from = fields["category_id"] ?: category
+                    // some servers ignore the filter and send everything
+                    if (!id.isNullOrEmpty() && from != null && from in categories &&
+                        (category == null || from == category)) {
+                        out.add(XtreamLiveStream(id, fields["name"]?.trim().orEmpty().ifEmpty { id }, from,
+                            fields["stream_icon"]?.trim()?.takeIf { it.startsWith("http") && it.length < 1000 }
+                                .orEmpty(),
+                            fields["epg_channel_id"]?.trim().orEmpty()))
+                    }
+                }
+                out
+            }
+        }
+    }
+
+    /** Address of the TV guide in the XMLTV format. Must not be logged. */
+    fun getGuideAddress(account: XtreamAccount): String =
+        Uri.parse(account.server + "/xmltv.php").buildUpon()
+            .appendQueryParameter("username", account.user)
+            .appendQueryParameter("password", account.password)
+            .build().toString()
+
+    /** Reads any file. Must not be called with addresses that aren't http or https. */
+    fun <T> openAddress(address: URL, read: (InputStream) -> T): T {
+        val connection = open(address)
+        try {
+            return connection.inputStream.use(read)
+        } finally {
+            connection.disconnect()
         }
     }
 
