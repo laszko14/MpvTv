@@ -57,6 +57,14 @@ data class XtreamItem(
     }
 }
 
+/**
+ * A TV channel
+ * @param logo empty if unknown
+ * @param guideId what it is called in the TV guide, empty if unknown
+ */
+data class XtreamLiveStream(val id: String, val name: String, val category: String, val logo: String,
+    val guideId: String)
+
 /** What the provider knows about a movie, any of it can be empty */
 data class XtreamMovieInfo(val plot: String, val genres: String, val director: String,
     val cast: String, val duration: Long, val tmdbId: Long)

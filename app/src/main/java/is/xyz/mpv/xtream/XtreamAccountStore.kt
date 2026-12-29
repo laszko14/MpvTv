@@ -3,6 +3,7 @@ package `is`.xyz.mpv.xtream
 import android.content.Context
 import androidx.core.content.edit
 import `is`.xyz.mpv.SecretStore
+import `is`.xyz.mpv.tv.TvListStore
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -23,8 +24,10 @@ object XtreamAccountStore {
     fun save(context: Context, account: XtreamAccount) {
         val isOther = loadField(context, "server") != account.server ||
                 loadField(context, "user") != account.user
-        if (isOther)
+        if (isOther) {
             MyList.forgetIds(context)
+            TvListStore.onAccountChanged(context)
+        }
         prefs(context).edit {
             // other accounts have other folders
             if (isOther)

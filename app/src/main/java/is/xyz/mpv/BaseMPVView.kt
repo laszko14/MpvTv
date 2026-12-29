@@ -17,6 +17,8 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
      */
     fun initialize(configDir: String, cacheDir: String) {
         MPVLib.create(context.applicationContext)
+        isInUse = true
+        isInitialized = true
 
         /* set normal options (user-supplied config can override) */
         MPVLib.setOptionString("config", "yes")
@@ -44,6 +46,11 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
      * Call this once before the view is destroyed.
      */
     fun destroy() {
+        // another view may be using it by now
+        if (!isInitialized)
+            return
+        isInitialized = false
+
         // Disable surface callbacks to avoid using uninitialized mpv state
         holder.removeCallback(this)
 
@@ -51,7 +58,10 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
         Cancellable.cancelAll()
 
         MPVLib.destroy()
+        isInUse = false
     }
+
+    private var isInitialized = false
 
     protected abstract fun initOptions()
     protected abstract fun postInitOptions()
@@ -112,5 +122,10 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet) : SurfaceView(
 
     companion object {
         private const val TAG = "mpv"
+
+        /** There is only one libmpv for the whole app, creating it a second time is fatal. */
+        @Volatile
+        var isInUse = false
+            private set
     }
 }

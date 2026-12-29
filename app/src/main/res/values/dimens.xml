@@ -4,4 +4,21 @@
     <dimen name="side_panel_width">350dp</dimen>
     <dimen name="player_menu_width">368dp</dimen>
     <dimen name="player_menu_row_height">49dp</dimen>
+
+    <!-- television, where the guide has to line up with its times -->
+    <dimen name="tv_drawer_width">254dp</dimen>
+    <dimen name="tv_preview_width">320dp</dimen>
+    <dimen name="tv_preview_height">180dp</dimen>
+    <dimen name="tv_preview_start">16dp</dimen>
+    <dimen name="tv_preview_top">12dp</dimen>
+    <dimen name="tv_row_height">36dp</dimen>
+    <dimen name="tv_row_gap">3dp</dimen>
+    <!-- in the list over the picture, including the gap -->
+    <dimen name="tv_list_row_height">57dp</dimen>
+    <dimen name="tv_guide_text">14.5sp</dimen>
+    <dimen name="tv_guide_header">27dp</dimen>
+    <!-- from the left edge of the rows to the programmes -->
+    <dimen name="tv_guide_inset">254dp</dimen>
+    <!-- half an hour -->
+    <dimen name="tv_slot_width">160dp</dimen>
 </resources>
