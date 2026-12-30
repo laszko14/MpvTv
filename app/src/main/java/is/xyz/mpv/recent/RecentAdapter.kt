@@ -54,7 +54,8 @@ class RecentAdapter(
         val context = holder.itemView.context
         val entry = when (item) {
             is RecentItem.Title -> item.progress
-            is RecentItem.Video -> item.progress
+            // of a series only one episode was watched
+            is RecentItem.Video -> item.progress.takeIf { item.series == null }
             is RecentItem.Channel -> null
         }
         with (holder.binding) {
@@ -62,10 +63,8 @@ class RecentAdapter(
                 is RecentItem.Title -> {
                     name.text = item.item.name
                     source.setText(if (item.item.source == TitleSource.CDA) R.string.cda_title else R.string.source_online)
-                    details.text = item.details.ifEmpty {
-                        context.getString(if (item.item.kind == XtreamKind.MOVIES) R.string.recent_movie
-                            else R.string.recent_series)
-                    }
+                    details.setText(if (item.item.kind == XtreamKind.MOVIES) R.string.recent_movie
+                        else R.string.recent_series)
                 }
                 is RecentItem.Video -> {
                     name.text = item.name
@@ -74,7 +73,8 @@ class RecentAdapter(
                         SmbComputer.CLOUD -> R.string.source_cloud
                         null -> R.string.main_files
                     })
-                    details.text = item.smb?.parent?.name.orEmpty()
+                    details.text = if (item.series != null) context.getString(R.string.recent_series)
+                        else item.smb?.parent?.name.orEmpty()
                 }
                 is RecentItem.Channel -> {
                     name.text = item.channel.name
@@ -82,8 +82,7 @@ class RecentAdapter(
                     details.setText(R.string.recent_channel)
                 }
             }
-            // of a series only one episode is done
-            done.isVisible = entry?.done == true && !(item is RecentItem.Title && item.item.kind == XtreamKind.SERIES)
+            done.isVisible = entry?.done == true
             progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
             if (entry != null && entry.duration > 0)
                 progress.progress = (entry.position * progress.max / entry.duration).toInt()

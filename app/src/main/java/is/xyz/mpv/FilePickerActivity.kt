@@ -221,6 +221,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         // Create fragment first
         if (fragment == null) {
             fragment = MPVFilePickerFragment()
+            fragment!!.setSeriesTop(intent.getStringExtra(EXTRA_SERIES_TOP)?.let { File(it) })
             with (supportFragmentManager.beginTransaction()) {
                 setReorderingAllowed(true)
                 add(R.id.fragment_container_view, fragment!!, null)
@@ -339,6 +340,8 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         fragment3 = SmbPickerFragment()
         fragment3!!.computer = computer
         fragment3!!.isRootElsewhere = intent.getBooleanExtra("root_elsewhere", false)
+        fragment3!!.seriesTop = intent.getStringExtra(EXTRA_SERIES_TOP)
+            ?.takeIf { SmbPath.isSmbUrl(it) }?.let { SmbPath.fromUrl(it, true) }
         supportActionBar?.show()
 
         // the settings could've been changed in the meantime
@@ -533,6 +536,12 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             file.isDir || (!SmbCover.isCover(file) && Utils.MEDIA_EXTENSIONS.contains(
                 file.name.substringAfterLast('.', "").lowercase()))
         }
+
+        /**
+         * Folder of the series that the user wants to continue. Going back ends there, and the
+         * episode after the last watched one is selected.
+         */
+        const val EXTRA_SERIES_TOP = "series_top"
 
         // values for "skip" in intent
         const val URL_DIALOG = 0

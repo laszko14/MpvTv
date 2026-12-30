@@ -28,6 +28,7 @@ class RecentFragment : Fragment(R.layout.fragment_collection) {
         fun canTakeFocus(): Boolean
         /** @param path as in the watch progress */
         fun playRecentFile(path: String)
+        fun openRecentSeries(series: VideoSeries)
         /** @param list ID of the list that has the channel */
         fun openRecentChannel(list: String, key: String)
     }
@@ -116,7 +117,8 @@ class RecentFragment : Fragment(R.layout.fragment_collection) {
                 host.onOpenScreen()
                 startActivity(XtreamPlayer.createPageIntent(requireContext(), item.item))
             }
-            is RecentItem.Video -> host.playRecentFile(item.path)
+            is RecentItem.Video ->
+                if (item.series != null) host.openRecentSeries(item.series) else host.playRecentFile(item.path)
             is RecentItem.Channel -> host.openRecentChannel(item.channel.list, item.channel.key)
         }
     }
