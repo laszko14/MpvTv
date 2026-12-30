@@ -474,4 +474,15 @@
     <string name="backup_location_download">Folder Download</string>
     <string name="backup_image_title">MpvTv: kopia ustawień</string>
     <string name="backup_image_note">Nie edytuj ani nie udostępniaj tego obrazka, są w nim Twoje ustawienia</string>
+
+    <!-- Videos from cda.pl -->
+    <string name="cda_no_list">Tu będą Twoje foldery z CDA. Wybierz plik .m3u8 ze spisem filmów zrobionym na telefonie. Muszą w nim być adresy stron filmów, a nie tymczasowe linki do plików.</string>
+    <string name="cda_choose">Wybierz spis</string>
+    <string name="cda_refresh">Wczytaj spis ponownie</string>
+    <string name="cda_loading">Wczytuję spis…</string>
+    <string name="cda_updated">Filmów w spisie: %d</string>
+    <string name="cda_other_videos">Pozostałe</string>
+    <string name="cda_watched">Obejrzane: %1$d z %2$d</string>
+    <string name="cda_error_no_videos">W tym pliku nie ma adresów stron CDA. Zrób spis na telefonie jeszcze raz, z opcją „Adresy stron filmów”.</string>
+    <string name="cda_error_play">Nie udało się włączyć filmu. Może już go nie być na CDA albo nie ma połączenia.</string>
 </resources>

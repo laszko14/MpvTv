@@ -12,8 +12,8 @@ android {
         minSdkVersion 23
         targetSdk 36
 
-        versionCode 20
-        versionName "0.20"
+        versionCode 21
+        versionName "0.21"
 
         // Key for information about movies, without it the app only shows what the provider knows
         def tmdbKey = (System.getenv('TMDB_API_KEY') ?: '').replaceAll('[^A-Za-z0-9._-]', '')

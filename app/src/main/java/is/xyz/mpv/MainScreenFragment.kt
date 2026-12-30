@@ -6,6 +6,7 @@ import `is`.xyz.mpv.smb.SmbHomeFragment
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import `is`.xyz.mpv.tv.TvFragment
+import `is`.xyz.mpv.cda.CdaFragment
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLibraryFragment
 import android.app.Activity
@@ -24,8 +25,8 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 
 class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host,
-    SmbHomeFragment.Host, TvFragment.Host {
-    private enum class Section { COMPUTER, TV, MOVIES, SERIES, CLOUD }
+    SmbHomeFragment.Host, TvFragment.Host, CdaFragment.Host {
+    private enum class Section { COMPUTER, TV, CDA, MOVIES, SERIES, CLOUD }
 
     private lateinit var binding: FragmentMainScreenBinding
     private val smbHome
@@ -130,6 +131,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             focusSmbSection()
         }
         binding.tvBtn.setOnClickListener { openTv() }
+        binding.cdaBtn.setOnClickListener { openCda() }
         binding.moviesBtn.setOnClickListener { openLibrary(XtreamKind.MOVIES) }
         binding.seriesBtn.setOnClickListener { openLibrary(XtreamKind.SERIES) }
         binding.smbCloudBtn.setOnClickListener { openCloud() }
@@ -147,6 +149,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     private fun menuButton(section: Section) = when (section) {
         Section.COMPUTER -> binding.smbBtn
         Section.TV -> binding.tvBtn
+        Section.CDA -> binding.cdaBtn
         Section.MOVIES -> binding.moviesBtn
         Section.SERIES -> binding.seriesBtn
         Section.CLOUD -> binding.smbCloudBtn
@@ -161,8 +164,8 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             binding.menu.isVisible = true
         binding.smbContainer.isVisible = new == Section.COMPUTER
         binding.tvContainer.isVisible = new == Section.TV
-        binding.libraryContainer.isVisible =
-            new == Section.MOVIES || new == Section.SERIES || new == Section.CLOUD
+        binding.libraryContainer.isVisible = new == Section.CDA || new == Section.MOVIES ||
+            new == Section.SERIES || new == Section.CLOUD
         // it would keep trying to connect
         if (new != Section.CLOUD) {
             cloud?.let { childFragmentManager.beginTransaction().remove(it).commitNow() }
@@ -179,6 +182,18 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         }
         childFragmentManager.beginTransaction()
             .replace(R.id.libraryContainer, XtreamLibraryFragment.newInstance(kind))
+            .commitNow()
+    }
+
+    private fun openCda() {
+        showSection(Section.CDA)
+        val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? CdaFragment
+        if (current != null) {
+            current.takeFocus()
+            return
+        }
+        childFragmentManager.beginTransaction()
+            .replace(R.id.libraryContainer, CdaFragment())
             .commitNow()
     }
 

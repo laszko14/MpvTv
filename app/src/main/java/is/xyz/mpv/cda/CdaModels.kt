@@ -1,0 +1,30 @@
+package `is`.xyz.mpv.cda
+
+/**
+ * Identifies a video on cda.pl. The address of the file itself expires after some hours, so this is
+ * what is saved, given to the player and what the watch progress is saved under.
+ */
+data class CdaUrl(val id: String) {
+    val page get() = "https://www.cda.pl/video/$id"
+
+    override fun toString() = "$PREFIX$id"
+
+    companion object {
+        private const val PREFIX = "cda://"
+        private const val ID = "([0-9a-z]{1,20})"
+        private val REGEX = Regex("$PREFIX$ID")
+        private val PAGE_REGEX = Regex("https?://(?:www\\.|m\\.)?cda\\.pl/video/$ID(?:[/?#].*)?")
+
+        /** Other apps can start the player too, so this accepts nothing but well-formed ones. */
+        fun parse(text: String) = REGEX.matchEntire(text)?.let { CdaUrl(it.groupValues[1]) }
+
+        /** @param text address of the page with the video */
+        fun parsePage(text: String) = PAGE_REGEX.matchEntire(text)?.let { CdaUrl(it.groupValues[1]) }
+    }
+}
+
+/** @param duration in ms, 0 if unknown */
+data class CdaVideo(val url: CdaUrl, val title: String, val duration: Long)
+
+/** @param name unique */
+data class CdaFolder(val name: String, val videos: List<CdaVideo>)

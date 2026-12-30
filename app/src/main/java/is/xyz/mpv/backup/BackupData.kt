@@ -9,6 +9,7 @@ import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.tv.TvChannels
 import `is`.xyz.mpv.tv.TvGuideStore
 import `is`.xyz.mpv.tv.TvListStore
+import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.xtream.MyList
 import `is`.xyz.mpv.xtream.XtreamClient
 import `is`.xyz.mpv.xtream.XtreamItemCache
@@ -40,6 +41,7 @@ object BackupData {
         "tv" to "lists",
         "my_list" to null,
         "watch_progress" to null,
+        "cda" to null,
     )
 
     private val CONFIG_FILES = listOf("mpv.conf", "input.conf")
@@ -91,7 +93,9 @@ object BackupData {
                 throw IOException("unknown format")
             val allPrefs = json.getJSONObject("prefs")
             prefs = PREFS.mapValues { (name, secret) ->
-                val values = allPrefs.getJSONObject(name)
+                // backups from before 0.21 don't have this one
+                val values = if (name == "cda" && !allPrefs.has(name)) JSONObject()
+                    else allPrefs.getJSONObject(name)
                 values.keys().asSequence().associateWith { key ->
                     val value = fromJson(values.getJSONArray(key))
                     if (key == secret) SecretStore(name).encrypt(value as String) else value
@@ -130,6 +134,7 @@ object BackupData {
         // everything that is still in memory or was loaded with the old accounts
         forgetChannels(context)
         MyList.reload()
+        CdaList.reload()
         XtreamClient.clearCache()
         XtreamItemCache.clear(context)
         SmbAccountStore.applyAll(context)

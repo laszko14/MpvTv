@@ -60,7 +60,7 @@ object TvChannels {
             TvListType.XTREAM -> loadXtream(context, list)
             TvListType.URL ->
                 XtreamClient.openAddress(URL(list.address)) { M3uParser.parse(it, list.address) }
-            TvListType.SMB -> loadSmb(context, list)
+            TvListType.SMB -> readSmb(context, list.address) { M3uParser.parse(it, null) }
             TvListType.FILE -> openFile(context, list.address).use { M3uParser.parse(it, null) }
         }
         val entry = Entry(playlist, time)
@@ -84,11 +84,11 @@ object TvChannels {
         }.distinctBy { it.key })
     }
 
-    private fun loadSmb(context: Context, list: TvList): TvPlaylist {
+    fun <T> readSmb(context: Context, address: String, read: (InputStream) -> T): T {
         SmbAccountStore.applyAll(context)
         try {
-            return SmbClient.open(SmbPath.fromUrl(list.address, false)).use { file ->
-                file.inputStream.use { M3uParser.parse(it, null) }
+            return SmbClient.open(SmbPath.fromUrl(address, false)).use { file ->
+                file.inputStream.use(read)
             }
         } catch (e: RuntimeException) {
             // what smbj throws if the computer refuses something
@@ -96,7 +96,7 @@ object TvChannels {
         }
     }
 
-    private fun openFile(context: Context, path: String): InputStream = try {
+    fun openFile(context: Context, path: String): InputStream = try {
         if (path.startsWith("content://"))
             context.contentResolver.openInputStream(Uri.parse(path)) ?: throw IOException("no data")
         else

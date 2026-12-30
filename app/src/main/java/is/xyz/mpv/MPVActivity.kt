@@ -52,12 +52,17 @@ import androidx.media.AudioAttributesCompat
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
 import java.io.File
+import java.io.IOException
 import java.lang.IllegalArgumentException
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SubtitleFinder
+import `is`.xyz.mpv.cda.CdaClient
+import `is`.xyz.mpv.cda.CdaLink
+import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.cda.CdaUrl
 import `is`.xyz.mpv.xtream.TitleIndexer
 import `is`.xyz.mpv.xtream.XtreamAccountStore
 import `is`.xyz.mpv.xtream.XtreamPlayer
@@ -1903,6 +1908,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         if (metaUpdated || property == "mute")
             handleAudioFocus()
+        if (property == "pause" && !value)
+            renewCdaLink()
 
         if (!activityIsForeground) return
         eventUiHandler.post { eventPropertyUi(property, value) }
@@ -1955,8 +1962,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
-    /** Whether a video of the Xtream account is being opened */
-    private var openingXtream = false
+    /** What to tell the user if the video that is being opened can't be played, 0 if nothing */
+    private var openError = 0
 
     /**
      * Points mpv to the real address of a video from the Xtream account.
@@ -1964,7 +1971,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
      */
     private fun resolveXtreamUrl() {
         val url = MPVLib.getPropertyString("path")?.let { XtreamUrl.parse(it) } ?: return
-        openingXtream = true
+        openError = R.string.xtream_error_play
         val account = XtreamAccountStore.load(this) ?: return
         // The address contains the credentials and mpv logs addresses in many places,
         // this has to be set first.
@@ -1975,14 +1982,57 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         MPVLib.setPropertyString("stream-open-filename", url.resolve(account))
     }
 
-    private fun showXtreamError() {
-        openingXtream = false
+    /** Where the current video from cda.pl is, null if it's something else */
+    private var cdaLink: CdaLink? = null
+    /** Where to go on in ms if the video is opened again because of its address, otherwise null */
+    private var cdaResumeAt: Long? = null
+
+    /**
+     * Points mpv to the current address of a video from cda.pl.
+     * @warning Call from event thread, not UI thread
+     */
+    private fun resolveCdaUrl() {
+        cdaLink = null
+        val resumeAt = cdaResumeAt
+        cdaResumeAt = null
+        val url = MPVLib.getPropertyString("path")?.let { CdaUrl.parse(it) } ?: return
+        openError = R.string.cda_error_play
+        if (resumeAt != null)
+            MPVLib.command(arrayOf("set", "file-local-options/start", "${resumeAt / 1000.0}"))
+        CdaList.getTitle(this, url)?.let {
+            MPVLib.command(arrayOf("set", "file-local-options/force-media-title", it))
+        }
+        try {
+            val link = CdaClient.getLink(url) { isFinishing || isDestroyed }
+            MPVLib.setPropertyString("stream-open-filename", link.address)
+            cdaLink = link
+        } catch (e: IOException) {
+            Log.w(TAG, "Failed to get the address of the video", e)
+        }
+    }
+
+    /**
+     * After a long pause the address may not work anymore, or not until the end of the video.
+     * @warning Call from event thread, not UI thread
+     */
+    private fun renewCdaLink() {
+        val link = cdaLink ?: return
+        if (link.isUsableFor((psc.duration - psc.position).coerceAtLeast(0) + CDA_LINK_RESERVE))
+            return
+        cdaLink = null
+        cdaResumeAt = psc.position.coerceAtLeast(0)
+        MPVLib.command(arrayOf("playlist-play-index", "current"))
+    }
+
+    private fun showOpenError() {
+        val message = openError
+        openError = 0
         // not an error if the user got tired of waiting
         if (isFinishing)
             return
         runOnUiThread {
             // has to outlast this activity
-            Toast.makeText(applicationContext, R.string.xtream_error_play, Toast.LENGTH_LONG).show()
+            Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1991,15 +2041,16 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             beginProgress()
             addSmbSubtitles()
             resolveXtreamUrl()
+            resolveCdaUrl()
             return
         }
 
         if (eventId == MpvEvent.MPV_EVENT_FILE_LOADED)
-            openingXtream = false
+            openError = 0
 
         if (eventId == MpvEvent.MPV_EVENT_END_FILE) {
-            if (openingXtream)
-                showXtreamError()
+            if (openError != 0)
+                showOpenError()
             saveProgress()
             progressPath = null
             psc.eof()
@@ -2134,6 +2185,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         private const val ASPECT_RATIO_MIN = 1.2f // covers 5:4 and up
         // how far playback has to move until progress is saved again (ms)
         private const val PROGRESS_SAVE_INTERVAL = 15_000L
+        // for how long an address from cda.pl has to work after the end of the video (ms)
+        private const val CDA_LINK_RESERVE = 30 * 60_000L
         // fraction to which audio volume is ducked on loss of audio focus
         private const val AUDIO_FOCUS_DUCKING = 0.5f
         // request codes for invoking other activities

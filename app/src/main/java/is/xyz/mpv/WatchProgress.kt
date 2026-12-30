@@ -2,12 +2,13 @@ package `is`.xyz.mpv
 
 import android.content.Context
 import android.content.SharedPreferences
+import `is`.xyz.mpv.cda.CdaUrl
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.xtream.XtreamUrl
 
 /**
  * Remembers how much of each video was watched, for the file pickers and for resuming playback.
- * Keys are paths as given to mpv: absolute local paths, SMB URLs or [XtreamUrl]s.
+ * Keys are paths as given to mpv: absolute local paths, SMB URLs, [XtreamUrl]s or [CdaUrl]s.
  */
 object WatchProgress {
     /**
@@ -21,14 +22,14 @@ object WatchProgress {
     const val MIN_POSITION = 10_000L
 
     private const val PREFS_NAME = "watch_progress"
-    private const val MAX_ENTRIES = 3000
+    private const val MAX_ENTRIES = 6000
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /** Other streams and such aren't shown in any list of the app, so they aren't remembered. */
     fun isSupported(path: String) = path.startsWith("/") || SmbPath.isSmbUrl(path) ||
-            XtreamUrl.parse(path) != null
+            XtreamUrl.parse(path) != null || CdaUrl.parse(path) != null
 
     /** The end credits don't need to be watched for a video to count as done. */
     private fun isAtEnd(position: Long, duration: Long) =

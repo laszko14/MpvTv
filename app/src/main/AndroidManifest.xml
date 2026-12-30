@@ -254,6 +254,12 @@
             android:exported="false" />
 
         <activity
+            android:name=".cda.CdaFolderActivity"
+            android:configChanges="orientation|screenSize"
+            android:theme="@style/FilePickerTheme"
+            android:exported="false" />
+
+        <activity
             android:name=".tv.TvGroupsActivity"
             android:configChanges="orientation|screenSize"
             android:theme="@style/FilePickerTheme"

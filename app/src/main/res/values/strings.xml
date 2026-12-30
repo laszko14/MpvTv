@@ -486,4 +486,16 @@
     <string name="backup_location_download">Download folder</string>
     <string name="backup_image_title">MpvTv: backup of settings</string>
     <string name="backup_image_note">Don\'t edit or share this picture, your settings are in it</string>
+
+    <!-- Videos from cda.pl -->
+    <string name="cda_title" translatable="false">CDA</string>
+    <string name="cda_no_list">Your folders from CDA will be here. Choose the .m3u8 file with the list of videos that was made on the phone. It has to contain the addresses of the pages, not the temporary links to files.</string>
+    <string name="cda_choose">Choose list</string>
+    <string name="cda_refresh">Read list again</string>
+    <string name="cda_loading">Reading the list…</string>
+    <string name="cda_updated">Videos on the list: %d</string>
+    <string name="cda_other_videos">Other</string>
+    <string name="cda_watched">Watched: %1$d of %2$d</string>
+    <string name="cda_error_no_videos">There are no addresses of CDA pages in this file. Make the list on the phone again, with the option “Adresy stron filmów”.</string>
+    <string name="cda_error_play">This video couldn’t be played. It may not be on CDA anymore, or there is no connection.</string>
 </resources>
