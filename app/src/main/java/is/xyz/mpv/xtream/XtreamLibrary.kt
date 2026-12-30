@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
+import `is`.xyz.mpv.cda.CdaHidden
 import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.cda.CdaUrl
 
@@ -194,7 +195,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
                 CdaList.getSource(context)?.takeIf { it != CdaList.ACCOUNT }?.let { CdaList.read(context, it) }
             val store = TitleStore.get(context)
             store.load()
-            val items = CdaCatalog.load(context).getItems(kind)
+            val items = CdaHidden.filter(CdaCatalog.load(context).getItems(kind), CdaHidden.load(context, kind))
             val library = XtreamLibrary(TitleSource.CDA, items.keys.map { XtreamCategory(it, it) },
                 items.mapValues { XtreamItemCache.Entry(it.value, 0) }, store)
             library.items.forEach { it.key }

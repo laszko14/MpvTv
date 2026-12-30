@@ -37,7 +37,7 @@ class XtreamSearchActivity : AppCompatActivity() {
         Utils.handleInsetsAsPadding(binding.root)
 
         shelfAdapter = ShelfAdapter({ startActivity(XtreamPlayer.createPageIntent(this, it)) },
-            { XtreamPlayer.showMenu(this, it) { shelfAdapter.updateState() } }, XtreamPlayer::getUrl)
+            ::showItemMenu, XtreamPlayer::getUrl)
         with (binding) {
             shelfList.layoutManager = ShelfLayoutManager(this@XtreamSearchActivity)
             shelfList.adapter = shelfAdapter
@@ -57,14 +57,23 @@ class XtreamSearchActivity : AppCompatActivity() {
             field.requestFocus()
             progress.isVisible = true
         }
-        loader.load({ load() }) { result ->
-            result.onSuccess { (found, failure) ->
-                libraries = found
-                error = failure?.let { XtreamClient.describeError(this, it) }
-                binding.progress.isVisible = false
-                search()
-            }
+        loadLibraries()
+    }
+
+    private fun loadLibraries() = loader.load({ load() }) { result ->
+        result.onSuccess { (found, failure) ->
+            libraries = found
+            error = failure?.let { XtreamClient.describeError(this, it) }
+            binding.progress.isVisible = false
+            search()
         }
+    }
+
+    private fun showItemMenu(item: XtreamItem) = XtreamPlayer.showMenu(this, item) {
+        shelfAdapter.updateState()
+        // the title may have been hidden, for others there would be requests
+        if (source == TitleSource.CDA)
+            loadLibraries()
     }
 
     override fun onResume() {

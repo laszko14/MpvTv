@@ -482,6 +482,10 @@
     <string name="cda_series">Seriale z CDA</string>
     <string name="cda_folders">Foldery i wybór spisu</string>
     <string name="cda_no_titles">Nic tu jeszcze nie ma. Zaloguj się do CDA albo wybierz spis filmów.</string>
+    <string name="cda_hide">Ukryj</string>
+    <string name="cda_hide_done">Ukryto. Przywrócisz to przez ⋮ → Wybierz, co pokazywać.</string>
+    <string name="cda_choose_titles">Wybierz, co pokazywać</string>
+    <string name="cda_all_hidden">Wszystko jest tu ukryte.</string>
     <string name="cda_specials">Dodatki</string>
     <string name="cda_episodes">Odcinki %1$d–%2$d</string>
     <string name="cda_account">Konto CDA</string>

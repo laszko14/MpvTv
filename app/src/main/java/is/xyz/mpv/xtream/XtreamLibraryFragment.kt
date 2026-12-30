@@ -21,8 +21,10 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.cda.CdaAccountDialog
 import `is`.xyz.mpv.cda.CdaAccountStore
 import `is`.xyz.mpv.cda.CdaFolder
+import `is`.xyz.mpv.cda.CdaHidden
 import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.cda.CdaSync
+import `is`.xyz.mpv.cda.CdaTitlesActivity
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 
 /**
@@ -68,6 +70,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     private var library: XtreamLibrary? = null
     /** What the library was made of, see [showCdaSync] */
     private var cdaFolders: List<CdaFolder>? = null
+    /** What was left out of [library], see [updateHidden] */
+    private var cdaHidden = emptyList<CdaHidden.Title>()
     private var tabs = listOf<Tab>(Tab.Start)
     private var tab: Tab = Tab.Start
     private var filter = TitleFilter()
@@ -113,6 +117,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             moreBtn.setOnClickListener { showMenu() }
             retryBtn.setOnClickListener {
                 when {
+                    isAllHidden() -> chooseTitles()
                     // there is nothing on the list
                     isCda && this@XtreamLibraryFragment.library != null -> host.openCdaFolders()
                     !isCda && folders.isNullOrEmpty() -> chooseFolders()
@@ -154,6 +159,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         if (isCda) {
             CdaSync.onChange = ::showCdaSync
             showCdaSync()
+            // titles can also be hidden on other screens
+            updateHidden()
         }
     }
 
@@ -291,11 +298,29 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
                 activity?.let { CdaSync.start(it as AppCompatActivity) }
             }
         })
+        actions.add(R.string.cda_choose_titles to ::chooseTitles)
         actions.add(R.string.cda_folders to { host.openCdaFolders() })
         with (AlertDialog.Builder(context)) {
             setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }
             show()
         }
+    }
+
+    /** Opens the list where titles can be hidden and shown again. */
+    private fun chooseTitles() = startScreen(CdaTitlesActivity.createIntent(requireContext(), kind))
+
+    private fun isAllHidden() = isCda && library?.items?.isEmpty() == true &&
+            cdaHidden.isNotEmpty() && !cdaFolders.isNullOrEmpty()
+
+    /** Shows what was hidden or restored since the library was made. */
+    private fun updateHidden() {
+        val old = library ?: return
+        if (!isCda || cdaHidden == CdaHidden.load(requireContext(), kind))
+            return
+        if (old.items.isEmpty())
+            loadLibrary()
+        else
+            refreshLibrary(readAgain = false, updateTab = true)
     }
 
     /** Shows how the update is going and what it has changed. */
@@ -374,6 +399,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         cancelRefresh()
         val context = requireContext().applicationContext
         val moveOn = binding.retryBtn.hasFocus()
+        val hidden = if (isCda) CdaHidden.load(context, kind) else emptyList()
         library = null
         showState(State.LOADING)
         updateSummary()
@@ -386,16 +412,22 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             result.onSuccess { (new, folders) ->
                 library = new
                 cdaFolders = folders
+                cdaHidden = hidden
                 // it can have changed again by now
                 if (isCda)
                     handler.post {
-                        if (isResumed)
+                        if (isResumed) {
                             showCdaSync()
+                            updateHidden()
+                        }
                     }
                 TitleIndexer.start(context, new.items)
                 if (new.items.isEmpty()) {
                     tabAdapter.set(emptyList(), -1)
-                    if (isCda)
+                    coverAdapter.set(emptyList())
+                    if (isAllHidden())
+                        showMessage(getString(R.string.cda_all_hidden), R.string.cda_choose_titles)
+                    else if (isCda)
                         showMessage(getString(R.string.cda_no_titles), R.string.cda_folders)
                     else
                         showMessage(getString(R.string.xtream_empty_folder))
@@ -426,24 +458,36 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             refreshLibrary(readAgain = true)
     }
 
-    /** @param readAgain see [XtreamLibrary.load] */
-    private fun refreshLibrary(readAgain: Boolean) {
+    /**
+     * @param readAgain see [XtreamLibrary.load]
+     * @param updateTab whether to change every tab right away
+     */
+    private fun refreshLibrary(readAgain: Boolean, updateTab: Boolean = false) {
         val context = requireContext().applicationContext
+        val hidden = if (isCda) CdaHidden.load(context, kind) else emptyList()
+        // this can replace a refresh that was meant to do it
+        val updateAll = updateTab || hidden != cdaHidden
         refreshing = true
         refresher.load({ XtreamLibrary.load(context, source, kind, readAgain) }) { result ->
             refreshing = false
             // if it fails the old list is still good, the next try is when this is opened again
             val new = result.getOrNull() ?: return@load
-            if (new.items.isEmpty())
+            if (new.items.isEmpty()) {
+                if (updateAll)
+                    loadLibrary()
                 return@load
+            }
             library = new
+            cdaHidden = hidden
+            if (isCda && new.folders.none { it.id == filter.folder })
+                filter = filter.copy(folder = null)
             TitleIndexer.start(context, new.items)
             showTabs(keepFocus = true)
             when (tab) {
                 Tab.Start -> shelfAdapter.update(createShelves())
                 Tab.MyList -> updateMyList()
-                // shown when the tab is opened again, nothing should move while browsing
-                else -> {}
+                // otherwise shown when the tab is opened again, nothing should move while browsing
+                else -> if (updateAll) updateTitles(new)
             }
         }
     }
@@ -491,8 +535,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             val items = if (tab == Tab.MyList)
                 selectMyList(library)
             else
-                library.select((tab as? Tab.OfGenre)?.genre,
-                    XtreamAccountStore.loadOrder(requireContext(), source, kind), filter)
+                selectTitles(library)
             coverAdapter.set(items)
             binding.coverList.scrollToPosition(0)
             if (items.isEmpty()) {
@@ -512,15 +555,25 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             focusFirstCover()
     }
 
+    private fun selectTitles(library: XtreamLibrary) = library.select((tab as? Tab.OfGenre)?.genre,
+        XtreamAccountStore.loadOrder(requireContext(), source, kind), filter)
+
     private fun selectMyList(library: XtreamLibrary) = library.selectMyList(requireContext(), kind,
         XtreamAccountStore.loadMyListOrder(requireContext(), source, kind), filter)
 
-    /** Shows what was added or removed, without moving the focus. */
     private fun updateMyList() {
         val library = library ?: return
-        if (tab != Tab.MyList || library.items.isEmpty() || (state != State.CONTENT && state != State.MESSAGE))
+        if (tab == Tab.MyList && library.items.isNotEmpty())
+            updateCovers(selectMyList(library))
+    }
+
+    /** The same for the tabs with all titles */
+    private fun updateTitles(library: XtreamLibrary) = updateCovers(selectTitles(library))
+
+    /** Shows what was added or removed, without moving the focus. */
+    private fun updateCovers(items: List<XtreamItem>) {
+        if (state != State.CONTENT && state != State.MESSAGE)
             return
-        val items = selectMyList(library)
         if (state == State.CONTENT && items.isNotEmpty()) {
             coverAdapter.update(items)
             showPosition(binding.coverList.focusedChild)
@@ -670,6 +723,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         if (tab == Tab.Start)
             shelfAdapter.update(createShelves())
         updateMyList()
+        updateHidden()
     }
 
     companion object {

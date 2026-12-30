@@ -2,11 +2,13 @@ package `is`.xyz.mpv.xtream
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import `is`.xyz.mpv.MPVActivity
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
+import `is`.xyz.mpv.cda.CdaHidden
 import `is`.xyz.mpv.cda.CdaUrl
 
 /** Things that can be done with a title or an episode. */
@@ -48,6 +50,11 @@ object XtreamPlayer {
             actions.add(R.string.library_continue_remove to { removeStarted(context, item) })
         if (url != null)
             actions.addAll(watchActions(context, url))
+        if (item.source == TitleSource.CDA)
+            actions.add(R.string.cda_hide to {
+                CdaHidden.hide(context, item)
+                Toast.makeText(context, R.string.cda_hide_done, Toast.LENGTH_LONG).show()
+            })
         showMenu(context, item.name, actions, onChanged)
     }
 
