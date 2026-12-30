@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -60,6 +61,19 @@
         </LinearLayout>
 
     </LinearLayout>
+
+    <!-- only for long lists -->
+    <EditText
+        android:id="@+id/field"
+        style="@style/LoginField"
+        android:layout_marginHorizontal="7dp"
+        android:layout_marginBottom="12dp"
+        android:drawablePadding="12dp"
+        android:hint="@string/user_folder_search"
+        android:imeOptions="actionSearch"
+        android:inputType="textNoSuggestions"
+        android:visibility="gone"
+        app:drawableStartCompat="@drawable/ic_search" />
 
     <ProgressBar
         android:id="@+id/progress"

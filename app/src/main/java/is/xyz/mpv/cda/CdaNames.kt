@@ -17,9 +17,11 @@ import org.json.JSONObject
 object CdaNames {
     /**
      * @param key what [XtreamItem.key] is without the new name, for when the video has been replaced
+     * @param search what to look for information with
+     * @param name what to show
      * @param year 0 if unknown
      */
-    data class Name(val id: String, val key: String, val name: String, val year: Int)
+    data class Name(val id: String, val key: String, val search: String, val name: String, val year: Int)
 
     fun load(context: Context, kind: XtreamKind): List<Name> {
         val text = prefs(context).getString(getKey(kind), null) ?: return emptyList()
@@ -27,7 +29,9 @@ object CdaNames {
             val array = JSONArray(text)
             List(array.length()) {
                 with (array.getJSONObject(it)) {
-                    Name(getString("id"), getString("key"), getString("name"), getInt("year"))
+                    val name = getString("name")
+                    // in version 0.25 there was only one name
+                    Name(getString("id"), getString("key"), optString("search", name), name, getInt("year"))
                 }
             }
         } catch (_: JSONException) {
@@ -45,13 +49,16 @@ object CdaNames {
         return folders.mapValues { (_, items) ->
             items.map { item ->
                 val name = byId[item.id] ?: byKey[item.key]
-                if (name == null) item else rename(item, name.name, name.year)
+                if (name == null) item else rename(item, name.search, name.name, name.year)
             }
         }
     }
 
-    /** The other name is wrong too, and it would be searched for. */
-    fun rename(item: XtreamItem, name: String, year: Int) = item.copy(name = name, year = year, otherName = "")
+    /** @param item as [CdaCatalog] has it */
+    fun rename(item: XtreamItem, search: String, name: String, year: Int) =
+        item.copy(name = name, year = year, searchName = if (search == name) "" else search,
+            // if one of the names is wrong then so is the other, and it would be searched for
+            otherName = if (search == item.name) item.otherName else "")
 
     /**
      * @param original the title as [CdaCatalog] has it
@@ -65,11 +72,11 @@ object CdaNames {
                     (it.key == original.key && catalog.getItem(original.kind, it.id) == null)
         }
         val names = if (new == original) others else
-            others + Name(original.id, original.key, new.name, new.year)
+            others + Name(original.id, original.key, new.searchName.ifEmpty { new.name }, new.name, new.year)
         val array = JSONArray()
         for (name in names)
-            array.put(JSONObject().put("id", name.id).put("key", name.key).put("name", name.name)
-                .put("year", name.year))
+            array.put(JSONObject().put("id", name.id).put("key", name.key).put("search", name.search)
+                .put("name", name.name).put("year", name.year))
         prefs(context).edit { putString(getKey(original.kind), array.toString()) }
     }
 

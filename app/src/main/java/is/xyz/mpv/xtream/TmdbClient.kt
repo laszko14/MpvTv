@@ -126,7 +126,7 @@ object TmdbClient {
 
     /** What to search for, the most likely ones first */
     private fun getVariants(item: XtreamItem): List<Variant> {
-        val name = item.name
+        val name = item.searchName.ifEmpty { item.name }
         // the user named the folder of a series, but the episodes are named by whoever uploaded them
         val out = mutableListOf<Variant>()
         if (item.kind == XtreamKind.SERIES && item.otherName.isNotEmpty())
