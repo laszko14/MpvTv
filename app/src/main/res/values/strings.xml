@@ -497,6 +497,14 @@
     <string name="cda_no_titles">There is nothing here yet. Log in to CDA or choose the list of videos.</string>
     <string name="cda_hide">Hide</string>
     <string name="cda_hide_done">Hidden. To bring it back choose ⋮ → Choose what to show.</string>
+    <string name="cda_rename">Change name</string>
+    <string name="cda_rename_series">Change name of series</string>
+    <string name="cda_rename_name">Correct title</string>
+    <string name="cda_rename_year_hint">Not required, but it helps to find the right title</string>
+    <string name="cda_rename_reset">Name from CDA</string>
+    <string name="cda_rename_found">Recognized: %s</string>
+    <string name="cda_rename_unknown">The name is saved, but there is no such title. Check the spelling and the year.</string>
+    <string name="cda_rename_later">The name is saved. The cover and description couldn’t be downloaded now.</string>
     <string name="cda_choose_titles">Choose what to show</string>
     <string name="cda_all_hidden">Everything here is hidden.</string>
     <string name="cda_specials">Specials</string>

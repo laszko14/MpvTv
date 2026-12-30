@@ -23,7 +23,7 @@ class CdaTitlesActivity : AppCompatActivity() {
     private lateinit var kind: XtreamKind
     private lateinit var titleAdapter: FolderAdapter
 
-    /** null until loaded */
+    /** As [CdaCatalog] has them, null until loaded */
     private var items: List<XtreamItem>? = null
     /** IDs of those that are shown */
     private var checked = emptySet<String>()
@@ -35,7 +35,7 @@ class CdaTitlesActivity : AppCompatActivity() {
         setContentView(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
-        titleAdapter = FolderAdapter { title ->
+        titleAdapter = FolderAdapter(::changeName) { title ->
             setChecked(if (title.id in checked) checked - title.id else checked + title.id)
         }
         with (binding) {
@@ -53,7 +53,9 @@ class CdaTitlesActivity : AppCompatActivity() {
         }
         XtreamLoader(this).load({
             CdaCatalog.load(this).getItems(kind).values.flatten().distinctBy { it.id }
-                .map { it to TitleName.toWords(it.name) }.sortedBy { it.second }.map { it.first }
+                .let { list -> list.zip(rename(list)) }
+                .map { (item, renamed) -> item to TitleName.toWords(renamed.name) }
+                .sortedBy { it.second }.map { it.first }
         }) { result -> result.onSuccess(::showTitles) }
     }
 
@@ -61,9 +63,7 @@ class CdaTitlesActivity : AppCompatActivity() {
         items = list
         val hidden = CdaHidden.load(this, kind)
         checked = list.filterNot { item -> hidden.any { it.matches(item) } }.mapTo(mutableSetOf()) { it.id }
-        titleAdapter.set(list.map {
-            XtreamCategory(it.id, if (it.year == 0) it.name else "${it.name} (${it.year})")
-        }, checked)
+        titleAdapter.set(createRows(list), checked)
         updateHeader()
         with (binding) {
             progress.isVisible = false
@@ -73,6 +73,21 @@ class CdaTitlesActivity : AppCompatActivity() {
                 this.list.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
             }
         }
+    }
+
+    /** The same titles with the names that the user has given them */
+    private fun rename(list: List<XtreamItem>) =
+        CdaNames.apply(mapOf("" to list), CdaNames.load(this, kind)).getValue("")
+
+    private fun createRows(list: List<XtreamItem>) = rename(list).map {
+        XtreamCategory(it.id, if (it.year == 0) it.name else "${it.name} (${it.year})")
+    }
+
+    private fun changeName(row: XtreamCategory) {
+        val list = items ?: return
+        val item = rename(list).find { it.id == row.id } ?: return
+        // the order stays, nothing should move while browsing
+        CdaNameDialog.show(this, item) { titleAdapter.updateNames(createRows(list)) }
     }
 
     private fun setChecked(ids: Set<String>) {

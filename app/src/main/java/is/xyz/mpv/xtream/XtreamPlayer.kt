@@ -9,6 +9,7 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.cda.CdaHidden
+import `is`.xyz.mpv.cda.CdaNameDialog
 import `is`.xyz.mpv.cda.CdaUrl
 
 /** Things that can be done with a title or an episode. */
@@ -40,6 +41,10 @@ object XtreamPlayer {
         XtreamKind.SERIES -> XtreamSeriesActivity.createIntent(context, item)
     }
 
+    /**
+     * @param context an activity
+     * @param onChanged can be called several times, even after some seconds
+     */
     fun showMenu(context: Context, item: XtreamItem, onChanged: () -> Unit) {
         val listed = MyList.contains(context, item)
         val listAction = (if (listed) R.string.my_list_remove else R.string.my_list_add) to
@@ -50,11 +55,13 @@ object XtreamPlayer {
             actions.add(R.string.library_continue_remove to { removeStarted(context, item) })
         if (url != null)
             actions.addAll(watchActions(context, url))
-        if (item.source == TitleSource.CDA)
+        if (item.source == TitleSource.CDA) {
+            actions.add(CdaNameDialog.getLabel(item.kind) to { CdaNameDialog.show(context, item, onChanged) })
             actions.add(R.string.cda_hide to {
                 CdaHidden.hide(context, item)
                 Toast.makeText(context, R.string.cda_hide_done, Toast.LENGTH_LONG).show()
             })
+        }
         showMenu(context, item.name, actions, onChanged)
     }
 

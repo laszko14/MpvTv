@@ -13,12 +13,21 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.ActivityCdaFolderBinding
+import `is`.xyz.mpv.xtream.XtreamItem
+import `is`.xyz.mpv.xtream.XtreamKind
+import `is`.xyz.mpv.xtream.XtreamLoader
+import `is`.xyz.mpv.xtream.XtreamPlayer
 
 /** Videos in one folder. */
 class CdaFolderActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCdaFolderBinding
     private lateinit var adapter: CdaVideoAdapter
     private lateinit var folder: CdaFolder
+    private val loader = XtreamLoader(this)
+
+    /** What the videos are part of, with the names from the user. Empty until loaded. */
+    private var items = emptyMap<CdaVideo, XtreamItem>()
+    private var renamed = emptySet<CdaVideo>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,12 +37,13 @@ class CdaFolderActivity : AppCompatActivity() {
 
         val name = intent.getStringExtra("folder")
         folder = CdaList.load(this).find { it.name == name } ?: CdaFolder("", emptyList())
-        adapter = CdaVideoAdapter(folder.videos, ::play, ::showMenu)
+        adapter = CdaVideoAdapter(folder.videos, { getMovieName(it) ?: it.title }, ::play, ::showMenu)
         if (folder.videos.isEmpty()) {
             finish()
             return
         }
         binding.title.text = getTitle(this, folder)
+        loadItems()
         val position = findNextVideo()
         with (binding.list) {
             val manager = FocusLinearLayoutManager(this@CdaFolderActivity)
@@ -45,13 +55,35 @@ class CdaFolderActivity : AppCompatActivity() {
         }
     }
 
+    /** Finds out which titles the videos belong to. */
+    private fun loadItems() = loader.load({
+        val catalog = CdaCatalog.load(this)
+        val originals = folder.videos.mapNotNull { video -> catalog.getItem(video.url)?.let { video to it } }.toMap()
+        originals to XtreamKind.entries.flatMap { kind ->
+            // names can only be told apart if all titles are there
+            CdaNames.apply(catalog.getItems(kind), CdaNames.load(this, kind)).values.flatten()
+        }.associateBy { it.kind to it.id }
+    }) { result ->
+        result.onSuccess { (originals, all) ->
+            items = originals.mapValues { (_, item) -> all[item.kind to item.id] ?: item }
+            renamed = items.filter { (video, item) -> item != originals[video] }.keys
+            adapter.updateState()
+        }
+    }
+
+    /** @return null unless this is a movie that the user has renamed, episodes keep their titles */
+    private fun getMovieName(video: CdaVideo): String? {
+        val item = items[video]?.takeIf { it.kind == XtreamKind.MOVIES && video in renamed } ?: return null
+        return if (item.year == 0) item.name else "${item.name} (${item.year})"
+    }
+
     override fun onResume() {
         super.onResume()
         updateProgress()
     }
 
     private fun updateProgress() {
-        adapter.updateProgress()
+        adapter.updateState()
         binding.watched.text = describeWatched(this, folder)
     }
 
@@ -65,18 +97,28 @@ class CdaFolderActivity : AppCompatActivity() {
     }
 
     private fun play(video: CdaVideo) {
+        if (getMovieName(video) != null) {
+            XtreamPlayer.play(this, video.url.toString(), items.getValue(video).name)
+            return
+        }
         val intent = Intent(this, MPVActivity::class.java)
         intent.putExtra("filepath", video.url.toString())
         startActivity(intent)
     }
 
     private fun showMenu(video: CdaVideo) {
+        val item = items[video]
+        val labels = listOfNotNull(R.string.watch_mark_done, R.string.watch_mark_not_done,
+            item?.let { CdaNameDialog.getLabel(it.kind) })
         with (AlertDialog.Builder(this)) {
-            setTitle(video.title)
-            setItems(arrayOf(getString(R.string.watch_mark_done), getString(R.string.watch_mark_not_done))) {
-                    _, which ->
-                WatchProgress.setDone(context, video.url.toString(), which == 0)
-                updateProgress()
+            setTitle(getMovieName(video) ?: video.title)
+            setItems(labels.map { getString(it) }.toTypedArray()) { _, which ->
+                if (which == 2) {
+                    CdaNameDialog.show(this@CdaFolderActivity, item!!) { loadItems() }
+                } else {
+                    WatchProgress.setDone(context, video.url.toString(), which == 0)
+                    updateProgress()
+                }
             }
             show()
         }

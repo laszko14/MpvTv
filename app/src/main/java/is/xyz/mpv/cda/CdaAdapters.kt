@@ -49,13 +49,18 @@ internal class CdaFolderAdapter(private val onClick: (CdaFolder) -> Unit) :
     }
 }
 
-/** Looks like the episodes of a series, but the titles already have numbers. */
+/**
+ * Looks like the episodes of a series, but the titles already have numbers.
+ * @param getName what to show for a video
+ */
 internal class CdaVideoAdapter(
     private val videos: List<CdaVideo>,
+    private val getName: (CdaVideo) -> String,
     private val onClick: (CdaVideo) -> Unit,
     private val onLongClick: (CdaVideo) -> Unit,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamEpisodeItemBinding>>() {
-    fun updateProgress() = notifyItemRangeChanged(0, videos.size, Unit)
+    /** Shows how much was watched and what was renamed. */
+    fun updateState() = notifyItemRangeChanged(0, videos.size, Unit)
 
     override fun getItemCount() = videos.size
 
@@ -70,7 +75,7 @@ internal class CdaVideoAdapter(
         val entry = WatchProgress.get(context, video.url.toString())
         val partial = entry != null && entry.position > 0 && entry.duration > 0
         with (holder.binding) {
-            name.text = video.title
+            name.text = getName(video)
             done.isVisible = entry?.done == true
             icon.isVisible = !done.isVisible
             duration.isVisible = !partial && video.duration > 0
