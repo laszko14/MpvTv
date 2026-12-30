@@ -564,4 +564,18 @@
     <string name="cda_watched">Obejrzane: %1$d z %2$d</string>
     <string name="cda_error_no_videos">W tym pliku nie ma adresów stron CDA. Zrób spis na telefonie jeszcze raz, z opcją „Adresy stron filmów”.</string>
     <string name="cda_error_play">Nie udało się włączyć filmu. Może już go nie być na CDA albo nie ma połączenia.</string>
+
+    <!-- Assistant button -->
+    <string name="assistant_button">Guzik asystenta</string>
+    <string name="assistant_button_summary">Krótko robi screen, przytrzymany nagrywa ekran</string>
+    <string name="assistant_button_message">MpvTv odczytuje ten guzik przez debugowanie USB, które musi być włączone w ustawieniach telewizora.\n\nTelewizor zapyta teraz, czy zezwolić na debugowanie. Zaznacz „Zawsze zezwalaj” i potwierdź.</string>
+    <string name="assistant_button_ready">Działa. Naciśnij guzik asystenta, żeby zrobić screen, albo przytrzymaj go sekundę, żeby nagrywać. Następne naciśnięcie kończy nagranie, a po 3 minutach kończy się ono samo.\n\nPliki są w folderze Pictures/MpvTv. Guzik działa tylko, gdy MpvTv jest na ekranie.</string>
+    <string name="assistant_button_refused">Brak zgody na debugowanie. Spróbuj jeszcze raz i potwierdź pytanie telewizora.</string>
+    <string name="assistant_button_no_debugging">MpvTv nie może połączyć się z telewizorem. Włącz debugowanie USB w ustawieniach telewizora, w opcjach programisty, i spróbuj jeszcze raz.</string>
+    <string name="assistant_button_screenshot">Zapisano screen: %s</string>
+    <string name="assistant_button_recording">Nagrywam… Naciśnij guzik, żeby zakończyć</string>
+    <string name="assistant_button_recorded">Zapisano nagranie: %s</string>
+    <string name="assistant_button_failed">Nie udało się zapisać. Sprawdź, czy jest wolne miejsce.</string>
+    <string name="assistant_button_not_allowed">Guzik asystenta znów potrzebuje zgody: wyłącz go i włącz w Ustawieniach</string>
+    <string name="assistant_button_no_connection">Guzik asystenta nie działa, debugowanie USB jest wyłączone</string>
 </resources>

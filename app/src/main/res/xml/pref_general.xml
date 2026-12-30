@@ -19,6 +19,13 @@
         android:summary="@string/cda_account_summary"
         android:title="@string/cda_account" />
 
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        app:iconSpaceReserved="false"
+        android:key="assistant_button"
+        android:summary="@string/assistant_button_summary"
+        android:title="@string/assistant_button" />
+
     <EditTextPreference
         android:defaultValue="/sdcard"
         android:key="default_file_manager_path"

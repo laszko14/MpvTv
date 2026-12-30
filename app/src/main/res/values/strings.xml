@@ -577,4 +577,18 @@
     <string name="cda_watched">Watched: %1$d of %2$d</string>
     <string name="cda_error_no_videos">There are no addresses of CDA pages in this file. Make the list on the phone again, with the option “Adresy stron filmów”.</string>
     <string name="cda_error_play">This video couldn’t be played. It may not be on CDA anymore, or there is no connection.</string>
+
+    <!-- Assistant button -->
+    <string name="assistant_button">Assistant button</string>
+    <string name="assistant_button_summary">Screenshots, or recording the screen when held</string>
+    <string name="assistant_button_message">MpvTv reads this button through USB debugging, which has to be turned on in the settings of the TV.\n\nThe TV will now ask whether to allow debugging. Tick “Always allow” and confirm.</string>
+    <string name="assistant_button_ready">It works. Press the assistant button for a screenshot, hold it for a second to record. The next press ends the recording, or it ends by itself after 3 minutes.\n\nThe files are in the Pictures/MpvTv folder. It only works while MpvTv is on the screen.</string>
+    <string name="assistant_button_refused">Debugging wasn’t allowed. Try again and confirm the question about debugging.</string>
+    <string name="assistant_button_no_debugging">MpvTv can’t connect to the TV. Turn on USB debugging in the settings of the TV, in the developer options, and try again.</string>
+    <string name="assistant_button_screenshot">Screenshot saved: %s</string>
+    <string name="assistant_button_recording">Recording… Press the button to stop</string>
+    <string name="assistant_button_recorded">Recording saved: %s</string>
+    <string name="assistant_button_failed">Saving failed. Check whether there is free space.</string>
+    <string name="assistant_button_not_allowed">The assistant button needs permission again: turn it off and on in the settings</string>
+    <string name="assistant_button_no_connection">The assistant button doesn’t work, USB debugging is off</string>
 </resources>
