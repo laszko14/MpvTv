@@ -29,8 +29,10 @@ object CdaNameDialog {
         val original = CdaCatalog.load(context).getItem(item.kind, item.id) ?: return
         val builder = AlertDialog.Builder(context)
         val binding = DialogCdaNameBinding.inflate(LayoutInflater.from(builder.context))
-        binding.name.setText(item.name)
-        binding.name.setSelection(binding.name.length())
+        binding.search.setText(item.searchName.ifEmpty { item.name })
+        binding.search.setSelection(binding.search.length())
+        if (item.searchName.isNotEmpty())
+            binding.name.setText(item.name)
         if (item.year != 0)
             binding.year.setText(item.year.toString())
 
@@ -43,8 +45,9 @@ object CdaNameDialog {
         builder.setTitle(getLabel(item.kind))
         builder.setView(binding.root)
         builder.setPositiveButton(R.string.dialog_save) { _, _ ->
-            save(context, original,
-                CdaNames.rename(original, binding.name.text.toString().trim(), readYear() ?: 0), onChanged)
+            val search = binding.search.text.toString().trim()
+            val name = binding.name.text.toString().trim().ifEmpty { search }
+            save(context, original, CdaNames.rename(original, search, name, readYear() ?: 0), onChanged)
         }
         builder.setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
         if (item != original)
@@ -56,9 +59,9 @@ object CdaNameDialog {
 
         fun validate() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled =
-                binding.name.text.isNotBlank() && readYear() != null
+                binding.search.text.isNotBlank() && readYear() != null
         }
-        for (field in arrayOf(binding.name, binding.year))
+        for (field in arrayOf(binding.search, binding.year))
             field.doAfterTextChanged { validate() }
         dialog.setOnShowListener { validate() }
         dialog.show()

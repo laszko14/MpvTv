@@ -39,9 +39,13 @@ enum class YearRange(@param:StringRes val label: Int, val years: IntRange) {
  */
 data class TitleFilter(val minRating: Int = 0, val years: YearRange = YearRange.ANY, val folder: String? = null)
 
-/** The titles of all chosen folders. */
+/**
+ * The titles of all chosen folders.
+ * @param stableKeys by ID, see [getStableKey]
+ */
 class XtreamLibrary private constructor(private val source: TitleSource, val folders: List<XtreamCategory>,
-    private val entries: Map<String, XtreamItemCache.Entry>, private val store: TitleStore) {
+    private val entries: Map<String, XtreamItemCache.Entry>, private val store: TitleStore,
+    private val stableKeys: Map<String, String> = emptyMap()) {
     private val itemsByFolder = entries.mapValues { it.value.items }
     /** Some titles are in several folders */
     val items = itemsByFolder.values.flatten().distinctBy { it.id }
@@ -55,6 +59,19 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
     fun getYear(item: XtreamItem) = if (item.year != 0) item.year else store[item]?.year ?: 0
 
     fun getGenres(item: XtreamItem) = getGenres(item, store[item])
+
+    /** What [XtreamItem.key] is without a name from the user, to find a title whose ID has changed */
+    fun getStableKey(item: XtreamItem) = stableKeys[item.id] ?: item.key
+
+    /** Finds what is in a [UserFolder], null for those that aren't there right now. */
+    fun findTitles(titles: List<UserFolder.Title>): List<XtreamItem?> {
+        // the last one wins, so that is the first title with the name
+        val byKey by lazy { items.asReversed().associateBy(::getStableKey) }
+        return titles.map { title ->
+            // the same ID can be another title at another provider
+            itemsById[title.id]?.takeIf { source == TitleSource.CDA || it.key == title.key } ?: byKey[title.key]
+        }
+    }
 
     /** Genres of which there is at least one title */
     fun getGenres(): List<Genre> {
@@ -78,9 +95,17 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
     }
 
     /** @param genre null for all */
-    fun select(genre: Genre?, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
+    fun select(genre: Genre?, order: TitleOrder, filter: TitleFilter): List<XtreamItem> =
+        selectSorted(order, filter) { genre == null || genre in getGenres(it) }
+
+    fun select(folder: UserFolder, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
+        val ids = findTitles(folder.titles).mapNotNullTo(mutableSetOf()) { it?.id }
+        return selectSorted(order, filter) { it.id in ids }
+    }
+
+    private fun selectSorted(order: TitleOrder, filter: TitleFilter, isWanted: (XtreamItem) -> Boolean): List<XtreamItem> {
         val list = (if (filter.folder == null) items else itemsByFolder[filter.folder].orEmpty())
-            .filter { (genre == null || genre in getGenres(it)) && matches(it, filter) }
+            .filter { isWanted(it) && matches(it, filter) }
         return if (order == TitleOrder.ADDED) list.sortedByDescending { it.added } else sort(list, order)
     }
 
@@ -199,7 +224,8 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
             val shown = CdaHidden.filter(CdaCatalog.load(context).getItems(kind), CdaHidden.load(context, kind))
             val items = CdaNames.apply(shown, CdaNames.load(context, kind))
             val library = XtreamLibrary(TitleSource.CDA, items.keys.map { XtreamCategory(it, it) },
-                items.mapValues { XtreamItemCache.Entry(it.value, 0) }, store)
+                items.mapValues { XtreamItemCache.Entry(it.value, 0) }, store,
+                shown.values.flatten().associate { it.id to it.key })
             library.items.forEach { it.key }
             return library
         }

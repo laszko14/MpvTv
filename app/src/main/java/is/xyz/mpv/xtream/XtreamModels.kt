@@ -51,11 +51,12 @@ data class XtreamCategory(val id: String, val name: String)
  * @param genres names in any language
  * @param tmdbId 0 if unknown
  * @param otherName another name to look for information with, empty if there is none
+ * @param searchName what to look for information with instead of [name], empty if that is good
  */
 data class XtreamItem(
     val kind: XtreamKind, val id: String, val name: String, val cover: String?, val extension: String,
     val year: Int, val added: Long, val genres: String, val tmdbId: Long,
-    val otherName: String = "",
+    val otherName: String = "", val searchName: String = "",
 ) : Serializable {
     // Slow to make, and needed many times for each of thousands of titles
     @Transient
@@ -65,7 +66,7 @@ data class XtreamItem(
 
     /** What the information about this title is saved under */
     val key: String
-        get() = savedKey ?: ("${kind.name[0]}|${TitleName.normalize(name)}|$year" +
+        get() = savedKey ?: ("${kind.name[0]}|${TitleName.normalize(searchName.ifEmpty { name })}|$year" +
                 // it decides what is found
                 (if (kind == XtreamKind.SERIES && otherName.isNotEmpty())
                     "|" + TitleName.normalize(otherName) else "")).also { savedKey = it }
