@@ -189,7 +189,6 @@
 
     <!-- Network shares -->
     <string name="action_open_smb">Komputer (SMB)</string>
-    <string name="smb_settings_title">Komputer (SMB)</string>
     <string name="smb_settings_summary">Adres, login, hasło i nazwy udziałów</string>
     <string name="smb_host">Adres komputera</string>
     <string name="smb_host_hint">np. 192.168.1.10</string>
@@ -208,6 +207,11 @@
     <string name="smb_error_share">Na komputerze nie ma udziału o tej nazwie.</string>
     <string name="smb_error_access">Ten użytkownik nie ma dostępu do tego folderu.</string>
     <string name="smb_error_other">Komputer zgłosił błąd: %s</string>
+    <string name="action_open_smb_cloud">Komputer (Chmura)</string>
+    <string name="smb_cloud_settings_summary">Komputer w innej sieci, połączony przez Tailscale</string>
+    <string name="smb_cloud_host_hint">adres z Tailscale, np. 100.64.0.10</string>
+    <string name="smb_cloud_not_configured">Tutaj obejrzysz filmy z komputera, który jest w innej sieci. Włącz Tailscale na tym samym koncie na telewizorze i na tamtym komputerze. Potem podaj adres komputera z Tailscale (zaczyna się od 100.), login, hasło i nazwę udziału.</string>
+    <string name="smb_cloud_error_connect">Nie można połączyć się z komputerem. Sprawdź, czy jest włączony, czy Tailscale jest połączony na nim i na telewizorze i czy adres jest poprawny.\n\n%s</string>
 
     <!-- Postęp oglądania na liście plików -->
     <string name="watch_done">Obejrzane</string>

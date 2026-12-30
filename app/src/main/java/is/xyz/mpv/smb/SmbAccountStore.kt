@@ -4,12 +4,12 @@ import android.content.Context
 import `is`.xyz.mpv.SecretStore
 
 /**
- * Saves the [SmbAccount]. The password is encrypted with a key that never leaves the device.
+ * Saves the [SmbAccount] of each [SmbComputer]. The passwords are encrypted with a key that never leaves the device.
  */
 object SmbAccountStore {
-    fun load(context: Context): SmbAccount? {
-        val prefs = prefs(context)
-        val password = prefs.getString("password", null)?.let { secrets.decrypt(it) } ?: return null
+    fun load(context: Context, computer: SmbComputer): SmbAccount? {
+        val prefs = prefs(context, computer)
+        val password = prefs.getString("password", null)?.let { secrets(computer).decrypt(it) } ?: return null
         return SmbAccount(
             prefs.getString("host", "")!!,
             prefs.getString("user", "")!!,
@@ -19,28 +19,34 @@ object SmbAccountStore {
     }
 
     /** Values for the settings dialog, which are available even if the password isn't. */
-    fun loadField(context: Context, key: String) = prefs(context).getString(key, "")!!
+    fun loadField(context: Context, computer: SmbComputer, key: String) =
+        prefs(context, computer).getString(key, "")!!
 
-    fun save(context: Context, account: SmbAccount) {
-        with (prefs(context).edit()) {
+    fun save(context: Context, computer: SmbComputer, account: SmbAccount) {
+        with (prefs(context, computer).edit()) {
             putString("host", account.host)
             putString("user", account.user)
-            putString("password", secrets.encrypt(account.password))
+            putString("password", secrets(computer).encrypt(account.password))
             putString("shares", account.shares.joinToString(", "))
             apply()
         }
-        SmbClient.configure(account)
+        SmbClient.configure(computer, account)
     }
 
     /** Make the saved account known to [SmbClient]. */
-    fun apply(context: Context) = load(context).also { SmbClient.configure(it) }
+    fun apply(context: Context, computer: SmbComputer) =
+        load(context, computer).also { SmbClient.configure(computer, it) }
+
+    /** Same for all computers, for when it isn't known yet which one is needed. */
+    fun applyAll(context: Context) = SmbComputer.entries.forEach { apply(context, it) }
 
     fun parseShares(text: String) = text.split(',')
         .map { it.trim().trim('\\', '/') }
         .filter { it.isNotEmpty() }
         .distinct()
 
-    private fun prefs(context: Context) = context.getSharedPreferences("smb", Context.MODE_PRIVATE)
+    private fun prefs(context: Context, computer: SmbComputer) =
+        context.getSharedPreferences(computer.key, Context.MODE_PRIVATE)
 
-    private val secrets = SecretStore("smb")
+    private fun secrets(computer: SmbComputer) = SecretStore(computer.key)
 }

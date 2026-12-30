@@ -16,6 +16,7 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import com.google.android.material.color.DynamicColors
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbSettingsDialog
 
 class PreferenceActivity : AppCompatActivity(),
@@ -121,7 +122,11 @@ class PreferenceActivity : AppCompatActivity(),
             preferenceManager.findPreference<Preference>("material_you_theming")?.isVisible =
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             findPreference<Preference>("smb_settings")?.setOnPreferenceClickListener {
-                SmbSettingsDialog.show(requireContext())
+                SmbSettingsDialog.show(requireContext(), SmbComputer.HOME)
+                true
+            }
+            findPreference<Preference>("smb_cloud_settings")?.setOnPreferenceClickListener {
+                SmbSettingsDialog.show(requireContext(), SmbComputer.CLOUD)
                 true
             }
         }

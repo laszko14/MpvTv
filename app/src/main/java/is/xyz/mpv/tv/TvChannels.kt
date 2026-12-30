@@ -85,7 +85,7 @@ object TvChannels {
     }
 
     private fun loadSmb(context: Context, list: TvList): TvPlaylist {
-        SmbAccountStore.apply(context)
+        SmbAccountStore.applyAll(context)
         try {
             return SmbClient.open(SmbPath.fromUrl(list.address, false)).use { file ->
                 file.inputStream.use { M3uParser.parse(it, null) }
@@ -125,7 +125,8 @@ object TvChannels {
     fun describeError(context: Context, list: TvList, error: Throwable): String = when {
         error is NoChannelsException -> context.getString(R.string.tv_error_no_channels)
         list.type == TvListType.XTREAM -> XtreamClient.describeError(context, error)
-        list.type == TvListType.SMB -> SmbPickerFragment.describeError(context, error)
+        list.type == TvListType.SMB -> SmbPickerFragment.describeError(
+            context, SmbPath.fromUrl(list.address, false).computer, error)
         list.type == TvListType.FILE -> context.getString(R.string.tv_error_file)
         error is XtreamException && error.reason != XtreamException.Reason.SERVER ->
             context.getString(R.string.tv_error_address)

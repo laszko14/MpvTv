@@ -7,16 +7,17 @@ import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.DialogSmbSettingsBinding
 
-/** Asks for the address of the computer and the credentials. */
+/** Asks for the address of a computer and the credentials. */
 object SmbSettingsDialog {
-    fun show(context: Context, onSaved: () -> Unit = {}) {
+    fun show(context: Context, computer: SmbComputer, onSaved: () -> Unit = {}) {
         val builder = AlertDialog.Builder(context)
         val binding = DialogSmbSettingsBinding.inflate(LayoutInflater.from(builder.context))
         with (binding) {
-            host.setText(SmbAccountStore.loadField(context, "host"))
-            user.setText(SmbAccountStore.loadField(context, "user"))
-            password.setText(SmbAccountStore.load(context)?.password ?: "")
-            shares.setText(SmbAccountStore.loadField(context, "shares"))
+            host.setHint(computer.hostHint)
+            host.setText(SmbAccountStore.loadField(context, computer, "host"))
+            user.setText(SmbAccountStore.loadField(context, computer, "user"))
+            password.setText(SmbAccountStore.load(context, computer)?.password ?: "")
+            shares.setText(SmbAccountStore.loadField(context, computer, "shares"))
         }
 
         fun account() = SmbAccount(
@@ -26,10 +27,10 @@ object SmbSettingsDialog {
             SmbAccountStore.parseShares(binding.shares.text.toString()),
         )
 
-        builder.setTitle(R.string.smb_settings_title)
+        builder.setTitle(computer.title)
         builder.setView(binding.root)
         builder.setPositiveButton(R.string.dialog_save) { _, _ ->
-            SmbAccountStore.save(context, account())
+            SmbAccountStore.save(context, computer, account())
             onSaved()
         }
         builder.setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }

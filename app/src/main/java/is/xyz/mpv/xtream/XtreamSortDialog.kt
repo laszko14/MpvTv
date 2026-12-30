@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
@@ -16,12 +15,16 @@ import `is`.xyz.mpv.databinding.DialogXtreamSortBinding
 /**
  * Panel with the order and filters. Changes take effect right away.
  * @param folders those that can be chosen from
- * @param addedLabel what [TitleOrder.ADDED] means for the list that is shown
+ * @param title what this is about
+ * @param availableOrders those that make sense for the list
+ * @param hasFilters false to only show the order
  */
 class XtreamSortDialog(
     context: Context,
     private val folders: List<XtreamCategory>,
-    @param:StringRes private val addedLabel: Int,
+    private val title: String,
+    private val availableOrders: List<TitleOrder>,
+    private val hasFilters: Boolean,
     private var order: TitleOrder,
     private var filter: TitleFilter,
     private val onChange: (TitleOrder, TitleFilter) -> Unit,
@@ -35,9 +38,13 @@ class XtreamSortDialog(
         window?.setGravity(Gravity.END)
 
         with (binding) {
-            addChoices(orders, TitleOrder.entries.map {
-                it to context.getString(if (it == TitleOrder.ADDED) addedLabel else it.label)
-            }, order) { order = it }
+            title.text = this@XtreamSortDialog.title
+            addChoices(orders, availableOrders.map { it to context.getString(it.label) }, order) { order = it }
+            root.doOnLayout { orders.getChildAt(availableOrders.indexOf(order)).requestFocus() }
+            for (view in arrayOf(ratingsLabel, ratings, yearsLabel, years, foldersLabel, folders))
+                view.isVisible = hasFilters
+            if (!hasFilters)
+                return
             addChoices(ratings, RATINGS.map {
                 it to if (it == 0) context.getString(R.string.filter_rating_any)
                     else context.getString(R.string.filter_rating_min, it)
@@ -50,7 +57,6 @@ class XtreamSortDialog(
             addChoices(folders, listOf(null to context.getString(R.string.filter_folder_any)) +
                     this@XtreamSortDialog.folders.map { it.id to TitleName.removePrefix(it.name) },
                 filter.folder) { filter = filter.copy(folder = it) }
-            root.doOnLayout { orders.getChildAt(order.ordinal).requestFocus() }
         }
     }
 

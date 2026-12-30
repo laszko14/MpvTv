@@ -32,6 +32,7 @@ import `is`.xyz.filepicker.DocumentPickerFragment
 import `is`.xyz.filepicker.FilePickerFragment
 import `is`.xyz.mpv.databinding.FragmentFilepickerChoiceBinding
 import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbCover
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SmbPickerFragment
@@ -108,7 +109,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
                 return
             }
             SMB_PICKER -> {
-                initSmbPicker()
+                initSmbPicker(SmbComputer.HOME)
                 return
             }
         }
@@ -327,23 +328,22 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         }
     }
 
-    private fun initSmbPicker() {
+    /** @param default which computer to show, unless there is a path to start from */
+    private fun initSmbPicker(default: SmbComputer) {
         Log.v(TAG, "FilePickerActivity: showing SMB picker")
         assert(fragment3 == null)
-        val account = SmbAccountStore.apply(this)
+        val startPath = intent.getStringExtra("default_path")
+            ?.takeIf { SmbPath.isSmbUrl(it) }?.let { SmbPath.fromUrl(it, true) }
+        val computer = startPath?.computer ?: default
+        val account = SmbAccountStore.apply(this, computer)
         fragment3 = SmbPickerFragment()
+        fragment3!!.computer = computer
         fragment3!!.isRootElsewhere = intent.getBooleanExtra("root_elsewhere", false)
         supportActionBar?.show()
 
-        val defaultPathStr = intent.getStringExtra("default_path")
-        if (!defaultPathStr.isNullOrEmpty() && SmbPath.isSmbUrl(defaultPathStr)) {
-            fragment3!!.apply {
-                val path = pathFromString(defaultPathStr)
-                // the settings could've been changed in the meantime
-                if (account != null && path.share in account.shares)
-                    goToDir(path)
-            }
-        }
+        // the settings could've been changed in the meantime
+        if (startPath != null && account != null && startPath.share in account.shares)
+            fragment3!!.goToDir(startPath)
 
         if (getFilterState())
             fragment3!!.filterPredicate = MEDIA_SMB_FILTER
@@ -497,10 +497,16 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             }
             binding.smbBtn.setOnClickListener {
                 removeMyself()
-                (activity as FilePickerActivity).initSmbPicker()
+                (activity as FilePickerActivity).initSmbPicker(SmbComputer.HOME)
             }
-            if (SmbAccountStore.load(requireContext()) == null)
+            binding.smbCloudBtn.setOnClickListener {
+                removeMyself()
+                (activity as FilePickerActivity).initSmbPicker(SmbComputer.CLOUD)
+            }
+            if (SmbAccountStore.load(requireContext(), SmbComputer.HOME) == null)
                 binding.smbBtn.visibility = View.GONE
+            if (SmbAccountStore.load(requireContext(), SmbComputer.CLOUD) == null)
+                binding.smbCloudBtn.visibility = View.GONE
             if (!requireArguments().getBoolean("allow_document", false))
                 binding.docBtn.visibility = View.GONE
         }

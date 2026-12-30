@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import androidx.appcompat.app.AlertDialog
+import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -17,16 +18,16 @@ import `is`.xyz.mpv.databinding.FragmentSmbHomeBinding
 import `is`.xyz.mpv.xtream.XtreamLoader
 import java.io.IOException
 
-/** Section of the main screen with the folders and videos at the top of the configured computer. */
+/** Section of the main screen with the folders and videos at the top of a configured computer. */
 class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
     /** Implemented by the parent fragment */
     interface Host {
         fun openSmbFolder(folder: SmbPath)
         fun playSmbFile(file: SmbPath)
         /** Whether the focus may be moved here, that is the user isn't doing something else */
-        fun canSmbTakeFocus(): Boolean
+        fun canSmbTakeFocus(computer: SmbComputer): Boolean
         /** Moves the focus to the button of this section, because what had it goes away. */
-        fun focusSmbButton()
+        fun focusSmbButton(computer: SmbComputer)
     }
 
     private enum class State { LOADING, MESSAGE, CONTENT }
@@ -41,6 +42,8 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
     /** What [state] is about, null if the user hasn't entered anything yet */
     private var account: SmbAccount? = null
 
+    private val computer get() = arguments?.getString(ARG_COMPUTER)
+        ?.let { SmbComputer.valueOf(it) } ?: SmbComputer.HOME
     private val host get() = requireParentFragment() as Host
     private val handler = Handler(Looper.getMainLooper())
     private val retryRunnable = Runnable { refresh(quiet = true) }
@@ -60,7 +63,7 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
             list.adapter = adapter
             retryBtn.setOnClickListener { refresh() }
             settingsBtn.setOnClickListener {
-                SmbSettingsDialog.show(requireContext()) {
+                SmbSettingsDialog.show(requireContext(), computer) {
                     if (this@SmbHomeFragment.view != null)
                         refresh()
                 }
@@ -101,7 +104,7 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
     private fun showState(new: State) {
         val changed = new != state
         if (changed && binding.root.hasFocus())
-            host.focusSmbButton()
+            host.focusSmbButton(computer)
         state = new
         with (binding) {
             progress.isVisible = new == State.LOADING
@@ -109,7 +112,7 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
             buttons.isVisible = new == State.MESSAGE
             list.isVisible = new == State.CONTENT
         }
-        if (changed && host.canSmbTakeFocus())
+        if (changed && host.canSmbTakeFocus(computer))
             takeFocus()
     }
 
@@ -127,18 +130,18 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
     /** @param quiet whether to keep showing the last error until this succeeds */
     private fun refresh(quiet: Boolean = false) {
         handler.removeCallbacks(retryRunnable)
-        val new = SmbAccountStore.apply(requireContext())
+        val new = SmbAccountStore.apply(requireContext(), computer)
         val isOther = new != account
         account = new
         if (isOther) {
             coverLoader.cancel()
             adapter.setCovers(emptyMap())
         }
-        val root = SmbClient.root
-        binding.title.text = root.name.ifEmpty { getString(R.string.action_open_smb) }
+        val root = SmbClient.getRoot(computer)
+        binding.title.text = root.name.ifEmpty { getString(computer.title) }
         if (new == null) {
             loader.cancel()
-            showMessage(getString(R.string.smb_not_configured), false)
+            showMessage(getString(computer.notConfigured), false)
             return
         }
         // otherwise the tiles stay until there is something new
@@ -158,7 +161,7 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
                 }
             }.onFailure {
                 Log.w(TAG, "Failed to list the computer")
-                showMessage(SmbPickerFragment.describeError(requireContext(), it), true)
+                showMessage(SmbPickerFragment.describeError(requireContext(), computer, it), true)
                 // The TV or the computer may still be starting. A wrong password isn't tried again,
                 // that could lock the user out.
                 if (isResumed && SmbClient.isConnectionLost(it))
@@ -199,5 +202,10 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
         private const val TAG = "mpv"
         private const val TILES_PER_ROW = 5
         private const val RETRY_INTERVAL = 5000L
+        private const val ARG_COMPUTER = "computer"
+
+        fun newInstance(computer: SmbComputer) = SmbHomeFragment().apply {
+            arguments = bundleOf(ARG_COMPUTER to computer.name)
+        }
     }
 }

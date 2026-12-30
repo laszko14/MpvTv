@@ -79,7 +79,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         refresher = XtreamLoader(viewLifecycleOwner)
         refreshing = false
 
-        tabAdapter = ChipAdapter { openTab(it) }
+        tabAdapter = ChipAdapter(::showTabMenu) { openTab(it) }
         coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl, ::showPosition)
         shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl)
         with (binding) {
@@ -388,11 +388,11 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             shelfAdapter.update(createShelves())
             binding.shelfList.scrollToPosition(0)
         } else {
-            val order = XtreamAccountStore.loadOrder(requireContext(), kind)
             val items = if (tab == Tab.MyList)
-                library.selectMyList(requireContext(), kind, order, filter)
+                selectMyList(library)
             else
-                library.select((tab as? Tab.OfGenre)?.genre, order, filter)
+                library.select((tab as? Tab.OfGenre)?.genre,
+                    XtreamAccountStore.loadOrder(requireContext(), kind), filter)
             coverAdapter.set(items)
             binding.coverList.scrollToPosition(0)
             if (items.isEmpty()) {
@@ -412,13 +412,15 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             focusFirstCover()
     }
 
+    private fun selectMyList(library: XtreamLibrary) = library.selectMyList(requireContext(), kind,
+        XtreamAccountStore.loadMyListOrder(requireContext(), kind), filter)
+
     /** Shows what was added or removed, without moving the focus. */
     private fun updateMyList() {
         val library = library ?: return
         if (tab != Tab.MyList || library.items.isEmpty() || (state != State.CONTENT && state != State.MESSAGE))
             return
-        val items = library.selectMyList(requireContext(), kind,
-            XtreamAccountStore.loadOrder(requireContext(), kind), filter)
+        val items = selectMyList(library)
         if (state == State.CONTENT && items.isNotEmpty()) {
             coverAdapter.update(items)
             showPosition(binding.coverList.focusedChild)
@@ -443,11 +445,13 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     }
 
     private fun showSortDialog() {
+        if (tab == Tab.MyList) {
+            showMyListSortDialog(hasFilters = true)
+            return
+        }
         val library = library ?: return
         val context = requireContext()
-        val addedLabel = if (tab == Tab.MyList && kind == XtreamKind.SERIES)
-            R.string.order_watched else R.string.order_added
-        XtreamSortDialog(context, library.folders, addedLabel,
+        XtreamSortDialog(context, library.folders, getString(R.string.sort_title), TitleOrder.GENERAL, true,
             XtreamAccountStore.loadOrder(context, kind), filter) { order, filter ->
             XtreamAccountStore.saveOrder(context, kind, order)
             this.filter = filter
@@ -458,6 +462,30 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             }
             showTab(false)
         }.show()
+    }
+
+    /** My List has its own order, the other tabs share one. */
+    private fun showMyListSortDialog(hasFilters: Boolean) {
+        val library = library ?: return
+        val context = requireContext()
+        XtreamSortDialog(context, library.folders, getString(R.string.my_list), TitleOrder.entries, hasFilters,
+            XtreamAccountStore.loadMyListOrder(context, kind), filter) { order, filter ->
+            XtreamAccountStore.saveMyListOrder(context, kind, order)
+            this.filter = filter
+            if (tab != Tab.MyList) {
+                tab = Tab.MyList
+                tabAdapter.select(tabs.indexOf(tab))
+            }
+            showTab(false)
+        }.show()
+    }
+
+    /** Called when OK is held on a tab. */
+    private fun showTabMenu(position: Int): Boolean {
+        if (tabs.getOrNull(position) != Tab.MyList || library == null)
+            return false
+        showMyListSortDialog(hasFilters = false)
+        return true
     }
 
     // Information about the titles, which arrives slowly

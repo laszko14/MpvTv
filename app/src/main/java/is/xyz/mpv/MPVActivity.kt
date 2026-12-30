@@ -315,7 +315,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             return
         }
 
-        SmbAccountStore.apply(this)
+        SmbAccountStore.applyAll(this)
 
         player.addObserver(this)
         player.initialize(filesDir.path, cacheDir.path)

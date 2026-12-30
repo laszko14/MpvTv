@@ -85,10 +85,18 @@ object XtreamAccountStore {
 
     /** In which order the user wants to see the titles */
     fun loadOrder(context: Context, kind: XtreamKind) = prefs(context).getString("order_$kind", null)
-        .let { name -> TitleOrder.entries.find { it.name == name } } ?: TitleOrder.ADDED
+        .let { name -> TitleOrder.GENERAL.find { it.name == name } } ?: TitleOrder.ADDED
 
     fun saveOrder(context: Context, kind: XtreamKind, order: TitleOrder) =
         prefs(context).edit { putString("order_$kind", order.name) }
+
+    /** Same for My List, which has its own order */
+    fun loadMyListOrder(context: Context, kind: XtreamKind) = prefs(context).getString("my_list_order_$kind", null)
+        .let { name -> TitleOrder.entries.find { it.name == name } }
+        ?: if (kind == XtreamKind.SERIES) TitleOrder.WATCHED else TitleOrder.ADDED
+
+    fun saveMyListOrder(context: Context, kind: XtreamKind, order: TitleOrder) =
+        prefs(context).edit { putString("my_list_order_$kind", order.name) }
 
     private fun prefs(context: Context) =
         context.getSharedPreferences("xtream", Context.MODE_PRIVATE)

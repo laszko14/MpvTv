@@ -56,6 +56,12 @@
             app:drawableStartCompat="@drawable/ic_main_series" />
 
         <TextView
+            android:id="@+id/smbCloudBtn"
+            style="@style/MainMenuItem"
+            android:text="@string/action_open_smb_cloud"
+            app:drawableStartCompat="@drawable/ic_main_cloud" />
+
+        <TextView
             android:id="@+id/filepickerBtn"
             style="@style/MainMenuItem"
             android:text="@string/main_files"

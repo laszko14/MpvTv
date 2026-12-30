@@ -39,6 +39,7 @@ import `is`.xyz.mpv.SidePanelMenu
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.FragmentTvBinding
 import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SmbSettingsDialog
 import `is`.xyz.mpv.xtream.XtreamAccountStore
@@ -413,8 +414,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
                 openNew(TvListStore.add(context, type, name, address))
             }
             TvListType.SMB ->
-                if (SmbAccountStore.load(context) == null)
-                    SmbSettingsDialog.show(context) { pickFile(type) }
+                if (SmbAccountStore.load(context, SmbComputer.HOME) == null)
+                    SmbSettingsDialog.show(context, SmbComputer.HOME) { pickFile(type) }
                 else
                     pickFile(type)
             TvListType.FILE -> pickFile(type)

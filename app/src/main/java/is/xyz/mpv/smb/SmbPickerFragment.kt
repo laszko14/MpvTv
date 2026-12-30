@@ -15,8 +15,11 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
 
-/** File picker for the configured computer. */
+/** File picker for a configured computer. */
 class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
+    /** Has to be set before anything else */
+    var computer = SmbComputer.HOME
+
     var filterPredicate: ((SmbPath) -> Boolean)? = null
         set(value) {
             field = value
@@ -37,7 +40,7 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
     override fun getParent(from: SmbPath) = if (from == getRoot()) from else from.parent
     override fun pathToString(path: SmbPath) = path.toUrl()
     override fun pathFromString(path: String) = SmbPath.fromUrl(path, true)
-    override fun getRoot() = SmbClient.root
+    override fun getRoot() = SmbClient.getRoot(computer)
     override fun getStorageKey(path: SmbPath) = path.toUrl()
 
     /** The first video that wasn't watched yet */
@@ -69,7 +72,7 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
         if (path == null || isLoading)
             return
         (activity as? AppCompatActivity)?.supportActionBar?.title =
-            path.name.ifEmpty { getString(R.string.action_open_smb) }
+            path.name.ifEmpty { getString(computer.title) }
         setSubtitle(listOf(path.share, path.path).filter { it.isNotEmpty() }
             .joinToString("/").replace("/", " / "))
     }
@@ -106,10 +109,10 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
         // fragments can't be changed in this callback, dialogs like this one are fine though
         with (AlertDialog.Builder(requireContext())) {
             setTitle(R.string.smb_error_title)
-            setMessage(describeError(requireContext(), error))
+            setMessage(describeError(requireContext(), computer, error))
             setPositiveButton(R.string.smb_retry) { _, _ -> refresh(mCurrentPath) }
             setNeutralButton(R.string.smb_change_settings) { _, _ ->
-                SmbSettingsDialog.show(requireContext()) { goToDir(getRoot()) }
+                SmbSettingsDialog.show(requireContext(), computer) { goToDir(getRoot()) }
             }
             setNegativeButton(R.string.dialog_cancel, null)
             show()
@@ -119,11 +122,11 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
     companion object {
         private const val TAG = "mpv"
 
-        fun describeError(context: Context, error: Throwable): String {
+        fun describeError(context: Context, computer: SmbComputer, error: Throwable): String {
             val status = generateSequence(error) { it.cause }.take(10)
                 .filterIsInstance<SMBApiException>().firstOrNull()?.status
             return when (status) {
-                null -> context.getString(R.string.smb_error_connect, error.message ?: error.toString())
+                null -> context.getString(computer.connectError, error.message ?: error.toString())
                 NtStatus.STATUS_LOGON_FAILURE -> context.getString(R.string.smb_error_login)
                 NtStatus.STATUS_BAD_NETWORK_NAME -> context.getString(R.string.smb_error_share)
                 NtStatus.STATUS_ACCESS_DENIED -> context.getString(R.string.smb_error_access)
