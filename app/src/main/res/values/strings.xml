@@ -202,7 +202,6 @@
 
     <!-- Network shares -->
     <string name="action_open_smb">Computer (SMB)</string>
-    <string name="smb_settings_title">Computer (SMB)</string>
     <string name="smb_settings_summary">Address, user name, password and network shares</string>
     <string name="smb_host">Computer address</string>
     <string name="smb_host_hint">e.g. 192.168.1.10</string>
@@ -221,6 +220,11 @@
     <string name="smb_error_share">There is no share with this name on the computer.</string>
     <string name="smb_error_access">This user has no access to this folder.</string>
     <string name="smb_error_other">The computer reported an error: %s</string>
+    <string name="action_open_smb_cloud">Computer (Cloud)</string>
+    <string name="smb_cloud_settings_summary">Computer in another network, reached through Tailscale</string>
+    <string name="smb_cloud_host_hint">Tailscale address, e.g. 100.64.0.10</string>
+    <string name="smb_cloud_not_configured">Here you can watch videos from a computer that is in another network. Turn on Tailscale with the same account on this TV and on that computer. Then enter the Tailscale address of the computer (it starts with 100.), user name, password and share name.</string>
+    <string name="smb_cloud_error_connect">Can\'t connect to the computer. Check that it is turned on, that Tailscale is connected both there and on this TV, and that the address is correct.\n\n%s</string>
 
     <!-- Watch progress in the file list -->
     <string name="watch_done">Watched</string>

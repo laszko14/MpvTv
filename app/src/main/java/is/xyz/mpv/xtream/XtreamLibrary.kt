@@ -6,10 +6,17 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 
 enum class TitleOrder(@param:StringRes val label: Int) {
+    /** Only for My List */
+    WATCHED(R.string.order_watched),
     ADDED(R.string.order_added),
     RATING(R.string.order_rating),
     YEAR(R.string.order_year),
-    NAME(R.string.order_name),
+    NAME(R.string.order_name);
+
+    companion object {
+        /** Those for everything but My List */
+        val GENERAL = entries - WATCHED
+    }
 }
 
 enum class YearRange(@param:StringRes val label: Int, val years: IntRange) {
@@ -74,15 +81,19 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
 
     /**
      * What the user has put on their list, where [TitleOrder.ADDED] means added to that list.
-     * Series that were watched come before that, the last one first.
+     * With [TitleOrder.WATCHED] that is the order of those that were never watched, they come last.
      */
     fun selectMyList(context: Context, kind: XtreamKind, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
         val folder = filter.folder?.let { id -> itemsByFolder[id].orEmpty().mapTo(mutableSetOf()) { it.id } }
         // the provider may have changed something since the title was added
         val list = MyList.list(context, kind).map { itemsById[it.id] ?: it }
             .filter { (folder == null || it.id in folder) && matches(it, filter) }
-        if (kind == XtreamKind.SERIES && order == TitleOrder.ADDED) {
-            val recent = XtreamAccountStore.loadRecentSeries(context).withIndex().associate { it.value to it.index }
+        if (order == TitleOrder.WATCHED) {
+            val ids = if (kind == XtreamKind.MOVIES)
+                WatchProgress.listWatched(context, XtreamUrl.MOVIE_PREFIX).mapNotNull { XtreamUrl.parse(it)?.id }
+            else
+                XtreamAccountStore.loadRecentSeries(context)
+            val recent = ids.withIndex().associate { it.value to it.index }
             return list.sortedBy { recent[it.id] ?: Int.MAX_VALUE }
         }
         return sort(list, order)
@@ -95,7 +106,7 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
 
     private fun sort(list: List<XtreamItem>, order: TitleOrder): List<XtreamItem> {
         return when (order) {
-            TitleOrder.ADDED -> list
+            TitleOrder.WATCHED, TitleOrder.ADDED -> list
             TitleOrder.RATING -> sortByRating(list)
             TitleOrder.YEAR -> list.sortedByDescending { getYear(it) }
             TitleOrder.NAME -> list.map { it to TitleName.toWords(it.name) }.sortedBy { it.second }.map { it.first }

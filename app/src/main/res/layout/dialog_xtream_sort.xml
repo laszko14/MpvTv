@@ -16,10 +16,11 @@
         android:paddingVertical="24dp">
 
         <TextView
+            android:id="@+id/title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="5dp"
-            android:text="@string/sort_title"
+            tools:text="@string/sort_title"
             android:textColor="#FFFFFF"
             android:textSize="22sp"
             android:textStyle="bold" />

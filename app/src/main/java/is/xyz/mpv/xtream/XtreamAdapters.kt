@@ -35,8 +35,14 @@ fun <T> RecyclerView.Adapter<*>.notifyChanges(old: List<T>, new: List<T>, id: (T
     notifyItemRangeChanged(0, new.size, Unit)
 }
 
-/** Row of buttons of which one is selected: genres or seasons. */
-class ChipAdapter(private val onClick: (Int) -> Unit) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
+/**
+ * Row of buttons of which one is selected: genres or seasons.
+ * @param onLongClick returns whether there is something to do for this one
+ */
+class ChipAdapter(
+    private val onLongClick: (Int) -> Boolean = { false },
+    private val onClick: (Int) -> Unit,
+) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
     private var names = emptyList<String>()
     var selected = -1
         private set
@@ -72,6 +78,9 @@ class ChipAdapter(private val onClick: (Int) -> Unit) : RecyclerView.Adapter<Xtr
         return XtreamViewHolder(view, view).also { holder ->
             view.setOnClickListener {
                 holder.bindingAdapterPosition.let { if (it != RecyclerView.NO_POSITION) onClick(it) }
+            }
+            view.setOnLongClickListener {
+                holder.bindingAdapterPosition.let { it != RecyclerView.NO_POSITION && onLongClick(it) }
             }
         }
     }

@@ -45,6 +45,15 @@ object WatchProgress {
             .sortedByDescending { getTime(it.value) }
             .map { it.key }
 
+    /** Videos that were started or finished, the last watched one first */
+    fun listWatched(context: Context, prefix: String): List<String> =
+        prefs(context).all.entries
+            .filter { it.key.startsWith(prefix) && (isListed(it.value) || isWatched(it.value)) }
+            .sortedByDescending { getTime(it.value) }
+            .map { it.key }
+
+    private fun isWatched(value: Any?) = (value as? String)?.let { parse(it) }?.done == true
+
     /** Whether [listStarted] has this video */
     fun isStarted(context: Context, path: String) = isListed(prefs(context).getString(path, null))
 

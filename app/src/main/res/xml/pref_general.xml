@@ -5,7 +5,13 @@
         android:key="smb_settings"
         app:iconSpaceReserved="false"
         android:summary="@string/smb_settings_summary"
-        android:title="@string/smb_settings_title" />
+        android:title="@string/action_open_smb" />
+
+    <Preference
+        android:key="smb_cloud_settings"
+        app:iconSpaceReserved="false"
+        android:summary="@string/smb_cloud_settings_summary"
+        android:title="@string/action_open_smb_cloud" />
 
     <EditTextPreference
         android:defaultValue="/sdcard"

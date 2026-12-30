@@ -1,6 +1,7 @@
 package `is`.xyz.mpv
 
 import `is`.xyz.mpv.preferences.PreferenceActivity
+import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbHomeFragment
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
@@ -24,7 +25,7 @@ import androidx.fragment.app.Fragment
 
 class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host,
     SmbHomeFragment.Host, TvFragment.Host {
-    private enum class Section { COMPUTER, TV, MOVIES, SERIES }
+    private enum class Section { COMPUTER, TV, MOVIES, SERIES, CLOUD }
 
     private lateinit var binding: FragmentMainScreenBinding
     private val smbHome
@@ -42,6 +43,10 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     /** null until it was opened */
     private val tv
         get() = childFragmentManager.findFragmentById(R.id.tvContainer) as? TvFragment
+
+    /** null unless it's open */
+    private val cloud
+        get() = childFragmentManager.findFragmentById(R.id.libraryContainer) as? SmbHomeFragment
 
     /** What is shown next to the menu */
     private var section = Section.COMPUTER
@@ -127,6 +132,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         binding.tvBtn.setOnClickListener { openTv() }
         binding.moviesBtn.setOnClickListener { openLibrary(XtreamKind.MOVIES) }
         binding.seriesBtn.setOnClickListener { openLibrary(XtreamKind.SERIES) }
+        binding.smbCloudBtn.setOnClickListener { openCloud() }
         binding.filepickerBtn.setOnClickListener { openPicker("file") }
         binding.settingsBtn.setOnClickListener {
             openedOwnScreen = true
@@ -143,6 +149,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         Section.TV -> binding.tvBtn
         Section.MOVIES -> binding.moviesBtn
         Section.SERIES -> binding.seriesBtn
+        Section.CLOUD -> binding.smbCloudBtn
     }
 
     private fun showSection(new: Section) {
@@ -154,7 +161,12 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             binding.menu.isVisible = true
         binding.smbContainer.isVisible = new == Section.COMPUTER
         binding.tvContainer.isVisible = new == Section.TV
-        binding.libraryContainer.isVisible = new == Section.MOVIES || new == Section.SERIES
+        binding.libraryContainer.isVisible =
+            new == Section.MOVIES || new == Section.SERIES || new == Section.CLOUD
+        // it would keep trying to connect
+        if (new != Section.CLOUD) {
+            cloud?.let { childFragmentManager.beginTransaction().remove(it).commitNow() }
+        }
         tv?.setActive(new == Section.TV)
     }
 
@@ -167,6 +179,18 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         }
         childFragmentManager.beginTransaction()
             .replace(R.id.libraryContainer, XtreamLibraryFragment.newInstance(kind))
+            .commitNow()
+    }
+
+    /** The computer in another network. It's connected to only while this is open. */
+    private fun openCloud() {
+        showSection(Section.CLOUD)
+        cloud?.let {
+            it.takeFocus()
+            return
+        }
+        childFragmentManager.beginTransaction()
+            .replace(R.id.libraryContainer, SmbHomeFragment.newInstance(SmbComputer.CLOUD))
             .commitNow()
     }
 
@@ -246,10 +270,16 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         playFile(file.toUrl())
     }
 
-    override fun canSmbTakeFocus() = section == Section.COMPUTER && canTakeFocus()
+    private fun sectionOf(computer: SmbComputer) = when (computer) {
+        SmbComputer.HOME -> Section.COMPUTER
+        SmbComputer.CLOUD -> Section.CLOUD
+    }
 
-    override fun focusSmbButton() {
-        binding.smbBtn.requestFocus()
+    override fun canSmbTakeFocus(computer: SmbComputer) =
+        section == sectionOf(computer) && canTakeFocus()
+
+    override fun focusSmbButton(computer: SmbComputer) {
+        menuButton(sectionOf(computer)).requestFocus()
     }
 
     /** Moves the focus to the first folder or video. If they are still loading this happens later. */

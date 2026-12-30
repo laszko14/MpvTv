@@ -3,32 +3,37 @@ package `is`.xyz.mpv.smb
 import java.io.ByteArrayOutputStream
 
 /**
- * Location of a file or directory on the configured computer.
+ * Location of a file or directory on a configured computer.
  *
  * @param share name of the network share, empty for the list of all shares
  * @param path path inside the share, separated by '/', empty for the top of the share
  */
-data class SmbPath(val share: String, val path: String, val isDir: Boolean) {
+data class SmbPath(
+    val computer: SmbComputer,
+    val share: String,
+    val path: String,
+    val isDir: Boolean,
+) {
     val name: String
         get() = if (path.isEmpty()) share else path.substringAfterLast('/')
 
     val parent: SmbPath
         get() = when {
-            path.isEmpty() -> ROOT
-            else -> SmbPath(share, path.substringBeforeLast('/', ""), true)
+            path.isEmpty() -> root(computer)
+            else -> SmbPath(computer, share, path.substringBeforeLast('/', ""), true)
         }
 
     fun child(name: String, isDir: Boolean) = when {
-        share.isEmpty() -> SmbPath(name, "", isDir)
-        path.isEmpty() -> SmbPath(share, name, isDir)
-        else -> SmbPath(share, "$path/$name", isDir)
+        share.isEmpty() -> SmbPath(computer, name, "", isDir)
+        path.isEmpty() -> SmbPath(computer, share, name, isDir)
+        else -> SmbPath(computer, share, "$path/$name", isDir)
     }
 
     /** URL that can be given to mpv. Consists only of ASCII characters. */
     fun toUrl(): String {
         if (share.isEmpty())
-            return PREFIX
-        return PREFIX + encode(share) + (if (path.isEmpty()) "" else "/" + encode(path))
+            return PREFIX + computer.urlPrefix
+        return PREFIX + computer.urlPrefix + encode(share) + (if (path.isEmpty()) "" else "/" + encode(path))
     }
 
     companion object {
@@ -36,14 +41,19 @@ data class SmbPath(val share: String, val path: String, val isDir: Boolean) {
         const val PROTOCOL = "smbj"
         const val PREFIX = "$PROTOCOL://"
 
-        val ROOT = SmbPath("", "", true)
+        /** The list of all shares */
+        fun root(computer: SmbComputer) = SmbPath(computer, "", "", true)
 
         fun isSmbUrl(url: String) = url.startsWith(PREFIX)
 
         fun fromUrl(url: String, isDir: Boolean): SmbPath {
             require(isSmbUrl(url)) { "not an SMB URL" }
-            val parts = url.removePrefix(PREFIX).trim('/').split('/', limit = 2)
-            return SmbPath(decode(parts[0]), decode(parts.getOrElse(1) { "" }), isDir)
+            val location = url.removePrefix(PREFIX)
+            val computer = SmbComputer.entries.find {
+                it.urlPrefix.isNotEmpty() && location.startsWith(it.urlPrefix)
+            } ?: SmbComputer.HOME
+            val parts = location.removePrefix(computer.urlPrefix).trim('/').split('/', limit = 2)
+            return SmbPath(computer, decode(parts[0]), decode(parts.getOrElse(1) { "" }), isDir)
         }
 
         private const val UNRESERVED =
