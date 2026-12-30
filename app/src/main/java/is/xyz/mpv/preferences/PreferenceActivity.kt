@@ -8,15 +8,19 @@ import android.view.MenuItem
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentManager
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
+import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.color.DynamicColors
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.capture.AssistantButton
 import `is`.xyz.mpv.cda.CdaAccountDialog
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbSettingsDialog
@@ -137,6 +141,45 @@ class PreferenceActivity : AppCompatActivity(),
                 }
                 true
             }
+            findPreference<SwitchPreferenceCompat>(AssistantButton.PREFERENCE)?.setOnPreferenceChangeListener { _, isOn ->
+                if (isOn as Boolean) {
+                    askForAssistantButton()
+                    // only once it works
+                    false
+                } else {
+                    AssistantButton.turnOff()
+                    true
+                }
+            }
+        }
+
+        private fun askForAssistantButton() {
+            AlertDialog.Builder(requireContext())
+                .setTitle(R.string.assistant_button)
+                .setMessage(R.string.assistant_button_message)
+                .setPositiveButton(R.string.dialog_next) { _, _ ->
+                    val preferences = PreferenceManager.getDefaultSharedPreferences(requireContext())
+                    AssistantButton.turnOn { result ->
+                        val isOn = result == AssistantButton.Result.OK
+                        // this screen may be gone by now
+                        if (isOn)
+                            preferences.edit { putBoolean(AssistantButton.PREFERENCE, true) }
+                        if (!isAdded)
+                            return@turnOn
+                        findPreference<SwitchPreferenceCompat>(AssistantButton.PREFERENCE)?.isChecked = isOn
+                        AlertDialog.Builder(requireContext())
+                            .setTitle(R.string.assistant_button)
+                            .setMessage(when (result) {
+                                AssistantButton.Result.OK -> R.string.assistant_button_ready
+                                AssistantButton.Result.NOT_ALLOWED -> R.string.assistant_button_refused
+                                AssistantButton.Result.NO_CONNECTION -> R.string.assistant_button_no_debugging
+                            })
+                            .setPositiveButton(R.string.dialog_ok, null)
+                            .show()
+                    }
+                }
+                .setNegativeButton(R.string.dialog_cancel, null)
+                .show()
         }
     }
 
