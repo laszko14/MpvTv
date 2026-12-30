@@ -32,10 +32,18 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
     private val series = LinkedHashMap<String, MutableList<XtreamItem>>()
     private val episodes = mutableMapOf<String, List<Episode>>()
     private val durations = mutableMapOf<String, Long>()
+    private val itemsByVideo = mutableMapOf<CdaUrl, XtreamItem>()
+    private val itemsById: Map<Pair<XtreamKind, String>, XtreamItem>
 
     /** Titles by the name of the folder. The same title can be in several of them. */
     fun getItems(kind: XtreamKind): Map<String, List<XtreamItem>> =
         if (kind == XtreamKind.MOVIES) movies else series
+
+    /** @return null if there is no such title anymore */
+    fun getItem(kind: XtreamKind, id: String): XtreamItem? = itemsById[kind to id]
+
+    /** The movie, or the series that this is an episode of */
+    fun getItem(url: CdaUrl): XtreamItem? = itemsByVideo[url]
 
     fun getDuration(item: XtreamItem) = durations[item.id] ?: 0
 
@@ -59,6 +67,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
         }
         addSeries(parts)
         addMovies(movieVideos)
+        itemsById = (movies.values + series.values).flatten().associateBy { it.kind to it.id }
     }
 
     private fun addSeriesFolder(folder: CdaFolder, folderName: String, number: Int?,
@@ -131,6 +140,8 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
             val item = XtreamItem(XtreamKind.SERIES, ID_PREFIX + key.replace(',', '_'), first.name, null, "",
                 0, list.maxOf { getAdded(it.video) }, "", 0, first.otherName)
             episodes[item.id] = list
+            for (part in group)
+                part.episodes.forEach { itemsByVideo[it.video.url] = item }
             for (folder in group.map { it.folder }.distinct())
                 series.getOrPut(folder) { mutableListOf() }.add(item)
         }
@@ -152,6 +163,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
         for ((folder, video) in videos) {
             val item = byVideo.getValue(video.url)
             val list = movies.getOrPut(folder) { mutableListOf() }
+            itemsByVideo[video.url] = item
             if (item !in list)
                 list.add(item)
         }

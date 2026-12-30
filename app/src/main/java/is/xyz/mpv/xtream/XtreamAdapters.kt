@@ -140,17 +140,8 @@ class CoverAdapter(
     }
 
     override fun onBindViewHolder(holder: XtreamViewHolder<XtreamCoverItemBinding>, position: Int) {
-        val item = items[position]
-        with (holder.binding) {
-            name.text = item.name
-            // seen while there is no picture
-            placeholder.text = item.name
-            cover.tag = null
-            loadCover(this, item)
-            root.setOnClickListener { onClick(item) }
-            root.setOnLongClickListener { onLongClick(item); true }
-        }
-        bindState(holder.binding, item)
+        holder.binding.cover.tag = null
+        bindState(holder.binding, items[position])
     }
 
     private fun loadCover(binding: XtreamCoverItemBinding, item: XtreamItem) {
@@ -163,6 +154,14 @@ class CoverAdapter(
     }
 
     private fun bindState(binding: XtreamCoverItemBinding, item: XtreamItem) {
+        with (binding) {
+            // the user can change the name
+            name.text = item.name
+            // seen while there is no picture
+            placeholder.text = item.name
+            root.setOnClickListener { onClick(item) }
+            root.setOnLongClickListener { onLongClick(item); true }
+        }
         val info = TitleStore.get(binding.root.context)[item]
         // the one from the provider may be missing
         loadCover(binding, item)
@@ -298,8 +297,14 @@ class EpisodeAdapter(
     }
 }
 
-/** Folders that can be checked. */
-class FolderAdapter(private val onClick: (XtreamCategory) -> Unit) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
+/**
+ * Folders that can be checked.
+ * @param onLongClick null if there is nothing else to do
+ */
+class FolderAdapter(
+    private val onLongClick: ((XtreamCategory) -> Unit)? = null,
+    private val onClick: (XtreamCategory) -> Unit,
+) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
     private var folders = emptyList<XtreamCategory>()
     private var checked = emptySet<String>()
 
@@ -307,6 +312,12 @@ class FolderAdapter(private val onClick: (XtreamCategory) -> Unit) : RecyclerVie
         this.folders = folders
         this.checked = checked
         notifyDataSetChanged()
+    }
+
+    /** Shows other names for the same folders. */
+    fun updateNames(folders: List<XtreamCategory>) {
+        this.folders = folders
+        notifyItemRangeChanged(0, folders.size, Unit)
     }
 
     fun updateChecked(checked: Set<String>) {
@@ -328,6 +339,7 @@ class FolderAdapter(private val onClick: (XtreamCategory) -> Unit) : RecyclerVie
             text = folder.name
             isSelected = folder.id in checked
             setOnClickListener { onClick(folder) }
+            onLongClick?.let { setOnLongClickListener { _ -> it(folder); true } }
         }
     }
 }

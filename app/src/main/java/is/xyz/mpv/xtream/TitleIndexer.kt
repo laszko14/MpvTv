@@ -86,6 +86,25 @@ object TitleIndexer {
         return store.getDetails(item)
     }
 
+    /**
+     * Looks up a title that the user has just named, even if it was unknown before.
+     * @return null if that isn't possible, a [TitleInfo.tmdbId] of 0 if there is no such title
+     */
+    fun lookUpNow(context: Context, item: XtreamItem): Pair<TitleInfo, TitleDetails?>? {
+        if (!TmdbClient.isAvailable || keyRefused)
+            return null
+        val store = TitleStore.get(context)
+        store.load()
+        if ((store[item]?.tmdbId ?: 0L) == 0L) {
+            try {
+                lookUp(context, store, item)
+            } catch (e: SQLException) {
+                Log.w(TAG, "Failed to save a title", e)
+            }
+        }
+        return store[item]?.let { it to store.getDetails(item) }
+    }
+
     /** The provider often knows more about a single movie than what is in the list. */
     private fun lookUpAtProvider(context: Context, item: XtreamItem): Pair<TitleInfo, TitleDetails>? {
         val provided = try {

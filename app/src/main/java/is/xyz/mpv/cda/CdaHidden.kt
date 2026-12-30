@@ -14,7 +14,7 @@ import org.json.JSONObject
  * This is kept apart from the list of videos, so updating that one doesn't bring them back.
  */
 object CdaHidden {
-    /** @param key see [XtreamItem.key], the ID of a movie depends on which one of its copies is used */
+    /** @param key see [XtreamItem.key], without a name from [CdaNames]. The ID of a movie depends on which one of its copies is used */
     data class Title(val id: String, val key: String) {
         fun matches(item: XtreamItem) = id == item.id || key == item.key
     }
@@ -33,12 +33,15 @@ object CdaHidden {
         }
     }
 
-    fun hide(context: Context, item: XtreamItem) =
-        save(context, item.kind, load(context, item.kind).filterNot { it.matches(item) } +
-                Title(item.id, item.key))
+    fun hide(context: Context, item: XtreamItem) {
+        // the user may have changed the name
+        val original = CdaCatalog.load(context).getItem(item.kind, item.id) ?: item
+        save(context, item.kind, load(context, item.kind).filterNot { it.matches(original) } +
+                Title(original.id, original.key))
+    }
 
     /**
-     * @param items everything there is
+     * @param items everything there is, as [CdaCatalog] has it
      * @param shown IDs of those that aren't hidden
      */
     fun setShown(context: Context, kind: XtreamKind, items: List<XtreamItem>, shown: Set<String>) {
@@ -52,7 +55,7 @@ object CdaHidden {
             save(context, kind, new)
     }
 
-    /** Leaves out what is hidden, and folders in which nothing is left. */
+    /** Leaves out what is hidden, and folders in which nothing is left. To be done before [CdaNames.apply]. */
     fun filter(folders: Map<String, List<XtreamItem>>, hidden: List<Title>): Map<String, List<XtreamItem>> {
         if (hidden.isEmpty())
             return folders

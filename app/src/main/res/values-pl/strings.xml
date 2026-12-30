@@ -484,6 +484,14 @@
     <string name="cda_no_titles">Nic tu jeszcze nie ma. Zaloguj się do CDA albo wybierz spis filmów.</string>
     <string name="cda_hide">Ukryj</string>
     <string name="cda_hide_done">Ukryto. Przywrócisz to przez ⋮ → Wybierz, co pokazywać.</string>
+    <string name="cda_rename">Zmień nazwę</string>
+    <string name="cda_rename_series">Zmień nazwę serialu</string>
+    <string name="cda_rename_name">Poprawny tytuł</string>
+    <string name="cda_rename_year_hint">Niekonieczny, ale pomaga znaleźć właściwy tytuł</string>
+    <string name="cda_rename_reset">Nazwa z CDA</string>
+    <string name="cda_rename_found">Rozpoznano: %s</string>
+    <string name="cda_rename_unknown">Nazwa zapisana, ale nie znaleziono takiego tytułu. Sprawdź pisownię i rok.</string>
+    <string name="cda_rename_later">Nazwa zapisana. Nie udało się teraz pobrać okładki i opisu.</string>
     <string name="cda_choose_titles">Wybierz, co pokazywać</string>
     <string name="cda_all_hidden">Wszystko jest tu ukryte.</string>
     <string name="cda_specials">Dodatki</string>
