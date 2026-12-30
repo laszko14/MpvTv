@@ -61,13 +61,15 @@ class ChipAdapter(
         notifyChanges(old, names) { it }
     }
 
+    /** @param position -1 for none */
     fun select(position: Int) {
         val old = selected
         selected = position
         // a payload keeps the views, and with them the focus
-        if (old in names.indices)
-            notifyItemChanged(old, Unit)
-        notifyItemChanged(position, Unit)
+        for (changed in setOf(old, position)) {
+            if (changed in names.indices)
+                notifyItemChanged(changed, Unit)
+        }
     }
 
     override fun getItemCount() = names.size
@@ -216,6 +218,8 @@ class ShelfAdapter(
     private val getUrl: (XtreamItem) -> String?,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamShelfItemBinding>>() {
     private var shelves = emptyList<Shelf>()
+    /** Only for measuring, see [updateHeight] */
+    private var sample: XtreamCoverItemBinding? = null
     private val coverPool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 20) }
 
     fun update(shelves: List<Shelf>) {
@@ -246,6 +250,32 @@ class ShelfAdapter(
             onBindViewHolder(holder, position)
         else
             (holder.binding.list.adapter as CoverAdapter).update(shelves[position].items)
+        updateHeight(holder.binding.list, shelves[position].items)
+    }
+
+    /**
+     * Makes room for the longest name on the shelf. The list itself only knows the items that are in view,
+     * so it would cut off longer names further right.
+     */
+    private fun updateHeight(list: RecyclerView, items: List<XtreamItem>) {
+        val sample = sample ?: XtreamCoverItemBinding.inflate(LayoutInflater.from(list.context), list, false)
+            .also { sample = it }
+        val nameParams = sample.name.layoutParams as ViewGroup.MarginLayoutParams
+        val width = list.resources.getDimensionPixelSize(R.dimen.shelf_cover_width)
+        val nameWidth = View.MeasureSpec.makeMeasureSpec(
+            width - nameParams.leftMargin - nameParams.rightMargin, View.MeasureSpec.EXACTLY)
+        val longest = items.maxByOrNull {
+            sample.name.text = it.name
+            sample.name.measure(nameWidth, View.MeasureSpec.UNSPECIFIED)
+            sample.name.measuredHeight
+        } ?: return
+        sample.name.text = longest.name
+        sample.root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.UNSPECIFIED)
+        val height = sample.root.measuredHeight +
+                (sample.root.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+        if (list.minimumHeight != height)
+            list.minimumHeight = height
     }
 
     override fun onBindViewHolder(holder: XtreamViewHolder<XtreamShelfItemBinding>, position: Int) {

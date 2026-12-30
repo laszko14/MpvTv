@@ -294,7 +294,7 @@
     <string name="user_folder_new">Nowy folder</string>
     <string name="user_folder_name">Nazwa folderu</string>
     <string name="user_folder_position">Gdzie ma być folder?</string>
-    <string name="user_folder_first">Na początku, przed kategoriami</string>
+    <string name="user_folder_first">Na początku</string>
     <string name="user_folder_after">Za: %s</string>
     <string name="user_folder_titles">Wybierz tytuły</string>
     <string name="user_folder_rename">Zmień nazwę folderu</string>
@@ -453,6 +453,10 @@
     <string name="tv_error_archive">Nie udało się włączyć tego programu z archiwum. Spróbuj ponownie przyciskiem OK albo wybierz inny.</string>
     <string name="tv_favorite_add">Dodaj do ulubionych</string>
     <string name="tv_favorite_remove">Usuń z ulubionych</string>
+    <string name="tv_sort">Zmień kolejność kanałów</string>
+    <string name="tv_sort_held">OK upuść  •  ▲ ▼ przesuń kanał  •  Wstecz zakończ</string>
+    <string name="tv_sort_pick">OK chwyć kanał  •  ▲ ▼ wybierz  •  Wstecz zakończ</string>
+    <string name="tv_sort_reset">Przywróć kolejność kanałów</string>
     <string name="tv_today">Dziś</string>
     <string name="tv_yesterday">Wczoraj</string>
     <string name="tv_hours">%1$d godz. %2$d min</string>

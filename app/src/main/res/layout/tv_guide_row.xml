@@ -9,6 +9,7 @@
     android:clickable="true"
     android:defaultFocusHighlightEnabled="false"
     android:focusable="true"
+    android:foreground="@drawable/fg_tv_held"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     tools:background="@color/tv_background">

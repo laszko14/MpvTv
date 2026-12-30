@@ -28,6 +28,7 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
+import `is`.xyz.mpv.CenterLinearLayoutManager
 import `is`.xyz.mpv.FilePickerActivity
 import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.MenuPage
@@ -107,6 +108,10 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     private var group: String? = null
     private var favorites = emptyList<String>()
     private var isGuideLoading = false
+    /** Whether the user is changing the order of the channels */
+    private var isSorting = false
+    /** Whether that isn't saved yet */
+    private var hasMoved = false
     /** to open the choice of groups by itself only once */
     private var askedForGroups = false
 
@@ -159,14 +164,14 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         drawerAdapter = TvDrawerAdapter(::onDrawerKey)
         channelAdapter = TvChannelAdapter(schedule::get, ::onListFocus, ::onListClick, ::onListKey)
         with (binding) {
-            guide.layoutManager = FocusLinearLayoutManager(requireContext())
+            guide.layoutManager = CenterLinearLayoutManager(requireContext())
             guide.adapter = guideAdapter
             guide.itemAnimator = null
             guide.setHasFixedSize(true)
             drawer.layoutManager = FocusLinearLayoutManager(requireContext())
             drawer.adapter = drawerAdapter
             drawer.itemAnimator = null
-            channelList.layoutManager = FocusLinearLayoutManager(requireContext())
+            channelList.layoutManager = CenterLinearLayoutManager(requireContext())
             channelList.adapter = channelAdapter
             channelList.itemAnimator = null
             times.window = window
@@ -204,6 +209,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     }
 
     override fun onPause() {
+        finishSorting()
         savedPosition = seekTarget ?: player.position
         seekTarget = null
         handler.removeCallbacksAndMessages(null)
@@ -234,6 +240,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
                 tick()
             }
         } else {
+            finishSorting()
             stopChannel()
             setDrawerOpen(false)
             handler.removeCallbacksAndMessages(null)
@@ -262,6 +269,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     /** @param refresh whether to ask the provider in any case */
     private fun open(new: TvList, refresh: Boolean = false) {
         val context = requireContext()
+        finishSorting()
         if (new.id != list?.id) {
             source = null
             group = TvListStore.loadLastGroup(context, new)
@@ -327,10 +335,10 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         val hidden = TvListStore.loadHiddenGroups(requireContext(), list)
         if (new === source && hidden == hiddenGroups && state == State.CONTENT)
             return
+        finishSorting()
         source = new
         hiddenGroups = hidden
-        playlist = if (hidden.isEmpty()) new else
-            TvPlaylist(new.groups.filter { it.id !in hidden }, new.channels.filter { it.group !in hidden })
+        updatePlaylist()
         favorites = TvListStore.loadFavorites(requireContext(), list)
         if (playlist.channels.isEmpty()) {
             if (new.channels.isEmpty())
@@ -347,6 +355,13 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         showGroup(group, key)
         showState(State.CONTENT)
         updateDrawer()
+    }
+
+    private fun updatePlaylist() {
+        val source = source ?: return
+        val channels = TvOrder.arrange(source.channels, TvListStore.loadOrder(requireContext(), list ?: return))
+        playlist = TvPlaylist(source.groups.filter { it.id !in hiddenGroups },
+            channels.filter { it.group !in hiddenGroups })
     }
 
     private fun getChannels(group: String?): List<TvChannel> = when (group) {
@@ -375,13 +390,10 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         updateGuide()
     }
 
-    private fun scrollGuide(position: Int) {
-        val rowHeight = resources.getDimensionPixelSize(R.dimen.tv_row_height) +
-                resources.getDimensionPixelSize(R.dimen.tv_row_gap)
-        // leave some of the previous rows visible
-        (binding.guide.layoutManager as FocusLinearLayoutManager)
-            .scrollToPositionWithOffset(position, minOf(position, ROWS_BEFORE) * rowHeight)
-    }
+    private fun scrollGuide(position: Int) =
+        (binding.guide.layoutManager as CenterLinearLayoutManager).scrollToCenter(position,
+            resources.getDimensionPixelSize(R.dimen.tv_row_height),
+            resources.getDimensionPixelSize(R.dimen.tv_row_gap))
 
     private fun loadGuide(force: Boolean) {
         val list = list ?: return
@@ -478,9 +490,11 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         }
         menu.show()
         menu.openPage {
-            MenuPage(list.getTitle(context), listOf(
+            MenuPage(list.getTitle(context), listOfNotNull(
                 action(R.string.tv_visible_groups) { chooseGroups() },
                 action(R.string.tv_refresh) { open(list, true) },
+                action(R.string.tv_sort_reset) { resetOrder() }
+                    .takeIf { TvListStore.loadOrder(context, list).isNotEmpty() },
                 action(R.string.tv_guide_address) {
                     TvDialogs.askForGuide(context, list.guideAddress) {
                         update(list.copy(guideAddress = it))
@@ -686,6 +700,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         when {
             binding.channelPanel.isVisible -> closeChannelList()
             isFullscreen -> setFullscreen(false)
+            isSorting -> finishSorting()
             binding.drawer.hasFocus() -> host.focusTvButton()
             binding.browser.hasFocus() -> openDrawer()
             else -> return false
@@ -711,6 +726,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     override fun onFocus(position: Int) = updateInfo()
 
     override fun onClick(position: Int) {
+        if (isSorting)
+            return hold(position, !guideAdapter.isHeld)
         val channel = guideAdapter.channels.getOrNull(position) ?: return
         val hasFailed = player.state == TvPlayer.State.FAILED || player.state == TvPlayer.State.BUSY
         if (channel.key == playing?.key && !hasFailed)
@@ -720,12 +737,103 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     }
 
     override fun onLongClick(position: Int) {
+        if (isSorting)
+            return onClick(position)
         val channel = guideAdapter.channels.getOrNull(position) ?: return
-        if (channel.archive == null)
-            return toggleFavorite(channel)
+        val archive = { openArchive(channel, guideAdapter.channels, getGroupName(group)) }
         val dialog = TvDialogs.showChannel(requireContext(), channel, channel.key in favorites,
-            { openArchive(channel, guideAdapter.channels, getGroupName(group)) }, { toggleFavorite(channel) })
+            archive.takeIf { channel.archive != null }, { toggleFavorite(channel) }, { startSorting(channel) })
         keepDialog(dialog)
+    }
+
+    // Order of the channels
+
+    private fun startSorting(channel: TvChannel) {
+        // the list may have been refreshed in the meantime
+        val position = guideAdapter.channels.indexOfFirst { it.key == channel.key }
+        if (position < 0 || state != State.CONTENT)
+            return
+        clearNumber()
+        isSorting = true
+        hold(position, true)
+        binding.sortHint.isVisible = true
+    }
+
+    /** @param held whether the arrows move this channel or go to another one */
+    private fun hold(position: Int, held: Boolean) {
+        if (held)
+            guideAdapter.select(position)
+        guideAdapter.hold(held)
+        binding.sortHint.setText(if (held) R.string.tv_sort_held else R.string.tv_sort_pick)
+        if (!held)
+            saveOrder()
+    }
+
+    private fun finishSorting() {
+        if (!isSorting)
+            return
+        isSorting = false
+        hold(guideAdapter.current, false)
+        binding.sortHint.isVisible = false
+    }
+
+    private fun saveOrder() {
+        val list = list ?: return
+        val source = source ?: return
+        if (!hasMoved)
+            return
+        hasMoved = false
+        val context = requireContext()
+        val keys = guideAdapter.channels.map { it.key }
+        if (group == FAVORITES) {
+            favorites = TvOrder.merge(favorites, keys)
+            TvListStore.saveFavorites(context, list, favorites)
+        } else {
+            val all = TvOrder.arrange(source.channels, TvListStore.loadOrder(context, list)).map { it.key }
+            TvListStore.saveOrder(context, list, TvOrder.merge(all, keys))
+            updatePlaylist()
+        }
+        updatePlayingFrom()
+    }
+
+    /** Goes back to the order of the provider. The favorites keep theirs. */
+    private fun resetOrder() {
+        TvListStore.saveOrder(requireContext(), list ?: return, emptyList())
+        updatePlaylist()
+        updatePlayingFrom()
+        if (state == State.CONTENT)
+            showGroup(group, currentChannel()?.key)
+    }
+
+    /** The next channel is the one that now comes next. */
+    private fun updatePlayingFrom() {
+        val keys = playingFrom.mapTo(HashSet()) { it.key }
+        for (group in setOf(group, playing?.group, null, FAVORITES)) {
+            val channels = getChannels(group)
+            if (channels.size == keys.size && channels.all { it.key in keys }) {
+                playingFrom = channels
+                return
+            }
+        }
+    }
+
+    private fun onSortKey(keyCode: Int, event: KeyEvent): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (!guideAdapter.isHeld)
+                    return false
+                if (event.action == KeyEvent.ACTION_DOWN &&
+                    guideAdapter.move(keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                    hasMoved = true
+                    scrollGuide(guideAdapter.current)
+                }
+            }
+            // these would leave the list
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_SEARCH -> {}
+            else -> return getDigit(keyCode) != null
+        }
+        return true
     }
 
     private fun toggleFavorite(channel: TvChannel) {
@@ -739,6 +847,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     }
 
     override fun onKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (isSorting)
+            return onSortKey(keyCode, event)
         val isDown = event.action == KeyEvent.ACTION_DOWN
         val digit = getDigit(keyCode)
         when {
@@ -1289,9 +1399,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             listTitle.text = playingTitle
             channelAdapter.set(playingFrom)
             val position = playingFrom.indexOfFirst { it.key == playing?.key }.coerceAtLeast(0)
-            val rowHeight = resources.getDimensionPixelSize(R.dimen.tv_list_row_height)
-            (channelList.layoutManager as FocusLinearLayoutManager)
-                .scrollToPositionWithOffset(position, minOf(position, ROWS_BEFORE) * rowHeight)
+            (channelList.layoutManager as CenterLinearLayoutManager)
+                .scrollToCenter(position, resources.getDimensionPixelSize(R.dimen.tv_list_row_height))
             channelList.doOnLayout {
                 channelList.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
             }
@@ -1372,7 +1481,6 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         private const val ZAP_DELAY = 600L
         private const val NUMBER_DELAY = 1800L
         private const val MAX_DIGITS = 5
-        private const val ROWS_BEFORE = 3
 
         private const val SEEK_STEP = 30_000L
         private const val SEEK_DELAY = 600L

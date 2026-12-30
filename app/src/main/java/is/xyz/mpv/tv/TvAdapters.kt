@@ -66,6 +66,28 @@ internal class TvGuideAdapter(private val host: Host) : RecyclerView.Adapter<TvV
     var current = 0
         private set
 
+    /** Whether the current channel is being moved */
+    var isHeld = false
+        private set
+
+    fun hold(held: Boolean) {
+        isHeld = held
+        update()
+    }
+
+    /** Moves the current channel by one place. */
+    fun move(down: Boolean): Boolean {
+        val from = current
+        val to = if (down) from + 1 else from - 1
+        if (from !in channels.indices || to !in channels.indices)
+            return false
+        channels = channels.toMutableList().apply { add(to, removeAt(from)) }
+        current = to
+        notifyItemMoved(from, to)
+        update()
+        return true
+    }
+
     fun set(channels: List<TvChannel>, current: Int, favorites: Collection<String>) {
         this.channels = channels
         this.current = current
@@ -122,7 +144,6 @@ internal class TvGuideAdapter(private val host: Host) : RecyclerView.Adapter<TvV
     override fun onBindViewHolder(holder: TvViewHolder<TvGuideRowBinding>, position: Int) {
         val channel = channels[position]
         with (holder.binding) {
-            number.text = (position + 1).toString()
             name.text = channel.name
             showLogo(logo, logoText, channel)
         }
@@ -139,6 +160,8 @@ internal class TvGuideAdapter(private val host: Host) : RecyclerView.Adapter<TvV
     private fun bindState(holder: TvViewHolder<TvGuideRowBinding>, position: Int) {
         val channel = channels[position]
         with (holder.binding) {
+            number.text = (position + 1).toString()
+            root.isActivated = isHeld && position == current
             favorite.isVisible = channel.key in favorites
             archive.isVisible = channel.archive != null
             playing.visibility =
