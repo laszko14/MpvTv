@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
@@ -15,10 +16,12 @@ import `is`.xyz.mpv.databinding.DialogXtreamSortBinding
 /**
  * Panel with the order and filters. Changes take effect right away.
  * @param folders those that can be chosen from
+ * @param addedLabel what [TitleOrder.ADDED] means for the list that is shown
  */
 class XtreamSortDialog(
     context: Context,
     private val folders: List<XtreamCategory>,
+    @param:StringRes private val addedLabel: Int,
     private var order: TitleOrder,
     private var filter: TitleFilter,
     private val onChange: (TitleOrder, TitleFilter) -> Unit,
@@ -32,7 +35,9 @@ class XtreamSortDialog(
         window?.setGravity(Gravity.END)
 
         with (binding) {
-            addChoices(orders, TitleOrder.entries.map { it to context.getString(it.label) }, order) { order = it }
+            addChoices(orders, TitleOrder.entries.map {
+                it to context.getString(if (it == TitleOrder.ADDED) addedLabel else it.label)
+            }, order) { order = it }
             addChoices(ratings, RATINGS.map {
                 it to if (it == 0) context.getString(R.string.filter_rating_any)
                     else context.getString(R.string.filter_rating_min, it)

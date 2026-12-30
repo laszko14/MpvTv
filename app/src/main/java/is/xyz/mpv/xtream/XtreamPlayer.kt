@@ -38,8 +38,23 @@ object XtreamPlayer {
         val listAction = (if (listed) R.string.my_list_remove else R.string.my_list_add) to
                 { MyList.set(context, item, !listed) }
         val url = getUrl(item)
-        showMenu(context, item.name,
-            listOf(listAction) + (if (url != null) watchActions(context, url) else emptyList()), onChanged)
+        val actions = mutableListOf(listAction)
+        if (isStarted(context, item))
+            actions.add(R.string.library_continue_remove to { removeStarted(context, item) })
+        if (url != null)
+            actions.addAll(watchActions(context, url))
+        showMenu(context, item.name, actions, onChanged)
+    }
+
+    /** Whether the user can continue to watch this, see [XtreamLibrary.getStarted] */
+    private fun isStarted(context: Context, item: XtreamItem) = when (item.kind) {
+        XtreamKind.MOVIES -> getUrl(item)?.let { WatchProgress.isStarted(context, it.toString()) } == true
+        XtreamKind.SERIES -> item.id in XtreamAccountStore.loadStartedSeries(context)
+    }
+
+    private fun removeStarted(context: Context, item: XtreamItem) = when (item.kind) {
+        XtreamKind.MOVIES -> WatchProgress.removeStarted(context, getUrl(item).toString())
+        XtreamKind.SERIES -> XtreamAccountStore.removeStartedSeries(context, item.id)
     }
 
     /** Same menu as for files. */

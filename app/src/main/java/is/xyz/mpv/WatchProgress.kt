@@ -41,13 +41,30 @@ object WatchProgress {
     /** Videos that were started but not finished, the last watched one first */
     fun listStarted(context: Context, prefix: String): List<String> =
         prefs(context).all.entries
-            .filter { it.key.startsWith(prefix) }
-            .mapNotNull { (path, value) ->
-                val text = value as? String
-                if ((text?.let { parse(it) }?.position ?: 0) > 0) path to text!! else null
-            }
-            .sortedByDescending { it.second.substringAfterLast(';').toLongOrNull() ?: 0L }
-            .map { it.first }
+            .filter { it.key.startsWith(prefix) && isListed(it.value) }
+            .sortedByDescending { getTime(it.value) }
+            .map { it.key }
+
+    /** Whether [listStarted] has this video */
+    fun isStarted(context: Context, path: String) = isListed(prefs(context).getString(path, null))
+
+    /**
+     * Takes a video out of [listStarted] until it's played again. It can still be resumed.
+     * Such entries have no time, which also makes them the first ones to go if there are too many.
+     */
+    @Synchronized
+    fun removeStarted(context: Context, path: String) {
+        val prefs = prefs(context)
+        val entry = get(context, path) ?: return
+        prefs.edit().putString(path, format(entry, 0)).apply()
+    }
+
+    private fun isListed(value: Any?) =
+        getTime(value) > 0 && (parse(value as String)?.position ?: 0) > 0
+
+    /** When this was saved, 0 if unknown */
+    private fun getTime(value: Any?) =
+        (value as? String)?.substringAfterLast(';')?.toLongOrNull() ?: 0L
 
     @Synchronized
     fun save(context: Context, path: String, position: Long, duration: Long) {
@@ -83,9 +100,12 @@ object WatchProgress {
     private fun SharedPreferences.Editor.putEntry(prefs: SharedPreferences, path: String, entry: Entry) {
         if (!prefs.contains(path))
             oldestEntries(prefs).forEach { remove(it) }
-        val done = if (entry.done) 1 else 0
-        putString(path, "${entry.position};${entry.duration};$done;${System.currentTimeMillis()}")
+        putString(path, format(entry, System.currentTimeMillis()))
     }
+
+    /** Opposite of [parse] */
+    private fun format(entry: Entry, time: Long) =
+        "${entry.position};${entry.duration};${if (entry.done) 1 else 0};$time"
 
     private fun parse(value: String): Entry? {
         val parts = value.split(';')
@@ -104,7 +124,7 @@ object WatchProgress {
         if (all.size < MAX_ENTRIES)
             return emptyList()
         return all.entries
-            .sortedBy { (it.value as? String)?.substringAfterLast(';')?.toLongOrNull() ?: 0L }
+            .sortedBy { getTime(it.value) }
             .take(all.size - MAX_ENTRIES + 1)
             .map { it.key }
     }

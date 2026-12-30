@@ -10,7 +10,7 @@ import org.json.JSONObject
 
 /** Saves the [XtreamAccount] and which of its folders the user wants to see. */
 object XtreamAccountStore {
-    private const val MAX_RECENT_SERIES = 20
+    private const val MAX_RECENT_SERIES = 200
 
     fun load(context: Context): XtreamAccount? {
         val prefs = prefs(context)
@@ -67,8 +67,21 @@ object XtreamAccountStore {
 
     fun addRecentSeries(context: Context, id: String) {
         val list = (listOf(id) + (loadRecentSeries(context) - id)).take(MAX_RECENT_SERIES)
-        prefs(context).edit { putString("recent_series", list.joinToString(",")) }
+        prefs(context).edit {
+            putString("recent_series", list.joinToString(","))
+            putStringSet("hidden_series", loadHiddenSeries(context) - id)
+        }
     }
+
+    /** Like [loadRecentSeries], without those the user doesn't want to continue */
+    fun loadStartedSeries(context: Context) = loadRecentSeries(context) - loadHiddenSeries(context)
+
+    /** Takes a series out of [loadStartedSeries] until it's played again. */
+    fun removeStartedSeries(context: Context, id: String) =
+        prefs(context).edit { putStringSet("hidden_series", loadHiddenSeries(context) + id) }
+
+    private fun loadHiddenSeries(context: Context) =
+        prefs(context).getStringSet("hidden_series", null).orEmpty()
 
     /** In which order the user wants to see the titles */
     fun loadOrder(context: Context, kind: XtreamKind) = prefs(context).getString("order_$kind", null)
