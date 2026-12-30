@@ -445,8 +445,10 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     private fun showSortDialog() {
         val library = library ?: return
         val context = requireContext()
-        XtreamSortDialog(context, library.folders, XtreamAccountStore.loadOrder(context, kind), filter) {
-                order, filter ->
+        val addedLabel = if (tab == Tab.MyList && kind == XtreamKind.SERIES)
+            R.string.order_watched else R.string.order_added
+        XtreamSortDialog(context, library.folders, addedLabel,
+            XtreamAccountStore.loadOrder(context, kind), filter) { order, filter ->
             XtreamAccountStore.saveOrder(context, kind, order)
             this.filter = filter
             // the shelves have their own order

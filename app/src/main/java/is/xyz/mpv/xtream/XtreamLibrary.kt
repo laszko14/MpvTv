@@ -72,12 +72,19 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
         return if (order == TitleOrder.ADDED) list.sortedByDescending { it.added } else sort(list, order)
     }
 
-    /** What the user has put on their list, where [TitleOrder.ADDED] means added to that list */
+    /**
+     * What the user has put on their list, where [TitleOrder.ADDED] means added to that list.
+     * Series that were watched come before that, the last one first.
+     */
     fun selectMyList(context: Context, kind: XtreamKind, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
         val folder = filter.folder?.let { id -> itemsByFolder[id].orEmpty().mapTo(mutableSetOf()) { it.id } }
         // the provider may have changed something since the title was added
         val list = MyList.list(context, kind).map { itemsById[it.id] ?: it }
             .filter { (folder == null || it.id in folder) && matches(it, filter) }
+        if (kind == XtreamKind.SERIES && order == TitleOrder.ADDED) {
+            val recent = XtreamAccountStore.loadRecentSeries(context).withIndex().associate { it.value to it.index }
+            return list.sortedBy { recent[it.id] ?: Int.MAX_VALUE }
+        }
         return sort(list, order)
     }
 
@@ -108,7 +115,7 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
         val ids = if (kind == XtreamKind.MOVIES)
             WatchProgress.listStarted(context, XtreamUrl.MOVIE_PREFIX).mapNotNull { XtreamUrl.parse(it)?.id }
         else
-            XtreamAccountStore.loadRecentSeries(context)
+            XtreamAccountStore.loadStartedSeries(context)
         return ids.asSequence().distinct().mapNotNull { itemsById[it] }.take(count).toList()
     }
 
