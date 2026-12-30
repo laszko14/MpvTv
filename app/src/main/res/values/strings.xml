@@ -489,14 +489,32 @@
 
     <!-- Videos from cda.pl -->
     <string name="cda_title" translatable="false">CDA</string>
-    <string name="cda_no_list">Your folders from CDA will be here. Choose the .m3u8 file with the list of videos that was made on the phone. It has to contain the addresses of the pages, not the temporary links to files.</string>
+    <string name="cda_no_list">Your folders from CDA will be here. Log in to your account, or choose the .m3u8 file with the list of videos that was made on the phone. It has to contain the addresses of the pages, not the temporary links to files.</string>
     <string name="cda_choose">Choose list</string>
     <string name="cda_movies">Movies from CDA</string>
     <string name="cda_series">Series from CDA</string>
     <string name="cda_folders">Folders and choosing the list</string>
-    <string name="cda_no_titles">There is nothing here yet. Choose the list of videos, or read it again if it has changed.</string>
+    <string name="cda_no_titles">There is nothing here yet. Log in to CDA or choose the list of videos.</string>
     <string name="cda_specials">Specials</string>
     <string name="cda_episodes">Episodes %1$d–%2$d</string>
+    <string name="cda_account">CDA account</string>
+    <string name="cda_account_summary">User name and password, to update the list of your videos</string>
+    <string name="cda_account_user_hint">From cda.pl/name, not the e-mail address</string>
+    <string name="cda_account_remove">Remove account</string>
+    <string name="cda_account_saved">Saved. Now open Movies from CDA and choose ⋮ → Update CDA.</string>
+    <string name="cda_login">Log in to CDA</string>
+    <string name="cda_sync">Update CDA</string>
+    <string name="cda_sync_connecting">Connecting to CDA…</string>
+    <string name="cda_sync_folders">Updating the list: %1$d of %2$d folders</string>
+    <string name="cda_sync_done">List from CDA updated. New: %1$d, removed: %2$d</string>
+    <string name="cda_sync_no_changes">Nothing has changed on CDA.</string>
+    <string name="cda_sync_show">Show CDA page</string>
+    <string name="cda_sync_window">Log in or confirm what the page asks for. This window closes by itself. Back cancels.</string>
+    <string name="cda_sync_error_login">CDA didn’t accept the login. Check the user name and password. The old list stays.</string>
+    <string name="cda_sync_error_check">CDA wants to make sure that you are a human. Show the page and confirm it with the remote. The old list stays.</string>
+    <string name="cda_sync_error_connection">No connection to CDA, or it takes too long. Try again later. The old list stays.</string>
+    <string name="cda_sync_error_folders">No videos were found in the folders of this account. The old list stays.</string>
+    <string name="cda_sync_error_browser">The page of CDA can’t be opened. Update or enable “Android System WebView” on this device. The old list stays.</string>
     <string name="cda_refresh">Read list again</string>
     <string name="cda_loading">Reading the list…</string>
     <string name="cda_updated">Videos on the list: %d</string>

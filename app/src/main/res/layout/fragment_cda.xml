@@ -26,6 +26,11 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/accountBtn"
+            style="@style/TileButton"
+            android:text="@string/cda_login" />
+
+        <TextView
             android:id="@+id/refreshBtn"
             style="@style/TileButton"
             android:text="@string/cda_refresh"

@@ -13,6 +13,12 @@
         android:summary="@string/smb_cloud_settings_summary"
         android:title="@string/action_open_smb_cloud" />
 
+    <Preference
+        android:key="cda_account"
+        app:iconSpaceReserved="false"
+        android:summary="@string/cda_account_summary"
+        android:title="@string/cda_account" />
+
     <EditTextPreference
         android:defaultValue="/sdcard"
         android:key="default_file_manager_path"

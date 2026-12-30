@@ -8,6 +8,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
@@ -17,7 +18,11 @@ import androidx.recyclerview.widget.RecyclerView
 import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.cda.CdaAccountDialog
+import `is`.xyz.mpv.cda.CdaAccountStore
+import `is`.xyz.mpv.cda.CdaFolder
 import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.cda.CdaSync
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 
 /**
@@ -61,6 +66,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     private var folders: List<XtreamCategory>? = null
     /** null until loaded */
     private var library: XtreamLibrary? = null
+    /** What the library was made of, see [showCdaSync] */
+    private var cdaFolders: List<CdaFolder>? = null
     private var tabs = listOf<Tab>(Tab.Start)
     private var tab: Tab = Tab.Start
     private var filter = TitleFilter()
@@ -144,10 +151,16 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         library?.let { TitleIndexer.start(requireContext(), it.items) }
         refreshOutdated()
         handler.post(updateRunnable)
+        if (isCda) {
+            CdaSync.onChange = ::showCdaSync
+            showCdaSync()
+        }
     }
 
     override fun onPause() {
         handler.removeCallbacks(updateRunnable)
+        if (isCda)
+            CdaSync.onChange = null
         super.onPause()
     }
 
@@ -265,12 +278,40 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     }
 
     private fun showCdaMenu() {
-        with (AlertDialog.Builder(requireContext())) {
-            setItems(arrayOf(getString(R.string.cda_folders), getString(R.string.cda_refresh))) { _, which ->
-                if (which == 0) host.openCdaFolders() else loadLibrary(refresh = true)
+        val context = requireContext()
+        val hasAccount = CdaAccountStore.exists(context)
+        val source = CdaList.getSource(context)
+        val actions = mutableListOf<Pair<Int, () -> Unit>>()
+        if (hasAccount)
+            actions.add(R.string.cda_sync to { CdaSync.start(requireActivity() as AppCompatActivity) })
+        else if (source != null && source != CdaList.ACCOUNT)
+            actions.add(R.string.cda_refresh to { loadLibrary(refresh = true) })
+        actions.add((if (hasAccount) R.string.cda_account else R.string.cda_login) to {
+            CdaAccountDialog.show(context) {
+                activity?.let { CdaSync.start(it as AppCompatActivity) }
             }
+        })
+        actions.add(R.string.cda_folders to { host.openCdaFolders() })
+        with (AlertDialog.Builder(context)) {
+            setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }
             show()
         }
+    }
+
+    /** Shows how the update is going and what it has changed. */
+    private fun showCdaSync() {
+        updateSummary()
+        // still loading
+        val old = cdaFolders ?: return
+        val current = CdaList.load(requireContext())
+        if (current === old)
+            return
+        cdaFolders = current
+        val library = library
+        if (library == null || library.items.isEmpty())
+            loadLibrary()
+        else
+            refreshLibrary(readAgain = false)
     }
 
     private fun showMenu() {
@@ -336,9 +377,21 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         library = null
         showState(State.LOADING)
         updateSummary()
-        loader.load({ XtreamLibrary.load(context, source, kind, refresh) }) { result ->
-            result.onSuccess { new ->
+        cdaFolders = null
+        loader.load({
+            val list = if (isCda && !refresh) CdaList.load(context) else null
+            val new = XtreamLibrary.load(context, source, kind, refresh)
+            new to if (isCda) list ?: CdaList.load(context) else null
+        }) { result ->
+            result.onSuccess { (new, folders) ->
                 library = new
+                cdaFolders = folders
+                // it can have changed again by now
+                if (isCda)
+                    handler.post {
+                        if (isResumed)
+                            showCdaSync()
+                    }
                 TitleIndexer.start(context, new.items)
                 if (new.items.isEmpty()) {
                     tabAdapter.set(emptyList(), -1)
@@ -369,11 +422,15 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
 
     /** Looks for new titles while those from the last time are already shown. */
     private fun refreshOutdated() {
-        if (refreshing || library?.isOutdated != true)
-            return
+        if (!refreshing && library?.isOutdated == true)
+            refreshLibrary(readAgain = true)
+    }
+
+    /** @param readAgain see [XtreamLibrary.load] */
+    private fun refreshLibrary(readAgain: Boolean) {
         val context = requireContext().applicationContext
         refreshing = true
-        refresher.load({ XtreamLibrary.load(context, source, kind, refresh = true) }) { result ->
+        refresher.load({ XtreamLibrary.load(context, source, kind, readAgain) }) { result ->
             refreshing = false
             // if it fails the old list is still good, the next try is when this is opened again
             val new = result.getOrNull() ?: return@load
@@ -541,8 +598,10 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             is Tab.OfGenre -> getString(tab.genre.label)
         }
         val progress = TitleIndexer.progress
+        val sync = if (isCda) CdaSync.status else null
         with (binding) {
             summary.text = when {
+                sync != null -> sync
                 this@XtreamLibraryFragment.library == null -> ""
                 TitleIndexer.keyRefused -> getString(R.string.library_key_refused)
                 progress != null -> getString(R.string.library_indexing, progress.first, progress.second)

@@ -26,5 +26,9 @@ data class CdaUrl(val id: String) {
 /** @param duration in ms, 0 if unknown */
 data class CdaVideo(val url: CdaUrl, val title: String, val duration: Long)
 
-/** @param name unique */
-data class CdaFolder(val name: String, val videos: List<CdaVideo>)
+/**
+ * @param name unique
+ * @param key identifies the folder on the site, empty if the list is from a file
+ * @param count how many videos the site says there are, -1 if unknown
+ */
+data class CdaFolder(val name: String, val videos: List<CdaVideo>, val key: String = "", val count: Int = -1)

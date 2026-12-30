@@ -36,6 +36,10 @@
     </style>
 
     <!-- round button over the video -->
+    <style name="CdaWindow" parent="Theme.AppCompat.NoActionBar">
+        <item name="windowNoTitle">true</item>
+    </style>
+
     <style name="PlayerButton">
         <item name="android:layout_width">52dp</item>
         <item name="android:layout_height">52dp</item>

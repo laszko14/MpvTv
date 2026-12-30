@@ -10,12 +10,17 @@ import `is`.xyz.mpv.tv.TvChannels
 import org.json.JSONArray
 import org.json.JSONException
 
-/** The user's videos on cda.pl. They come from a file, of which a copy is kept in the app. */
+/** The user's videos on cda.pl. They come from the site or from a file, a copy is kept in the app. */
 object CdaList {
     private const val TAG = "mpv"
     private const val PREFS_NAME = "cda"
 
+    /** What [getSource] is if the list is from the site, see [CdaSync] */
+    const val ACCOUNT = "account"
+
     private var folders: List<CdaFolder>? = null
+    /** Also the empty ones */
+    private var allFolders = emptyList<CdaFolder>()
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -25,8 +30,18 @@ object CdaList {
     fun load(context: Context): List<CdaFolder> {
         folders?.let { return it }
         val saved = prefs(context).getString("folders", null)
-        return (if (saved == null) emptyList() else parse(saved)).also { folders = it }
+        allFolders = if (saved == null) emptyList() else parse(saved)
+        return removeEmpty(allFolders).also { folders = it }
     }
+
+    /** Like [load] but with folders in which there is nothing */
+    @Synchronized
+    fun loadAll(context: Context): List<CdaFolder> {
+        load(context)
+        return allFolders
+    }
+
+    private fun removeEmpty(all: List<CdaFolder>) = all.filter { it.videos.isNotEmpty() }
 
     /** Has to be called if the saved list was changed by something else. */
     @Synchronized
@@ -50,14 +65,20 @@ object CdaList {
             TvChannels.readSmb(context, source) { CdaListParser.parse(it) }
         else
             TvChannels.openFile(context, source).use { CdaListParser.parse(it) }
-        synchronized(this) {
-            prefs(context).edit {
-                putString("folders", format(new))
-                putString("source", source)
-            }
-            folders = new
-        }
+        save(context, new, source)
         return new
+    }
+
+    @Synchronized
+    fun save(context: Context, new: List<CdaFolder>, source: String) {
+        load(context)
+        if (new != allFolders)
+            folders = removeEmpty(new)
+        allFolders = new
+        prefs(context).edit {
+            putString("folders", format(new))
+            putString("source", source)
+        }
     }
 
     fun describeError(context: Context, source: String, error: Throwable): String = when {
@@ -73,7 +94,7 @@ object CdaList {
             val videos = JSONArray()
             for (video in folder.videos)
                 videos.put(JSONArray().put(video.url.id).put(video.title).put(video.duration))
-            array.put(JSONArray().put(folder.name).put(videos))
+            array.put(JSONArray().put(folder.name).put(videos).put(folder.key).put(folder.count))
         }
         return array.toString()
     }
@@ -87,7 +108,7 @@ object CdaList {
             CdaFolder(folder.getString(0), List(videos.length()) {
                 val video = videos.getJSONArray(it)
                 CdaVideo(CdaUrl(video.getString(0)), video.getString(1), video.getLong(2))
-            })
+            }, folder.optString(2), folder.optInt(3, -1))
         }
     } catch (e: JSONException) {
         Log.w(TAG, "Failed to read the list of videos", e)

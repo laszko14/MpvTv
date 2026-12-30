@@ -41,7 +41,7 @@ object BackupData {
         "tv" to "lists",
         "my_list" to null,
         "watch_progress" to null,
-        "cda" to null,
+        "cda" to "password",
         "cda_library" to null,
     )
 

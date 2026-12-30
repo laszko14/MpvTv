@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -63,8 +64,16 @@ class CdaFragment : Fragment(R.layout.fragment_cda) {
             list.setHasFixedSize(true)
             list.adapter = adapter
             chooseBtn.setOnClickListener { chooseSource() }
+            accountBtn.setOnClickListener {
+                CdaAccountDialog.show(requireContext()) {
+                    activity?.let { CdaSync.start(it as AppCompatActivity) }
+                }
+            }
             refreshBtn.setOnClickListener {
-                CdaList.getSource(requireContext())?.let { read(it) }
+                if (CdaAccountStore.exists(requireContext()))
+                    CdaSync.start(requireActivity() as AppCompatActivity)
+                else
+                    CdaList.getSource(requireContext())?.let { read(it) }
             }
         }
         val context = requireContext().applicationContext
@@ -80,13 +89,45 @@ class CdaFragment : Fragment(R.layout.fragment_cda) {
     override fun onResume() {
         super.onResume()
         adapter.updateProgress()
+        CdaSync.onChange = ::showSync
+        showSync()
+    }
+
+    override fun onPause() {
+        CdaSync.onChange = null
+        super.onPause()
+    }
+
+    /** Shows how the update is going and what it has changed. */
+    private fun showSync() {
+        val old = folders ?: return
+        val new = CdaList.load(requireContext())
+        if (new !== old) {
+            val hadFocus = binding.list.hasFocus()
+            show(new)
+            // the focused view is gone
+            if (hadFocus || host.canTakeFocus())
+                takeFocus()
+        }
+        showButtons()
+        showMessage(CdaSync.status
+            ?: if (new.isEmpty()) getString(R.string.cda_no_list) else null)
+    }
+
+    private fun showButtons() {
+        val context = requireContext()
+        val hasAccount = CdaAccountStore.exists(context)
+        binding.accountBtn.setText(if (hasAccount) R.string.cda_account else R.string.cda_login)
+        binding.refreshBtn.setText(if (hasAccount) R.string.cda_sync else R.string.cda_refresh)
+        val source = CdaList.getSource(context)
+        binding.refreshBtn.isVisible = hasAccount || (source != null && source != CdaList.ACCOUNT)
     }
 
     /** Moves the focus from the menu into this section. */
     fun takeFocus() {
         val current = folders ?: return
         if (current.isEmpty()) {
-            binding.chooseBtn.requestFocus()
+            binding.accountBtn.requestFocus()
             return
         }
         with (binding.list) {
@@ -99,8 +140,9 @@ class CdaFragment : Fragment(R.layout.fragment_cda) {
     private fun show(new: List<CdaFolder>) {
         folders = new
         adapter.set(new)
-        binding.refreshBtn.isVisible = CdaList.getSource(requireContext()) != null
-        showMessage(if (new.isEmpty()) getString(R.string.cda_no_list) else null)
+        showButtons()
+        showMessage(CdaSync.status
+            ?: if (new.isEmpty()) getString(R.string.cda_no_list) else null)
     }
 
     private fun showMessage(text: String?) {

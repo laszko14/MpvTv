@@ -191,7 +191,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
         /** @param refresh read the file again */
         private fun loadCda(context: Context, kind: XtreamKind, refresh: Boolean): XtreamLibrary {
             if (refresh)
-                CdaList.getSource(context)?.let { CdaList.read(context, it) }
+                CdaList.getSource(context)?.takeIf { it != CdaList.ACCOUNT }?.let { CdaList.read(context, it) }
             val store = TitleStore.get(context)
             store.load()
             val items = CdaCatalog.load(context).getItems(kind)

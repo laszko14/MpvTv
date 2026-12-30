@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.MenuItem
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -16,6 +17,7 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import com.google.android.material.color.DynamicColors
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.cda.CdaAccountDialog
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbSettingsDialog
 
@@ -127,6 +129,12 @@ class PreferenceActivity : AppCompatActivity(),
             }
             findPreference<Preference>("smb_cloud_settings")?.setOnPreferenceClickListener {
                 SmbSettingsDialog.show(requireContext(), SmbComputer.CLOUD)
+                true
+            }
+            findPreference<Preference>("cda_account")?.setOnPreferenceClickListener {
+                CdaAccountDialog.show(requireContext()) {
+                    context?.let { Toast.makeText(it, R.string.cda_account_saved, Toast.LENGTH_LONG).show() }
+                }
                 true
             }
         }

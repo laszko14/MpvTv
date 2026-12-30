@@ -476,14 +476,32 @@
     <string name="backup_image_note">Nie edytuj ani nie udostępniaj tego obrazka, są w nim Twoje ustawienia</string>
 
     <!-- Videos from cda.pl -->
-    <string name="cda_no_list">Tu będą Twoje foldery z CDA. Wybierz plik .m3u8 ze spisem filmów zrobionym na telefonie. Muszą w nim być adresy stron filmów, a nie tymczasowe linki do plików.</string>
+    <string name="cda_no_list">Tu będą Twoje foldery z CDA. Zaloguj się do swojego konta albo wybierz plik .m3u8 ze spisem filmów zrobionym na telefonie. Muszą w nim być adresy stron filmów, a nie tymczasowe linki do plików.</string>
     <string name="cda_choose">Wybierz spis</string>
     <string name="cda_movies">Filmy z CDA</string>
     <string name="cda_series">Seriale z CDA</string>
     <string name="cda_folders">Foldery i wybór spisu</string>
-    <string name="cda_no_titles">Nic tu jeszcze nie ma. Wybierz spis filmów albo wczytaj go ponownie, jeśli się zmienił.</string>
+    <string name="cda_no_titles">Nic tu jeszcze nie ma. Zaloguj się do CDA albo wybierz spis filmów.</string>
     <string name="cda_specials">Dodatki</string>
     <string name="cda_episodes">Odcinki %1$d–%2$d</string>
+    <string name="cda_account">Konto CDA</string>
+    <string name="cda_account_summary">Login i hasło, żeby aktualizować spis Twoich filmów</string>
+    <string name="cda_account_user_hint">Nazwa z adresu cda.pl/nazwa, nie e-mail</string>
+    <string name="cda_account_remove">Usuń konto</string>
+    <string name="cda_account_saved">Zapisane. Teraz wejdź w Filmy z CDA i wybierz ⋮ → Aktualizuj CDA.</string>
+    <string name="cda_login">Zaloguj do CDA</string>
+    <string name="cda_sync">Aktualizuj CDA</string>
+    <string name="cda_sync_connecting">Łączę z CDA…</string>
+    <string name="cda_sync_folders">Aktualizuję spis: foldery %1$d z %2$d</string>
+    <string name="cda_sync_done">Spis z CDA zaktualizowany. Nowe: %1$d, usunięte: %2$d</string>
+    <string name="cda_sync_no_changes">Na CDA nic się nie zmieniło.</string>
+    <string name="cda_sync_show">Pokaż stronę CDA</string>
+    <string name="cda_sync_window">Zaloguj się albo potwierdź to, o co prosi strona. Okno zamknie się samo. „Wstecz” przerywa.</string>
+    <string name="cda_sync_error_login">CDA nie przyjęło logowania. Sprawdź login i hasło. Stary spis zostaje.</string>
+    <string name="cda_sync_error_check">CDA chce sprawdzić, czy jesteś człowiekiem. Pokaż stronę i potwierdź to pilotem. Stary spis zostaje.</string>
+    <string name="cda_sync_error_connection">Nie ma połączenia z CDA albo trwa to za długo. Spróbuj później. Stary spis zostaje.</string>
+    <string name="cda_sync_error_folders">W folderach tego konta nie znaleziono filmów. Stary spis zostaje.</string>
+    <string name="cda_sync_error_browser">Nie można otworzyć strony CDA. Zaktualizuj albo włącz na tym urządzeniu „Android System WebView”. Stary spis zostaje.</string>
     <string name="cda_refresh">Wczytaj spis ponownie</string>
     <string name="cda_loading">Wczytuję spis…</string>
     <string name="cda_updated">Filmów w spisie: %d</string>
