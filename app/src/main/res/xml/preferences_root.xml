@@ -31,6 +31,11 @@
         app:icon="@drawable/round_settings_24"
         app:summary="@string/pref_header_advanced_summary"
         app:title="@string/pref_header_advanced" />
+    <Preference
+        app:fragment="is.xyz.mpv.preferences.BackupPreference"
+        app:icon="@drawable/round_save_24"
+        app:summary="@string/backup_summary"
+        app:title="@string/backup_title" />
 
     <Preference
         app:icon="@drawable/round_info_24"

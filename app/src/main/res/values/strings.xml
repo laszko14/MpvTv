@@ -463,4 +463,27 @@
         <item quantity="one">%d channel</item>
         <item quantity="other">%d channels</item>
     </plurals>
+
+    <!-- Backup of settings -->
+    <string name="backup_title">Backup of settings</string>
+    <string name="backup_summary">Export and import</string>
+    <string name="backup_export">Export settings</string>
+    <string name="backup_export_summary">Saves everything to a file in the Download folder of the TV</string>
+    <string name="backup_import">Import settings</string>
+    <string name="backup_import_summary">Restores everything from a file in the Download folder or on a USB drive</string>
+    <string name="backup_new_password_message">The file will contain the logins and passwords of your computers, account and channel lists. Enter a password to protect it, you will need it for the import. Without a password everyone who has the file can read them.</string>
+    <string name="backup_password_message">Enter the password that was set when this file was exported.</string>
+    <string name="backup_wrong_password">Wrong password.</string>
+    <string name="backup_exported">Settings exported</string>
+    <string name="backup_exported_message">The backup is in the Download folder:\n%s\n\nIt will be gone if the TV is reset to factory settings, so copy it to a USB drive or a computer too.</string>
+    <string name="backup_choose">Which backup?</string>
+    <string name="backup_confirm">All current settings, accounts, lists and watch progress will be replaced by those from the backup. Then the app starts over.</string>
+    <string name="backup_import_button">Import</string>
+    <string name="backup_working">Please wait…</string>
+    <string name="backup_none">There is no backup in the Download folder or on a USB drive. Their names start with MpvTv-kopia.</string>
+    <string name="backup_no_permission">MpvTv has no access to files. Allow it in the settings of the TV: Apps, MpvTv, Permissions.</string>
+    <string name="backup_error">This didn\'t work. Check that there is enough free space and that the file is not damaged.</string>
+    <string name="backup_location_download">Download folder</string>
+    <string name="backup_image_title">MpvTv: backup of settings</string>
+    <string name="backup_image_note">Don\'t edit or share this picture, your settings are in it</string>
 </resources>
