@@ -451,4 +451,27 @@
         <item quantity="many">%d kanałów</item>
         <item quantity="other">%d kanału</item>
     </plurals>
+
+    <!-- Backup of settings -->
+    <string name="backup_title">Kopia ustawień</string>
+    <string name="backup_summary">Eksport i import</string>
+    <string name="backup_export">Eksportuj ustawienia</string>
+    <string name="backup_export_summary">Zapisuje wszystko do pliku w folderze Download na telewizorze</string>
+    <string name="backup_import">Importuj ustawienia</string>
+    <string name="backup_import_summary">Przywraca wszystko z pliku w folderze Download lub na pendrivie</string>
+    <string name="backup_new_password_message">W pliku będą loginy i hasła do Twoich komputerów, konta i list kanałów. Podaj hasło, które go zabezpieczy, będzie potrzebne przy imporcie. Bez hasła odczyta je każdy, kto ma ten plik.</string>
+    <string name="backup_password_message">Podaj hasło ustawione przy eksporcie tego pliku.</string>
+    <string name="backup_wrong_password">Złe hasło.</string>
+    <string name="backup_exported">Ustawienia wyeksportowane</string>
+    <string name="backup_exported_message">Kopia jest w folderze Download:\n%s\n\nZniknie po przywróceniu telewizora do ustawień fabrycznych, więc skopiuj ją też na pendrive lub komputer.</string>
+    <string name="backup_choose">Która kopia?</string>
+    <string name="backup_confirm">Wszystkie obecne ustawienia, konta, listy i postęp oglądania zostaną zastąpione tymi z kopii. Potem program uruchomi się od nowa.</string>
+    <string name="backup_import_button">Importuj</string>
+    <string name="backup_working">Chwileczkę…</string>
+    <string name="backup_none">Nie ma żadnej kopii w folderze Download ani na pendrivie. Ich nazwy zaczynają się od MpvTv-kopia.</string>
+    <string name="backup_no_permission">MpvTv nie ma dostępu do plików. Zezwól na niego w ustawieniach telewizora: Aplikacje, MpvTv, Uprawnienia.</string>
+    <string name="backup_error">Nie udało się. Sprawdź, czy jest wolne miejsce i czy plik nie jest uszkodzony.</string>
+    <string name="backup_location_download">Folder Download</string>
+    <string name="backup_image_title">MpvTv: kopia ustawień</string>
+    <string name="backup_image_note">Nie edytuj ani nie udostępniaj tego obrazka, są w nim Twoje ustawienia</string>
 </resources>

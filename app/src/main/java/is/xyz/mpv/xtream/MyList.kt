@@ -49,6 +49,10 @@ object MyList {
             save(context, kind, new)
     }
 
+    /** To be called when what is saved was replaced. */
+    @Synchronized
+    fun reload() = cache.clear()
+
     @Synchronized
     private fun load(context: Context, kind: XtreamKind) = cache.getOrPut(kind) {
         val text = prefs(context).getString(kind.name, null) ?: return@getOrPut emptyList()

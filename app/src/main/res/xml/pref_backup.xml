@@ -1,0 +1,16 @@
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <Preference
+        android:key="backup_export"
+        app:iconSpaceReserved="false"
+        android:summary="@string/backup_export_summary"
+        android:title="@string/backup_export" />
+
+    <Preference
+        android:key="backup_import"
+        app:iconSpaceReserved="false"
+        android:summary="@string/backup_import_summary"
+        android:title="@string/backup_import" />
+
+</PreferenceScreen>
