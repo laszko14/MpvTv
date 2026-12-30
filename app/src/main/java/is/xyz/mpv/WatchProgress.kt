@@ -65,6 +65,26 @@ object WatchProgress {
                 Triple(path, entry, time)
         }.sortedByDescending { it.third }
 
+    /**
+     * Finds the episode to go on with: the last one that was watched, or the one after it if it's done.
+     * @param paths all episodes in their order
+     * @return its index, -1 if nothing was watched
+     */
+    @JvmStatic
+    fun findNext(context: Context, paths: List<String>): Int {
+        val prefs = prefs(context)
+        val values = paths.map { prefs.getString(it, null) }
+        val entries = values.map { value -> value?.let { parse(it) } }
+        // the time is unknown for those that were removed from a list
+        val last = entries.indices.filter { i -> entries[i].let { it != null && (it.done || it.position > 0) } }
+            .maxWithOrNull(compareBy({ getTime(values[it]) }, { it })) ?: return -1
+        if (entries[last]!!.position > 0)
+            return last
+        // the user may have marked some more as watched
+        return (last + 1..entries.lastIndex).firstOrNull { entries[it]?.done != true }
+            ?: (last + 1).coerceAtMost(entries.lastIndex)
+    }
+
     private fun isWatched(value: Any?) = (value as? String)?.let { parse(it) }?.done == true
 
     /** Whether [listStarted] has this video */

@@ -11,6 +11,7 @@ import androidx.loader.content.Loader
 import com.hierynomus.mserref.NtStatus
 import com.hierynomus.mssmb2.SMBApiException
 import `is`.xyz.filepicker.AbstractFilePickerFragment
+import `is`.xyz.mpv.FilePickerActivity
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
@@ -32,8 +33,11 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
     /** Whether the contents of the topmost directory are shown on the screen that opened this one */
     var isRootElsewhere = false
 
+    /** Set if a series is continued, see [FilePickerActivity.EXTRA_SERIES_TOP] */
+    var seriesTop: SmbPath? = null
+
     val isBackTop
-        get() = mCurrentPath == getRoot() || (isRootElsewhere && getParent(mCurrentPath) == getRoot())
+        get() = mCurrentPath == getRoot() || mCurrentPath == seriesTop || (isRootElsewhere && getParent(mCurrentPath) == getRoot())
 
     override fun isDir(path: SmbPath) = path.isDir
     override fun getName(path: SmbPath) = path.name
@@ -43,12 +47,17 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
     override fun getRoot() = SmbClient.getRoot(computer)
     override fun getStorageKey(path: SmbPath) = path.toUrl()
 
-    /** The first video that wasn't watched yet */
+    /** The first video that wasn't watched yet, or the next one of a series */
     override fun findStartIndex(data: List<SmbPath>): Int {
         fun isDone(file: SmbPath) = WatchProgress.get(requireContext(), file.toUrl())?.done == true
 
         val videos = data.filter {
             !it.isDir && it.name.substringAfterLast('.', "").lowercase() in Utils.VIDEO_EXTENSIONS
+        }
+        if (seriesTop != null) {
+            val next = WatchProgress.findNext(requireContext(), videos.map { it.toUrl() })
+            if (next != -1)
+                return data.indexOf(videos[next])
         }
         val first = videos.firstOrNull { !isDone(it) } ?: return -1
         // don't skip the folders above if nothing was watched here

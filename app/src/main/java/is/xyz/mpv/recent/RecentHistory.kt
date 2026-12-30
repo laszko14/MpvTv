@@ -1,10 +1,8 @@
 package `is`.xyz.mpv.recent
 
 import android.content.Context
-import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
-import `is`.xyz.mpv.cda.CdaTitle
 import `is`.xyz.mpv.cda.CdaUrl
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.tv.TvListStore
@@ -26,19 +24,25 @@ sealed interface RecentItem {
     val time: Long
 
     /**
-     * A movie, or a series with the episode that was watched last
+     * A movie or a series
      * @param paths of everything that belongs to it, see [WatchProgress]
+     * @param progress null for a series
      */
-    data class Title(val item: XtreamItem, val details: String, val paths: List<String>,
+    data class Title(val item: XtreamItem, val paths: List<String>,
         val progress: WatchProgress.Entry?, override val time: Long) : RecentItem {
         override val id get() = "${item.kind} ${item.id}"
     }
 
-    /** @param path what was watched last, on the TV or another computer */
+    /**
+     * A video on the TV or another computer, or a series there
+     * @param path what was watched last
+     * @param series null if it isn't an episode
+     */
     data class Video(val path: String, val paths: List<String>, val progress: WatchProgress.Entry,
-        override val time: Long, override val id: String) : RecentItem {
+        override val time: Long, val series: VideoSeries?) : RecentItem {
+        override val id get() = series?.id ?: path
         val smb get() = if (SmbPath.isSmbUrl(path)) SmbPath.fromUrl(path, false) else null
-        val name get() = (smb?.name ?: path.substringAfterLast('/')).substringBeforeLast('.')
+        val name get() = series?.name ?: (smb?.name ?: path.substringAfterLast('/')).substringBeforeLast('.')
     }
 
     data class Channel(val channel: TvListStore.RecentChannel) : RecentItem {
@@ -90,12 +94,12 @@ object RecentHistory {
             val older = if (videos.size >= MAX_ITEMS) emptyList() else
                 XtreamAccountStore.loadStartedSeries(context, TitleSource.ACCOUNT)
                     .mapNotNull { getItem(TitleSource.ACCOUNT, XtreamKind.SERIES, it) }
-                    .map { RecentItem.Title(it, "", emptyList(), null, 0) }
+                    .map { RecentItem.Title(it, emptyList(), null, 0) }
                     .filter { it.id !in known }
             return ((videos + channels).sortedByDescending { it.time } + older).take(MAX_ITEMS)
         }
 
-        /** @return kind and ID of a title, or a text for other videos. null if it can't be shown. */
+        /** @return kind and ID of a title, or [VideoSeries.id] or the path for other videos. null if it can't be shown. */
         private fun getGroup(path: String): Any? {
             CdaUrl.parse(path)?.let { url ->
                 return catalog.getItem(url)?.let { Triple(TitleSource.CDA, it.kind, it.id) }
@@ -104,24 +108,23 @@ object RecentHistory {
                 return if (url.type == "movie") Triple(TitleSource.ACCOUNT, XtreamKind.MOVIES, url.id)
                     else episodes[path]?.let { Triple(TitleSource.ACCOUNT, XtreamKind.SERIES, it.series) }
             }
-            // A folder with episodes is a series. Others are collections, where every video counts.
-            val name = if (SmbPath.isSmbUrl(path)) SmbPath.fromUrl(path, false).name else path.substringAfterLast('/')
-            val isEpisode = CdaTitle.parseEpisode(name.substringBeforeLast('.')) != null
-            return if (isEpisode) path.substringBeforeLast('/') + "/" else path
+            return VideoSeries.find(path)?.id ?: path
         }
 
         private fun createItem(group: Any, list: List<Watched>): RecentItem? {
             val last = list.first()
             val paths = list.map { it.path }
             if (group !is Triple<*, *, *>) {
-                if (last.path.startsWith("/") && !File(last.path).exists())
+                val series = VideoSeries.find(last.path)
+                // of a series other episodes may still be there
+                val file = series?.folder ?: last.path
+                if (file.startsWith("/") && !File(file).exists())
                     return null
-                return RecentItem.Video(last.path, paths, last.entry, last.time, group as String)
+                return RecentItem.Video(last.path, paths, last.entry, last.time, series)
             }
             val item = getItem(group.first as TitleSource, group.second as XtreamKind, group.third as String)
                 ?: return null
-            val details = if (item.kind == XtreamKind.SERIES) describeEpisode(item, last.path) else ""
-            return RecentItem.Title(item, details, paths, last.entry, last.time)
+            return RecentItem.Title(item, paths, last.entry.takeIf { item.kind == XtreamKind.MOVIES }, last.time)
         }
 
         /** @return null if it isn't available anymore, or the user has hidden it */
@@ -133,19 +136,5 @@ object RecentHistory {
                     null
                 }
             }?.get(id)
-
-        private fun describeEpisode(item: XtreamItem, path: String): String {
-            val (season, number) = if (item.source == TitleSource.CDA) {
-                catalog.getSeries(context, item).seasons.firstNotNullOfOrNull { season ->
-                    season.episodes.find { it.url == path }?.let { season.number to it.number }
-                }
-            } else {
-                episodes[path]?.let { it.season to it.number }
-            } ?: return ""
-            return if ((season.toIntOrNull() ?: 0) > 0)
-                context.getString(R.string.recent_episode, season, number)
-            else
-                context.getString(R.string.recent_episode_only, number)
-        }
     }
 }

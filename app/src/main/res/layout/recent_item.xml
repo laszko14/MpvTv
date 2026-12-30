@@ -103,6 +103,6 @@
         android:maxLines="1"
         android:textColor="@color/theme_text_secondary"
         android:textSize="11.5sp"
-        tools:text="@string/recent_episode" />
+        tools:text="@string/recent_series" />
 
 </LinearLayout>

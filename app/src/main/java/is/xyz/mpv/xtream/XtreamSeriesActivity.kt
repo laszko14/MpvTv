@@ -139,14 +139,10 @@ class XtreamSeriesActivity : AppCompatActivity() {
         binding.episodeList.scrollToPosition(0)
     }
 
-    /** The episode to go on with: the last one that was started, or the one after it if it's done. */
+    /** The episode to go on with */
     private fun findNextEpisode(): XtreamEpisode {
         val all = seasons.flatMap { it.episodes }
-        val entries = all.map { WatchProgress.get(this, it.url) }
-        val last = entries.indexOfLast { it != null && (it.done || it.position > 0) }
-        if (last == -1)
-            return all.first()
-        return if (entries[last]!!.position > 0) all[last] else all.getOrElse(last + 1) { all[last] }
+        return all[WatchProgress.findNext(this, all.map { it.url }).coerceAtLeast(0)]
     }
 
     /** Titles often look like "Name of series - S01E02 - Title". */

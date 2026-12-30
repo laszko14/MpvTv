@@ -2,6 +2,7 @@ package `is`.xyz.mpv
 
 import `is`.xyz.mpv.preferences.PreferenceActivity
 import `is`.xyz.mpv.recent.RecentFragment
+import `is`.xyz.mpv.recent.VideoSeries
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbHomeFragment
 import `is`.xyz.mpv.smb.SmbPath
@@ -74,6 +75,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     private var prev = ""
     private var prevData: String? = null
+    private var prevSeriesTop: String? = null
     private var lastPath = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -325,12 +327,14 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     /**
      * @param type "smb" or "file"
      * @param folder where to start, null for the last used one
+     * @param seriesTop see [FilePickerActivity.EXTRA_SERIES_TOP]
      */
-    private fun openPicker(type: String, folder: String? = null) {
+    private fun openPicker(type: String, folder: String? = null, seriesTop: String? = null) {
         if (prev != type)
             lastPath = ""
         prev = type
         prevData = folder
+        prevSeriesTop = seriesTop
 
         val i = Intent(context, FilePickerActivity::class.java)
         i.putExtra("skip",
@@ -338,6 +342,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         i.putExtra("allow_dir", true)
         // it is what this screen shows
         i.putExtra("root_elsewhere", true)
+        i.putExtra(FilePickerActivity.EXTRA_SERIES_TOP, seriesTop)
         val path = folder ?: lastPath
         if (path != "")
             i.putExtra("default_path", path)
@@ -358,6 +363,9 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         prev = ""
         playFile(path)
     }
+
+    override fun openRecentSeries(series: VideoSeries) =
+        openPicker(if (SmbPath.isSmbUrl(series.folder)) "smb" else "file", series.folder, series.top)
 
     override fun openRecentChannel(list: String, key: String) {
         openTv(list to key)
@@ -430,7 +438,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         // the last used folder takes precedence over the one that was opened
         val folder = prevData?.takeIf { lastPath == "" }
         if (prev != "")
-            openPicker(prev, folder)
+            openPicker(prev, folder, prevSeriesTop)
     }
 
     private fun playFile(filepath: String) {

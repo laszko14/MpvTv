@@ -316,8 +316,6 @@
     <string name="favorites_folder_empty">There is nothing in this folder.</string>
     <string name="recent_empty">Nothing here yet. What you watch will appear here: movies, series, channels and videos from the computer.</string>
     <string name="recent_remove">Remove from Recently watched</string>
-    <string name="recent_episode">Season %1$s, ep. %2$d</string>
-    <string name="recent_episode_only">Episode %d</string>
     <string name="pref_menu_style_title">Main menu</string>
     <string name="recent_movie">Movie</string>
     <string name="recent_series">Series</string>

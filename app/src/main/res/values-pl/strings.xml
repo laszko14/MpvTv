@@ -302,8 +302,6 @@
     <string name="favorites_folder_empty">W tym folderze nic nie ma.</string>
     <string name="recent_empty">Tu jeszcze nic nie ma. Pojawi się tu to, co oglądasz: filmy, seriale, kanały i pliki z komputera.</string>
     <string name="recent_remove">Usuń z ostatnio oglądanych</string>
-    <string name="recent_episode">Sezon %1$s, odc. %2$d</string>
-    <string name="recent_episode_only">Odcinek %d</string>
     <string name="pref_menu_style_title">Menu główne</string>
     <string name="recent_movie">Film</string>
     <string name="recent_series">Serial</string>
