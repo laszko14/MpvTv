@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.FocusLinearLayoutManager
+import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.cda.CdaAccountDialog
 import `is`.xyz.mpv.cda.CdaAccountStore
@@ -111,7 +112,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
 
         tabAdapter = ChipAdapter({ showTabMenu(tabs.getOrNull(it)) }) { openTab(tabs[it]) }
         folderAdapter = ChipAdapter({ showTabMenu(folderTabs.getOrNull(it)) }) { openTab(folderTabs[it]) }
-        coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl, ::showPosition)
+        coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl,
+            onFocus = ::showPosition)
         shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl)
         with (binding) {
             title.setText(when {
@@ -125,7 +127,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             folderList.adapter = folderAdapter
             shelfList.layoutManager = ShelfLayoutManager(requireContext())
             shelfList.adapter = shelfAdapter
-            coverList.layoutManager = FocusGridLayoutManager(requireContext(), COVERS_PER_ROW)
+            coverList.layoutManager = FocusGridLayoutManager(requireContext(),
+                MainMenu.getCoversPerRow(requireContext()))
             coverList.setHasFixedSize(true)
             coverList.adapter = coverAdapter
             searchBtn.setOnClickListener { startScreen(XtreamSearchActivity.createIntent(requireContext(), source)) }
@@ -826,7 +829,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     private fun openItem(item: XtreamItem) =
         startScreen(XtreamPlayer.createPageIntent(requireContext(), item))
 
-    private fun showItemMenu(item: XtreamItem) = XtreamPlayer.showMenu(requireContext(), item) {
+    private fun showItemMenu(item: XtreamItem) = XtreamPlayer.showMenu(requireContext(), item, library) {
         // it can take a while to look up a new name
         if (view != null)
             updateItems()
@@ -839,12 +842,14 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         coverAdapter.updateState()
         if (tab == Tab.Start)
             shelfAdapter.update(createShelves())
+        // the title may have been put in a folder, also in a new one
+        if (hasTitles())
+            showTabs(keepFocus = true)
         updateSelection()
         updateChanged()
     }
 
     companion object {
-        private const val COVERS_PER_ROW = 5
         private const val TITLES_PER_SHELF = 20
         private const val UPDATE_INTERVAL = 2000L
         private const val UPDATES_PER_REFRESH = 5

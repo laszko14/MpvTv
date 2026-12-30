@@ -43,14 +43,20 @@ object XtreamPlayer {
 
     /**
      * @param context an activity
+     * @param library where the title is from, null if it isn't loaded
      * @param onChanged can be called several times, even after some seconds
      */
-    fun showMenu(context: Context, item: XtreamItem, onChanged: () -> Unit) {
+    fun showMenu(context: Context, item: XtreamItem, library: XtreamLibrary?, onChanged: () -> Unit) {
         val listed = MyList.contains(context, item)
         val listAction = (if (listed) R.string.my_list_remove else R.string.my_list_add) to
                 { MyList.set(context, item, !listed) }
         val url = getUrl(item)
         val actions = mutableListOf(listAction)
+        // folders can only show what is in the library
+        if (library != null && item in library)
+            actions.add(R.string.user_folder_add to {
+                UserFolderDialogs.chooseFolder(context, item, library, onChanged)
+            })
         if (isStarted(context, item))
             actions.add(R.string.library_continue_remove to { removeStarted(context, item) })
         if (url != null)

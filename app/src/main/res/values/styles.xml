@@ -52,16 +52,19 @@
     <style name="MainMenuItem">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">50dp</item>
+        <!-- the 5dp for the ring in bg_focused may overlap -->
+        <item name="android:layout_marginTop">-3.5dp</item>
+        <item name="android:layout_marginBottom">-3.5dp</item>
         <item name="android:background">@drawable/bg_main_menu_item</item>
         <item name="android:clickable">true</item>
-        <item name="android:drawablePadding">12dp</item>
+        <item name="android:drawablePadding">11dp</item>
         <item name="android:ellipsize">end</item>
         <item name="android:focusable">true</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:maxLines">1</item>
-        <item name="android:paddingStart">19dp</item>
-        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">10dp</item>
         <item name="android:textColor">#FFFFFF</item>
         <item name="android:textSize">15sp</item>
     </style>
@@ -69,8 +72,42 @@
     <!-- what belongs to the item above it -->
     <style name="MainMenuSubItem" parent="MainMenuItem">
         <item name="android:layout_height">44dp</item>
-        <item name="android:layout_marginStart">20dp</item>
+        <item name="android:layout_marginTop">-4dp</item>
+        <item name="android:layout_marginBottom">-4dp</item>
         <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="MainMenuTab" parent="MainMenuItem">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:layout_marginBottom">0dp</item>
+        <item name="android:background">@drawable/bg_menu_tab</item>
+        <item name="android:drawablePadding">7dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textColor">@color/menu_tab_text</item>
+        <item name="android:textSize">13.5sp</item>
+        <item name="drawableTint">@color/menu_tab_text</item>
+    </style>
+
+    <!-- at the bottom of a cover, above the progress bar -->
+    <style name="CoverBadge">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">bottom|start</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:layout_marginBottom">15dp</item>
+        <item name="android:background">@drawable/bg_cover_badge</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:paddingBottom">3dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">10.5sp</item>
     </style>
 
     <!-- the 5dp around it are for the ring in bg_focused -->

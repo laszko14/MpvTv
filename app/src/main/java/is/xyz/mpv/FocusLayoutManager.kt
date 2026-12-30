@@ -77,7 +77,7 @@ class CenterLinearLayoutManager(context: Context) : LinearLayoutManager(context)
     }
 }
 
-class FocusGridLayoutManager(context: Context, columns: Int) : GridLayoutManager(context, columns) {
+open class FocusGridLayoutManager(context: Context, columns: Int) : GridLayoutManager(context, columns) {
     override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect,
         immediate: Boolean, focusedChildVisible: Boolean) =
         super.requestChildRectangleOnScreen(parent, child, rect,

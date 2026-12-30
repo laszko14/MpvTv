@@ -21,4 +21,6 @@
     <dimen name="tv_guide_inset">254dp</dimen>
     <!-- half an hour -->
     <dimen name="tv_slot_width">160dp</dimen>
+    <dimen name="top_menu_height">66dp</dimen>
+    <dimen name="collection_header_height">30dp</dimen>
 </resources>

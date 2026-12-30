@@ -1,0 +1,147 @@
+package `is`.xyz.mpv.recent
+
+import android.os.Bundle
+import android.view.View
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.doOnLayout
+import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
+import `is`.xyz.mpv.FocusGridLayoutManager
+import `is`.xyz.mpv.MainMenu
+import `is`.xyz.mpv.R
+import `is`.xyz.mpv.databinding.FragmentCollectionBinding
+import `is`.xyz.mpv.smb.SmbAccountStore
+import `is`.xyz.mpv.smb.SmbComputer
+import `is`.xyz.mpv.smb.SmbCover
+import `is`.xyz.mpv.smb.SmbPath
+import `is`.xyz.mpv.xtream.MyList
+import `is`.xyz.mpv.xtream.XtreamLoader
+import `is`.xyz.mpv.xtream.XtreamPlayer
+
+/** Section of the main screen with everything that was watched, no matter where. */
+class RecentFragment : Fragment(R.layout.fragment_collection) {
+    /** Implemented by the parent fragment */
+    interface Host {
+        /** Called before another screen of the app is opened */
+        fun onOpenScreen()
+        /** Whether the focus may be moved here, that is the user isn't doing something else */
+        fun canTakeFocus(): Boolean
+        /** @param path as in the watch progress */
+        fun playRecentFile(path: String)
+        /** @param list ID of the list that has the channel */
+        fun openRecentChannel(list: String, key: String)
+    }
+
+    private lateinit var binding: FragmentCollectionBinding
+    private lateinit var adapter: RecentAdapter
+    private lateinit var loader: XtreamLoader
+    private lateinit var coverLoader: XtreamLoader
+    private var isLoaded = false
+
+    private val host get() = requireParentFragment() as Host
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        binding = FragmentCollectionBinding.bind(view)
+        loader = XtreamLoader(viewLifecycleOwner)
+        coverLoader = XtreamLoader(viewLifecycleOwner)
+        SmbCover.register(requireContext())
+        isLoaded = false
+        adapter = RecentAdapter(::open, ::showMenu)
+        with (binding) {
+            title.setText(R.string.menu_recent)
+            message.setText(R.string.recent_empty)
+            list.layoutManager = FocusGridLayoutManager(requireContext(), MainMenu.getCoversPerRow(requireContext()))
+            list.adapter = adapter
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // something may have been watched
+        load()
+    }
+
+    private fun load() {
+        val context = requireContext()
+        loader.load({ RecentHistory.load(context) }) { result -> result.onSuccess(::show) }
+    }
+
+    private fun show(items: List<RecentItem>) {
+        val isFirst = !isLoaded
+        isLoaded = true
+        val list = binding.list
+        // what was just watched is the first one now
+        val wasAtStart = !list.canScrollVertically(-1)
+        adapter.update(items)
+        if (wasAtStart)
+            list.scrollToPosition(0)
+        binding.progress.isVisible = false
+        binding.message.isVisible = items.isEmpty()
+        list.isVisible = items.isNotEmpty()
+        if (isFirst && host.canTakeFocus())
+            takeFocus()
+        loadCovers(items)
+    }
+
+    /** Pictures from the folders on the computer, or from those above them. The one in the cloud isn't asked. */
+    private fun loadCovers(items: List<RecentItem>) {
+        val folders = items.filterIsInstance<RecentItem.Video>().mapNotNull { video ->
+            val file = video.smb?.takeIf { it.computer == SmbComputer.HOME } ?: return@mapNotNull null
+            // not the top of the share
+            video.path to generateSequence(file.parent) { it.parent }.takeWhile { it.path.isNotEmpty() }.toList()
+        }
+        if (folders.isEmpty() || SmbAccountStore.apply(requireContext(), SmbComputer.HOME) == null)
+            return
+        coverLoader.load({
+            val covers = SmbCover.find(folders.flatMap { it.second }.distinct())
+            folders.mapNotNull { (path, parents) ->
+                parents.firstNotNullOfOrNull<SmbPath, SmbCover> { covers[it] }?.let { path to it }
+            }.toMap()
+        }) { result -> result.onSuccess { adapter.setCovers(it) } }
+    }
+
+    /** Moves the focus from the menu into this section. */
+    fun takeFocus() {
+        if (!binding.list.isVisible)
+            return
+        with (binding.list) {
+            scrollToPosition(0)
+            doOnLayout { findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+        }
+    }
+
+    private fun open(item: RecentItem) {
+        when (item) {
+            is RecentItem.Title -> {
+                host.onOpenScreen()
+                startActivity(XtreamPlayer.createPageIntent(requireContext(), item.item))
+            }
+            is RecentItem.Video -> host.playRecentFile(item.path)
+            is RecentItem.Channel -> host.openRecentChannel(item.channel.list, item.channel.key)
+        }
+    }
+
+    private fun showMenu(item: RecentItem) {
+        val context = requireContext()
+        val actions = mutableListOf<Pair<Int, () -> Unit>>()
+        if (item is RecentItem.Title) {
+            val isListed = MyList.contains(context, item.item)
+            actions.add((if (isListed) R.string.my_list_remove else R.string.my_list_add) to
+                    { MyList.set(context, item.item, !isListed) })
+        }
+        actions.add(R.string.recent_remove to { RecentHistory.remove(context, item) })
+        val title = when (item) {
+            is RecentItem.Title -> item.item.name
+            is RecentItem.Video -> item.name
+            is RecentItem.Channel -> item.channel.name
+        }
+        with (AlertDialog.Builder(context)) {
+            setTitle(title)
+            setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which ->
+                actions[which].second()
+                load()
+            }
+            show()
+        }
+    }
+}
