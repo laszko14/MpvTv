@@ -53,13 +53,25 @@ object WatchProgress {
             .sortedByDescending { getTime(it.value) }
             .map { it.key }
 
+    /** Everything that was played, also from outside the lists of the app, the last one first */
+    fun listRecent(context: Context): List<Triple<String, Entry, Long>> =
+        prefs(context).all.entries.mapNotNull { (path, value) ->
+            val entry = (value as? String)?.let { parse(it) }
+            val time = getTime(value)
+            // without a duration it was only marked by the user
+            if (entry == null || time == 0L || entry.duration == 0L || (entry.position == 0L && !entry.done))
+                null
+            else
+                Triple(path, entry, time)
+        }.sortedByDescending { it.third }
+
     private fun isWatched(value: Any?) = (value as? String)?.let { parse(it) }?.done == true
 
     /** Whether [listStarted] has this video */
     fun isStarted(context: Context, path: String) = isListed(prefs(context).getString(path, null))
 
     /**
-     * Takes a video out of [listStarted] until it's played again. It can still be resumed.
+     * Takes a video out of [listStarted] and [listRecent] until it's played again. It can still be resumed.
      * Such entries have no time, which also makes them the first ones to go if there are too many.
      */
     @Synchronized

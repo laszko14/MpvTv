@@ -12,6 +12,7 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import `is`.xyz.mpv.FilePickerActivity
 import `is`.xyz.mpv.FocusGridLayoutManager
+import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.FragmentSmbHomeBinding
@@ -58,7 +59,7 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
         adapter = SmbTileAdapter(
             { if (it.isDir) host.openSmbFolder(it) else host.playSmbFile(it) }, ::showFileMenu)
         with (binding) {
-            list.layoutManager = FocusGridLayoutManager(requireContext(), TILES_PER_ROW)
+            list.layoutManager = FocusGridLayoutManager(requireContext(), MainMenu.getCoversPerRow(requireContext()))
             list.setHasFixedSize(true)
             list.adapter = adapter
             retryBtn.setOnClickListener { refresh() }
@@ -200,7 +201,6 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
 
     companion object {
         private const val TAG = "mpv"
-        private const val TILES_PER_ROW = 5
         private const val RETRY_INTERVAL = 5000L
         private const val ARG_COMPUTER = "computer"
 

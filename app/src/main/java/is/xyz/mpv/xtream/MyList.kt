@@ -24,6 +24,24 @@ object MyList {
     fun set(context: Context, item: XtreamItem, listed: Boolean) {
         val others = load(context, item.source, item.kind).filter { it.id != item.id }
         save(context, item.source, item.kind, if (listed) listOf(item) + others else others)
+        val times = loadTimes(context)
+        if (listed) times.put(item.id, System.currentTimeMillis()) else times.remove(item.id)
+        prefs(context).edit { putString("times", times.toString()) }
+    }
+
+    /**
+     * Puts titles from several lists in one order, the last added one first.
+     * Those added before 0.28 have no time, they come last in the order in which they're given.
+     */
+    fun sortByTime(context: Context, items: List<XtreamItem>): List<XtreamItem> {
+        val times = loadTimes(context)
+        return items.sortedByDescending { times.optLong(it.id) }
+    }
+
+    private fun loadTimes(context: Context) = try {
+        JSONObject(prefs(context).getString("times", null) ?: "{}")
+    } catch (_: JSONException) {
+        JSONObject()
     }
 
     /** To be called when the account changes. Its IDs mean something else to another provider. */

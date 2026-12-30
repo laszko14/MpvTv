@@ -96,6 +96,7 @@ class ChipAdapter(
 /**
  * Covers of movies or series.
  * @param width of an item in pixels, null to fill the space
+ * @param showSource whether to tell where the titles are from
  * @param onFocus called with the item that got the focus, or null when it lost it
  */
 class CoverAdapter(
@@ -103,6 +104,7 @@ class CoverAdapter(
     private val onClick: (XtreamItem) -> Unit,
     private val onLongClick: (XtreamItem) -> Unit,
     private val getUrl: (XtreamItem) -> String?,
+    private val showSource: Boolean = false,
     private val onFocus: ((View?) -> Unit)? = null,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamCoverItemBinding>>() {
     private var items = emptyList<XtreamItem>()
@@ -164,6 +166,8 @@ class CoverAdapter(
             root.setOnClickListener { onClick(item) }
             root.setOnLongClickListener { onLongClick(item); true }
         }
+        binding.source.isVisible = showSource
+        binding.source.setText(if (item.source == TitleSource.CDA) R.string.cda_title else R.string.source_online)
         val info = TitleStore.get(binding.root.context)[item]
         // the one from the provider may be missing
         loadCover(binding, item)

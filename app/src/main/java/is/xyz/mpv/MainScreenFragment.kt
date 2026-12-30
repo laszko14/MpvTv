@@ -1,6 +1,7 @@
 package `is`.xyz.mpv
 
 import `is`.xyz.mpv.preferences.PreferenceActivity
+import `is`.xyz.mpv.recent.RecentFragment
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbHomeFragment
 import `is`.xyz.mpv.smb.SmbPath
@@ -8,12 +9,12 @@ import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import `is`.xyz.mpv.tv.TvFragment
 import `is`.xyz.mpv.cda.CdaFragment
 import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.xtream.FavoritesFragment
 import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLibraryFragment
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -28,10 +29,11 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 
 class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host,
-    SmbHomeFragment.Host, TvFragment.Host, CdaFragment.Host {
-    private enum class Section { COMPUTER, TV, CDA, CDA_MOVIES, CDA_SERIES, MOVIES, SERIES, CLOUD }
+    SmbHomeFragment.Host, TvFragment.Host, CdaFragment.Host, FavoritesFragment.Host, RecentFragment.Host,
+    MainMenu.Host {
 
     private lateinit var binding: FragmentMainScreenBinding
+    private lateinit var menu: MainMenu
     private val smbHome
         get() = childFragmentManager.findFragmentById(R.id.smbContainer) as SmbHomeFragment
 
@@ -53,17 +55,19 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         get() = childFragmentManager.findFragmentById(R.id.libraryContainer) as? SmbHomeFragment
 
     /** What is shown next to the menu */
-    private var section = Section.COMPUTER
+    private var section = MainSection.COMPUTER
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            if (section == Section.TV && tv?.handleBack() == true)
+            if (menu.handleBack())
+                return
+            if (section == MainSection.TV && tv?.handleBack() == true)
                 return
             // first back to the menu, then back to the computer
             if (binding.libraryContainer.hasFocus()) {
-                menuButton(section).requestFocus()
+                menu.focusSection()
             } else {
-                showSection(Section.COMPUTER)
-                binding.smbBtn.requestFocus()
+                showSection(MainSection.COMPUTER)
+                menu.focusSection()
             }
         }
     }
@@ -106,6 +110,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         binding = FragmentMainScreenBinding.bind(view)
 
         Utils.handleInsetsAsPadding(binding.root)
+        menu = MainMenu(binding, this)
 
         // a new instance is made when it's needed
         for (id in intArrayOf(R.id.libraryContainer, R.id.tvContainer)) {
@@ -113,14 +118,15 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
                 childFragmentManager.beginTransaction().remove(it).commitNow()
             }
         }
-        showSection(Section.COMPUTER)
+        showSection(MainSection.COMPUTER)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
 
         // television needs all of the screen, so the menu is there only while it's used
-        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTvWidth() }
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTvSize() }
         val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, new ->
-            if (section == Section.TV && new != null && binding.tvContainer.hasFocus())
-                binding.menu.isVisible = false
+            if (section == MainSection.TV && new != null && binding.tvContainer.hasFocus())
+                menu.isVisible = false
+            menu.onFocusChanged(new)
         }
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) =
@@ -129,84 +135,73 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
                 v.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
         })
 
-        binding.smbBtn.setOnClickListener {
-            showSection(Section.COMPUTER)
-            focusSmbSection()
-        }
-        binding.tvBtn.setOnClickListener { openTv() }
-        binding.cdaBtn.setOnClickListener { onCdaClick() }
-        binding.cdaMoviesBtn.setOnClickListener { openLibrary(Section.CDA_MOVIES) }
-        binding.cdaSeriesBtn.setOnClickListener { openLibrary(Section.CDA_SERIES) }
-        binding.moviesBtn.setOnClickListener { openLibrary(Section.MOVIES) }
-        binding.seriesBtn.setOnClickListener { openLibrary(Section.SERIES) }
-        binding.smbCloudBtn.setOnClickListener { openCloud() }
-        binding.filepickerBtn.setOnClickListener { openPicker("file") }
-        binding.settingsBtn.setOnClickListener {
+        menu.settingsButton.setOnClickListener {
             openedOwnScreen = true
             startActivity(Intent(context, PreferenceActivity::class.java))
         }
 
         if (BuildConfig.DEBUG) {
-            binding.settingsBtn.setOnLongClickListener { showDebugMenu(); true }
+            menu.settingsButton.setOnLongClickListener { showDebugMenu(); true }
         }
     }
 
-    private fun menuButton(section: Section) = when (section) {
-        Section.COMPUTER -> binding.smbBtn
-        Section.TV -> binding.tvBtn
-        Section.CDA -> binding.cdaBtn
-        Section.CDA_MOVIES -> binding.cdaMoviesBtn
-        Section.CDA_SERIES -> binding.cdaSeriesBtn
-        Section.MOVIES -> binding.moviesBtn
-        Section.SERIES -> binding.seriesBtn
-        Section.CLOUD -> binding.smbCloudBtn
+    override fun onSectionClick(section: MainSection) {
+        when (section) {
+            MainSection.FAVORITES -> openFavorites()
+            MainSection.RECENT -> openRecent()
+            MainSection.COMPUTER -> {
+                showSection(MainSection.COMPUTER)
+                focusSmbSection()
+            }
+            MainSection.CLOUD -> openCloud()
+            MainSection.TV -> openTv()
+            MainSection.CDA -> openCda()
+            MainSection.MOVIES, MainSection.SERIES, MainSection.CDA_MOVIES, MainSection.CDA_SERIES ->
+                openLibrary(section)
+        }
     }
 
-    private fun showSection(new: Section) {
+    override fun onGroupClick(group: MenuGroup) {
+        if (group == MenuGroup.FILES)
+            openPicker("file")
+        else
+            onSectionClick(MainSection.entries.first { it.group == group })
+    }
+
+    override fun onUnfold(group: MenuGroup): Boolean {
+        // the list has to be chosen first
+        if (group != MenuGroup.CDA || CdaList.getSource(requireContext()) != null)
+            return false
+        openCda()
+        return true
+    }
+
+    override fun onStateChanged() = updateBackCallback()
+
+    private fun updateBackCallback() {
+        backCallback.isEnabled = section != MainSection.COMPUTER || menu.needsBack
+    }
+
+    private fun showSection(new: MainSection) {
         section = new
-        backCallback.isEnabled = new != Section.COMPUTER
-        for (s in Section.entries)
-            menuButton(s).isSelected = s == new
-        if (new != Section.TV)
-            binding.menu.isVisible = true
-        binding.smbContainer.isVisible = new == Section.COMPUTER
-        binding.tvContainer.isVisible = new == Section.TV
-        binding.libraryContainer.isVisible = new != Section.COMPUTER && new != Section.TV
-        expandCda(new in CDA_SECTIONS)
+        if (new != MainSection.TV)
+            menu.isVisible = true
+        menu.setSection(new)
+        updateBackCallback()
+        binding.smbContainer.isVisible = new == MainSection.COMPUTER
+        binding.tvContainer.isVisible = new == MainSection.TV
+        binding.libraryContainer.isVisible = new != MainSection.COMPUTER && new != MainSection.TV
         // it would keep trying to connect
-        if (new != Section.CLOUD) {
+        if (new != MainSection.CLOUD) {
             cloud?.let { childFragmentManager.beginTransaction().remove(it).commitNow() }
         }
-        tv?.setActive(new == Section.TV)
-    }
-
-    /** Shows or hides the movies and series below the button. */
-    private fun expandCda(expanded: Boolean) {
-        binding.cdaBtn.isActivated = expanded
-        binding.cdaMoviesBtn.isVisible = expanded
-        binding.cdaSeriesBtn.isVisible = expanded
-    }
-
-    private fun onCdaClick() {
-        if (CdaList.getSource(requireContext()) == null) {
-            // the list has to be chosen first
-            openCda()
-        } else if (binding.cdaBtn.isActivated && section !in CDA_SECTIONS) {
-            expandCda(false)
-        } else {
-            expandCda(true)
-            binding.cdaSeriesBtn.doOnLayout {
-                binding.cdaMoviesBtn.requestFocus()
-                // both should be seen, on a phone there isn't much space
-                it.requestRectangleOnScreen(Rect(0, 0, it.width, it.height), true)
-            }
-        }
+        tv?.setActive(new == MainSection.TV)
     }
 
     /** @param new one of the four with movies or series */
-    private fun openLibrary(new: Section) {
+    private fun openLibrary(new: MainSection) {
         val source = if (new in CDA_SECTIONS) TitleSource.CDA else TitleSource.ACCOUNT
-        val kind = if (new == Section.MOVIES || new == Section.CDA_MOVIES) XtreamKind.MOVIES else XtreamKind.SERIES
+        val kind = if (new == MainSection.MOVIES || new == MainSection.CDA_MOVIES) XtreamKind.MOVIES else XtreamKind.SERIES
         showSection(new)
         val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? XtreamLibraryFragment
         if (current != null && current.kind == kind && current.source == source) {
@@ -218,8 +213,32 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             .commitNow()
     }
 
+    private fun openFavorites() {
+        showSection(MainSection.FAVORITES)
+        val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? FavoritesFragment
+        if (current != null) {
+            current.takeFocus()
+            return
+        }
+        childFragmentManager.beginTransaction()
+            .replace(R.id.libraryContainer, FavoritesFragment())
+            .commitNow()
+    }
+
+    private fun openRecent() {
+        showSection(MainSection.RECENT)
+        val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? RecentFragment
+        if (current != null) {
+            current.takeFocus()
+            return
+        }
+        childFragmentManager.beginTransaction()
+            .replace(R.id.libraryContainer, RecentFragment())
+            .commitNow()
+    }
+
     private fun openCda() {
-        showSection(Section.CDA)
+        showSection(MainSection.CDA)
         val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? CdaFragment
         if (current != null) {
             current.takeFocus()
@@ -232,7 +251,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     /** The computer in another network. It's connected to only while this is open. */
     private fun openCloud() {
-        showSection(Section.CLOUD)
+        showSection(MainSection.CLOUD)
         cloud?.let {
             it.takeFocus()
             return
@@ -242,45 +261,55 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             .commitNow()
     }
 
-    private fun openTv() {
-        updateTvWidth()
+    /** @param channel ID of the list and key of what to play, null to only show the guide */
+    private fun openTv(channel: Pair<String, String>? = null) {
+        updateTvSize()
         if (tv == null) {
             childFragmentManager.beginTransaction()
                 .replace(R.id.tvContainer, TvFragment())
                 .commitNow()
         }
-        val wasOpen = section == Section.TV
-        showSection(Section.TV)
+        channel?.let { (list, key) -> tv?.openChannel(list, key) }
+        val wasOpen = section == MainSection.TV
+        showSection(MainSection.TV)
         if (wasOpen)
             tv?.takeFocus()
     }
 
-    /** It keeps the width of the screen and is pushed aside by the menu. */
-    private fun updateTvWidth() {
-        val width = binding.root.width - binding.root.paddingLeft - binding.root.paddingRight
+    /** It keeps the size of the screen and is pushed aside by the menu. */
+    private fun updateTvSize() {
+        val root = binding.root
         val params = binding.tvContainer.layoutParams
-        if (width <= 0 || params.width == width)
-            return
-        params.width = width
+        if (menu.style == MenuStyle.TOP) {
+            val height = root.height - root.paddingTop - root.paddingBottom
+            if (height <= 0 || params.height == height)
+                return
+            params.height = height
+        } else {
+            val width = root.width - root.paddingLeft - root.paddingRight
+            if (width <= 0 || params.width == width)
+                return
+            params.width = width
+        }
         // can't be requested during a layout
         binding.tvContainer.post { binding.tvContainer.requestLayout() }
     }
 
     override fun focusTvButton() {
-        binding.menu.isVisible = true
-        binding.tvBtn.doOnLayout { it.requestFocus() }
+        menu.isVisible = true
+        binding.content.doOnLayout { menu.focusSection(MainSection.TV) }
     }
 
-    override fun openXtreamLogin() = openLibrary(Section.MOVIES)
+    override fun openXtreamLogin() = openLibrary(MainSection.MOVIES)
 
     override fun openCdaFolders() {
         // what has the focus is about to disappear
-        binding.cdaBtn.requestFocus()
+        menu.focusSection()
         openCda()
     }
 
     /** Called when the back key is held. */
-    fun onBackLongPress() = section == Section.TV && tv?.handleLongBack() == true
+    fun onBackLongPress() = section == MainSection.TV && tv?.handleLongBack() == true
 
     override fun onOpenScreen() {
         openedOwnScreen = true
@@ -290,7 +319,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     override fun canTakeFocus(): Boolean {
         val focus = binding.root.rootView.findFocus()
-        return focus == null || focus == menuButton(section)
+        return focus == null || menu.isFocusAtSection(focus)
     }
 
     /**
@@ -324,23 +353,35 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         playFile(file.toUrl())
     }
 
+    override fun playRecentFile(path: String) {
+        // there is no file picker to go back to
+        prev = ""
+        playFile(path)
+    }
+
+    override fun openRecentChannel(list: String, key: String) {
+        openTv(list to key)
+        // what had the focus is gone, the channels take it from there
+        menu.focusSection()
+    }
+
     private fun sectionOf(computer: SmbComputer) = when (computer) {
-        SmbComputer.HOME -> Section.COMPUTER
-        SmbComputer.CLOUD -> Section.CLOUD
+        SmbComputer.HOME -> MainSection.COMPUTER
+        SmbComputer.CLOUD -> MainSection.CLOUD
     }
 
     override fun canSmbTakeFocus(computer: SmbComputer) =
         section == sectionOf(computer) && canTakeFocus()
 
     override fun focusSmbButton(computer: SmbComputer) {
-        menuButton(sectionOf(computer)).requestFocus()
+        menu.focusSection(sectionOf(computer))
     }
 
     /** Moves the focus to the first folder or video. If they are still loading this happens later. */
     private fun focusSmbSection() {
         // views can't take the focus before they're laid out
         if (!smbHome.takeFocus())
-            binding.smbBtn.doOnLayout { it.requestFocus() }
+            binding.content.doOnLayout { menu.focusSection(MainSection.COMPUTER) }
     }
 
     private fun showDebugMenu() {
@@ -365,14 +406,23 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     override fun onResume() {
         super.onResume()
+        if (menu.isOutdated()) {
+            requireActivity().recreate()
+            return
+        }
         if (focusFirst) {
-            showSection(Section.COMPUTER)
+            showSection(MainSection.COMPUTER)
             focusSmbSection()
         }
         focusFirst = false
         if (returningFromPlayer)
             reopenPicker()
         returningFromPlayer = false
+    }
+
+    override fun onPause() {
+        menu.finishMoving()
+        super.onPause()
     }
 
     /** Shows the picker from which the last file was opened. */
@@ -400,7 +450,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     companion object {
         private const val TAG = "mpv"
 
-        private val CDA_SECTIONS = setOf(Section.CDA, Section.CDA_MOVIES, Section.CDA_SERIES)
+        private val CDA_SECTIONS = setOf(MainSection.CDA, MainSection.CDA_MOVIES, MainSection.CDA_SERIES)
 
         // list of debug or testing activities that can be launched
         private val DEBUG_ACTIVITIES = arrayOf(

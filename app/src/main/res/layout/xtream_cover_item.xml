@@ -60,6 +60,12 @@
             app:srcCompat="@drawable/ic_watched"
             tools:visibility="visible" />
 
+        <TextView
+            android:id="@+id/source"
+            style="@style/CoverBadge"
+            android:visibility="gone"
+            tools:text="@string/cda_title" />
+
         <ProgressBar
             android:id="@+id/progress"
             style="?android:attr/progressBarStyleHorizontal"

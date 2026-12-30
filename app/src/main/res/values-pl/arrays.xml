@@ -51,4 +51,9 @@
         <item>Odtwórz/Wstrzymaj</item>
         <item>Niestandardowy</item>
     </string-array>
+
+    <string-array name="menu_style_entries">
+        <item>Lista z boku</item>
+        <item>Zakładki na górze</item>
+    </string-array>
 </resources>

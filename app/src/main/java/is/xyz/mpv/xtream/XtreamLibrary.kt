@@ -63,6 +63,13 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
     /** What [XtreamItem.key] is without a name from the user, to find a title whose ID has changed */
     fun getStableKey(item: XtreamItem) = stableKeys[item.id] ?: item.key
 
+    /** @return null if there is no such title right now */
+    operator fun get(id: String) = itemsById[id]
+
+    operator fun contains(item: XtreamItem) = item.id in itemsById
+
+    fun isInFolder(item: XtreamItem, folder: UserFolder) = findTitles(folder.titles).any { it?.id == item.id }
+
     /** Finds what is in a [UserFolder], null for those that aren't there right now. */
     fun findTitles(titles: List<UserFolder.Title>): List<XtreamItem?> {
         // the last one wins, so that is the first title with the name

@@ -11,6 +11,7 @@ import org.json.JSONObject
 /** Saves the [XtreamAccount] and which of its folders the user wants to see. */
 object XtreamAccountStore {
     private const val MAX_RECENT_SERIES = 200
+    private const val MAX_EPISODES = 500
 
     fun load(context: Context): XtreamAccount? {
         val prefs = prefs(context)
@@ -71,6 +72,29 @@ object XtreamAccountStore {
             putString("recent_series", list.joinToString(","))
             putStringSet("hidden_series", loadHiddenSeries(context, source) - id)
         }
+    }
+
+    /** Which episode of a series is behind an [XtreamUrl], the provider doesn't tell */
+    class SeriesEpisode(val series: String, val season: String, val number: Int)
+
+    /** Episodes of the account that were played, by their address */
+    fun loadEpisodes(context: Context): Map<String, SeriesEpisode> = try {
+        val array = JSONArray(prefs(context).getString("episodes", null) ?: "[]")
+        List(array.length()) {
+            with (array.getJSONArray(it)) {
+                getString(0) to SeriesEpisode(getString(1), getString(2), getInt(3))
+            }
+        }.toMap()
+    } catch (_: JSONException) {
+        emptyMap()
+    }
+
+    fun addEpisode(context: Context, url: String, episode: SeriesEpisode) {
+        val list = listOf(url to episode) + (loadEpisodes(context) - url).toList()
+        val array = JSONArray()
+        for ((address, it) in list.take(MAX_EPISODES))
+            array.put(JSONArray().put(address).put(it.series).put(it.season).put(it.number))
+        prefs(context).edit { putString("episodes", array.toString()) }
     }
 
     /** Like [loadRecentSeries], without those the user doesn't want to continue */

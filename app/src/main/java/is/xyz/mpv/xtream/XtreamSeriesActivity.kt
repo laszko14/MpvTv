@@ -39,6 +39,11 @@ class XtreamSeriesActivity : AppCompatActivity() {
         episodeAdapter = EpisodeAdapter(
             {
                 XtreamAccountStore.addRecentSeries(this, item.source, item.id)
+                if (item.source == TitleSource.ACCOUNT) {
+                    val season = seasons.first { season -> it in season.episodes }.number
+                    XtreamAccountStore.addEpisode(this, it.url,
+                        XtreamAccountStore.SeriesEpisode(item.id, season, it.number))
+                }
                 XtreamPlayer.play(this, it.url, playerTitle(it))
             },
             { XtreamPlayer.showMenu(this, it.url, it.title) { episodeAdapter.updateProgress() } },
