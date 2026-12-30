@@ -308,7 +308,7 @@
     <string name="user_folder_new">New folder</string>
     <string name="user_folder_name">Name of the folder</string>
     <string name="user_folder_position">Where should it be?</string>
-    <string name="user_folder_first">First, before the genres</string>
+    <string name="user_folder_first">First</string>
     <string name="user_folder_after">After: %s</string>
     <string name="user_folder_titles">Choose titles</string>
     <string name="user_folder_rename">Change name of folder</string>
@@ -467,6 +467,10 @@
     <string name="tv_error_archive">This programme couldn’t be played from the archive. Try again with OK or choose another one.</string>
     <string name="tv_favorite_add">Add to favorites</string>
     <string name="tv_favorite_remove">Remove from favorites</string>
+    <string name="tv_sort">Change order of channels</string>
+    <string name="tv_sort_held">OK put down  •  ▲ ▼ move channel  •  Back done</string>
+    <string name="tv_sort_pick">OK pick up channel  •  ▲ ▼ choose  •  Back done</string>
+    <string name="tv_sort_reset">Restore order of channels</string>
     <string name="tv_today">Today</string>
     <string name="tv_yesterday">Yesterday</string>
     <string name="tv_hours">%1$d h %2$d min</string>

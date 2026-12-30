@@ -171,6 +171,23 @@
 
         </FrameLayout>
 
+        <TextView
+            android:id="@+id/sortHint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="24dp"
+            android:layout_marginBottom="16dp"
+            android:accessibilityLiveRegion="polite"
+            android:background="@drawable/bg_tv_hint"
+            android:fontFamily="sans-serif-medium"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="9dp"
+            android:textColor="#111111"
+            android:textSize="14.5sp"
+            android:visibility="gone"
+            tools:text="@string/tv_sort_held" />
+
         <LinearLayout
             android:id="@+id/messageBox"
             android:layout_width="match_parent"

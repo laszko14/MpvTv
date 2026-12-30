@@ -43,25 +43,33 @@ internal object TvDialogs {
         binding.xtream.requestFocus()
     }
 
-    /** What can be done with a channel that has an archive */
-    fun showChannel(context: Context, channel: TvChannel, isFavorite: Boolean, onArchive: () -> Unit,
-        onFavorite: () -> Unit): AlertDialog {
+    /**
+     * What can be done with a channel
+     * @param onArchive null if it has no archive
+     */
+    fun showChannel(context: Context, channel: TvChannel, isFavorite: Boolean, onArchive: (() -> Unit)?,
+        onFavorite: () -> Unit, onSort: () -> Unit): AlertDialog {
         val binding = DialogTvChannelBinding.inflate(LayoutInflater.from(context))
         val dialog = AlertDialog.Builder(context).setView(binding.root).create()
         binding.title.text = channel.name
         binding.favoriteLabel.setText(if (isFavorite) R.string.tv_favorite_remove else R.string.tv_favorite_add)
+        binding.archive.isVisible = onArchive != null
         binding.archive.setOnClickListener {
             dialog.dismiss()
-            onArchive()
+            onArchive?.invoke()
         }
         binding.favorite.setOnClickListener {
             dialog.dismiss()
             onFavorite()
         }
+        binding.sort.setOnClickListener {
+            dialog.dismiss()
+            onSort()
+        }
         dialog.show()
         dialog.window?.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         dialog.window?.setLayout(Utils.convertDp(context, CHANNEL_WIDTH), ViewGroup.LayoutParams.WRAP_CONTENT)
-        binding.archive.requestFocus()
+        (if (onArchive != null) binding.archive else binding.favorite).requestFocus()
         return dialog
     }
 

@@ -95,7 +95,7 @@
 
     </ScrollView>
 
-    <LinearLayout
+    <is.xyz.mpv.xtream.LibraryLayout
         android:id="@+id/library"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -182,8 +182,18 @@
             android:id="@+id/tabList"
             android:layout_width="match_parent"
             android:layout_height="46dp"
+            android:layout_marginStart="3dp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/folderList"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
             android:layout_marginStart="3dp"
-            android:layout_marginBottom="8dp" />
+            android:visibility="gone" />
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="8dp" />
 
         <ProgressBar
             android:id="@+id/progress"
@@ -228,6 +238,6 @@
             android:paddingBottom="24dp"
             android:visibility="gone" />
 
-    </LinearLayout>
+    </is.xyz.mpv.xtream.LibraryLayout>
 
 </FrameLayout>

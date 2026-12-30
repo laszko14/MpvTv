@@ -46,13 +46,12 @@ object UserFolderDialogs {
     }
 
     /**
-     * @param others see [UserFolders.insert]
-     * @param position where the folder is now
+     * @param others all folders but this one
+     * @param position how many of [others] come before it now
      */
-    fun askPosition(context: Context, others: List<Any>, position: Int, onDone: (Int) -> Unit) {
+    fun askPosition(context: Context, others: List<UserFolder>, position: Int, onDone: (Int) -> Unit) {
         val names = listOf(context.getString(R.string.user_folder_first)) + others.map {
-            context.getString(R.string.user_folder_after,
-                if (it is Genre) context.getString(it.label) else (it as UserFolder).name)
+            context.getString(R.string.user_folder_after, it.name)
         }
         with (AlertDialog.Builder(context)) {
             setTitle(R.string.user_folder_position)

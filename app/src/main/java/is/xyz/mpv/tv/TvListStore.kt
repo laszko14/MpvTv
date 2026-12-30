@@ -69,7 +69,7 @@ object TvListStore {
 
     private fun forget(context: Context, id: String) {
         prefs(context).edit {
-            for (field in arrayOf("chosen", "hidden", "favorites", "channel", "group"))
+            for (field in arrayOf("chosen", "hidden", "order", "favorites", "channel", "group"))
                 remove("${field}_$id")
         }
         TvChannels.forget(context, id)
@@ -112,11 +112,20 @@ object TvListStore {
     /** Keys of channels */
     fun loadFavorites(context: Context, list: TvList) = loadStrings(context, "favorites_${list.id}")
 
+    fun saveFavorites(context: Context, list: TvList, keys: List<String>) =
+        saveStrings(context, "favorites_${list.id}", keys)
+
+    /** @return see [TvOrder.arrange], empty if the user hasn't changed anything */
+    fun loadOrder(context: Context, list: TvList) = loadStrings(context, "order_${list.id}")
+
+    fun saveOrder(context: Context, list: TvList, keys: List<String>) =
+        saveStrings(context, "order_${list.id}", keys)
+
     /** @return whether it is one now */
     fun toggleFavorite(context: Context, list: TvList, channel: TvChannel): Boolean {
         val old = loadFavorites(context, list)
         val add = channel.key !in old
-        saveStrings(context, "favorites_${list.id}", if (add) old + channel.key else old - channel.key)
+        saveFavorites(context, list, if (add) old + channel.key else old - channel.key)
         return add
     }
 
