@@ -7,10 +7,13 @@ import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import `is`.xyz.mpv.tv.TvFragment
 import `is`.xyz.mpv.cda.CdaFragment
+import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLibraryFragment
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -26,7 +29,7 @@ import androidx.fragment.app.Fragment
 
 class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host,
     SmbHomeFragment.Host, TvFragment.Host, CdaFragment.Host {
-    private enum class Section { COMPUTER, TV, CDA, MOVIES, SERIES, CLOUD }
+    private enum class Section { COMPUTER, TV, CDA, CDA_MOVIES, CDA_SERIES, MOVIES, SERIES, CLOUD }
 
     private lateinit var binding: FragmentMainScreenBinding
     private val smbHome
@@ -131,9 +134,11 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             focusSmbSection()
         }
         binding.tvBtn.setOnClickListener { openTv() }
-        binding.cdaBtn.setOnClickListener { openCda() }
-        binding.moviesBtn.setOnClickListener { openLibrary(XtreamKind.MOVIES) }
-        binding.seriesBtn.setOnClickListener { openLibrary(XtreamKind.SERIES) }
+        binding.cdaBtn.setOnClickListener { onCdaClick() }
+        binding.cdaMoviesBtn.setOnClickListener { openLibrary(Section.CDA_MOVIES) }
+        binding.cdaSeriesBtn.setOnClickListener { openLibrary(Section.CDA_SERIES) }
+        binding.moviesBtn.setOnClickListener { openLibrary(Section.MOVIES) }
+        binding.seriesBtn.setOnClickListener { openLibrary(Section.SERIES) }
         binding.smbCloudBtn.setOnClickListener { openCloud() }
         binding.filepickerBtn.setOnClickListener { openPicker("file") }
         binding.settingsBtn.setOnClickListener {
@@ -150,6 +155,8 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         Section.COMPUTER -> binding.smbBtn
         Section.TV -> binding.tvBtn
         Section.CDA -> binding.cdaBtn
+        Section.CDA_MOVIES -> binding.cdaMoviesBtn
+        Section.CDA_SERIES -> binding.cdaSeriesBtn
         Section.MOVIES -> binding.moviesBtn
         Section.SERIES -> binding.seriesBtn
         Section.CLOUD -> binding.smbCloudBtn
@@ -164,8 +171,8 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             binding.menu.isVisible = true
         binding.smbContainer.isVisible = new == Section.COMPUTER
         binding.tvContainer.isVisible = new == Section.TV
-        binding.libraryContainer.isVisible = new == Section.CDA || new == Section.MOVIES ||
-            new == Section.SERIES || new == Section.CLOUD
+        binding.libraryContainer.isVisible = new != Section.COMPUTER && new != Section.TV
+        expandCda(new in CDA_SECTIONS)
         // it would keep trying to connect
         if (new != Section.CLOUD) {
             cloud?.let { childFragmentManager.beginTransaction().remove(it).commitNow() }
@@ -173,15 +180,41 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         tv?.setActive(new == Section.TV)
     }
 
-    private fun openLibrary(kind: XtreamKind) {
-        showSection(if (kind == XtreamKind.MOVIES) Section.MOVIES else Section.SERIES)
+    /** Shows or hides the movies and series below the button. */
+    private fun expandCda(expanded: Boolean) {
+        binding.cdaBtn.isActivated = expanded
+        binding.cdaMoviesBtn.isVisible = expanded
+        binding.cdaSeriesBtn.isVisible = expanded
+    }
+
+    private fun onCdaClick() {
+        if (CdaList.getSource(requireContext()) == null) {
+            // the list has to be chosen first
+            openCda()
+        } else if (binding.cdaBtn.isActivated && section !in CDA_SECTIONS) {
+            expandCda(false)
+        } else {
+            expandCda(true)
+            binding.cdaSeriesBtn.doOnLayout {
+                binding.cdaMoviesBtn.requestFocus()
+                // both should be seen, on a phone there isn't much space
+                it.requestRectangleOnScreen(Rect(0, 0, it.width, it.height), true)
+            }
+        }
+    }
+
+    /** @param new one of the four with movies or series */
+    private fun openLibrary(new: Section) {
+        val source = if (new in CDA_SECTIONS) TitleSource.CDA else TitleSource.ACCOUNT
+        val kind = if (new == Section.MOVIES || new == Section.CDA_MOVIES) XtreamKind.MOVIES else XtreamKind.SERIES
+        showSection(new)
         val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? XtreamLibraryFragment
-        if (current != null && current.kind == kind) {
+        if (current != null && current.kind == kind && current.source == source) {
             current.takeFocus()
             return
         }
         childFragmentManager.beginTransaction()
-            .replace(R.id.libraryContainer, XtreamLibraryFragment.newInstance(kind))
+            .replace(R.id.libraryContainer, XtreamLibraryFragment.newInstance(source, kind))
             .commitNow()
     }
 
@@ -238,7 +271,13 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         binding.tvBtn.doOnLayout { it.requestFocus() }
     }
 
-    override fun openXtreamLogin() = openLibrary(XtreamKind.MOVIES)
+    override fun openXtreamLogin() = openLibrary(Section.MOVIES)
+
+    override fun openCdaFolders() {
+        // what has the focus is about to disappear
+        binding.cdaBtn.requestFocus()
+        openCda()
+    }
 
     /** Called when the back key is held. */
     fun onBackLongPress() = section == Section.TV && tv?.handleLongBack() == true
@@ -360,6 +399,8 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     companion object {
         private const val TAG = "mpv"
+
+        private val CDA_SECTIONS = setOf(Section.CDA, Section.CDA_MOVIES, Section.CDA_SERIES)
 
         // list of debug or testing activities that can be launched
         private val DEBUG_ACTIVITIES = arrayOf(

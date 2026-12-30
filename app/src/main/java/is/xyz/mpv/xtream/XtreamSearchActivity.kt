@@ -16,13 +16,15 @@ import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamSearchBinding
 import java.io.IOException
 
-/** Searches the movies and series of all chosen folders. */
+/** Searches the movies and series of all chosen folders, or those from CDA. */
 class XtreamSearchActivity : AppCompatActivity() {
     private lateinit var binding: ActivityXtreamSearchBinding
     private lateinit var shelfAdapter: ShelfAdapter
     private val loader = XtreamLoader(this)
     private val handler = Handler(Looper.getMainLooper())
     private val searchRunnable = Runnable { search() }
+
+    private val source by lazy { TitleSource.valueOf(intent.getStringExtra("source")!!) }
 
     /** null until loaded */
     private var libraries: Map<XtreamKind, XtreamLibrary>? = null
@@ -80,7 +82,7 @@ class XtreamSearchActivity : AppCompatActivity() {
         val found = mutableMapOf<XtreamKind, XtreamLibrary>()
         for (kind in XtreamKind.entries) {
             try {
-                found[kind] = XtreamLibrary.load(this, kind)
+                found[kind] = XtreamLibrary.load(this, source, kind)
             } catch (e: IOException) {
                 failure = e
             }
@@ -108,6 +110,7 @@ class XtreamSearchActivity : AppCompatActivity() {
         private const val SEARCH_DELAY = 300L
         private const val MAX_RESULTS = 60
 
-        fun createIntent(context: Context) = Intent(context, XtreamSearchActivity::class.java)
+        fun createIntent(context: Context, source: TitleSource): Intent =
+            Intent(context, XtreamSearchActivity::class.java).putExtra("source", source.name)
     }
 }

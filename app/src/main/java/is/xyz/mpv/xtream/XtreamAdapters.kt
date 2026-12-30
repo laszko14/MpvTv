@@ -100,7 +100,7 @@ class CoverAdapter(
     private val width: Int?,
     private val onClick: (XtreamItem) -> Unit,
     private val onLongClick: (XtreamItem) -> Unit,
-    private val getUrl: (XtreamItem) -> XtreamUrl?,
+    private val getUrl: (XtreamItem) -> String?,
     private val onFocus: ((View?) -> Unit)? = null,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamCoverItemBinding>>() {
     private var items = emptyList<XtreamItem>()
@@ -171,7 +171,7 @@ class CoverAdapter(
         binding.year.text = year.toString()
         binding.rating.isInvisible = info == null || info.rating == 0f
         binding.rating.text = formatRating(info?.rating ?: 0f)
-        val entry = getUrl(item)?.let { WatchProgress.get(binding.root.context, it.toString()) }
+        val entry = getUrl(item)?.let { WatchProgress.get(binding.root.context, it) }
         binding.done.isVisible = entry?.done == true
         binding.listed.isVisible = MyList.contains(binding.root.context, item)
         binding.progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
@@ -214,7 +214,7 @@ class Shelf(val id: Any, val title: String, val items: List<XtreamItem>)
 class ShelfAdapter(
     private val onClick: (XtreamItem) -> Unit,
     private val onLongClick: (XtreamItem) -> Unit,
-    private val getUrl: (XtreamItem) -> XtreamUrl?,
+    private val getUrl: (XtreamItem) -> String?,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamShelfItemBinding>>() {
     private var shelves = emptyList<Shelf>()
     private val coverPool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 20) }
@@ -279,7 +279,7 @@ class EpisodeAdapter(
     override fun onBindViewHolder(holder: XtreamViewHolder<XtreamEpisodeItemBinding>, position: Int) {
         val episode = episodes[position]
         val context = holder.itemView.context
-        val entry = WatchProgress.get(context, episode.url.toString())
+        val entry = WatchProgress.get(context, episode.url)
         val partial = entry != null && entry.position > 0 && entry.duration > 0
         with (holder.binding) {
             name.text = context.getString(R.string.xtream_episode_name, episode.number, episode.title)

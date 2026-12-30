@@ -17,10 +17,12 @@ import androidx.recyclerview.widget.RecyclerView
 import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 
 /**
  * Section of the main screen with the movies or series of the account, or the login form.
+ * It also shows those from CDA, for which there is no login.
  * The first tab has shelves with a selection of titles, the others show all of a genre.
  */
 class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
@@ -30,6 +32,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         fun onOpenScreen()
         /** Whether the focus may be moved here, that is the user isn't doing something else */
         fun canTakeFocus(): Boolean
+        /** Shows the folders of CDA, where the list can also be chosen. */
+        fun openCdaFolders()
     }
 
     private enum class State { LOGIN, LOADING, MESSAGE, CONTENT }
@@ -43,6 +47,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
 
     private lateinit var binding: FragmentXtreamLibraryBinding
     val kind by lazy { XtreamKind.valueOf(requireArguments().getString("kind")!!) }
+    val source by lazy { TitleSource.valueOf(requireArguments().getString("source")!!) }
+    private val isCda get() = source == TitleSource.CDA
     private lateinit var tabAdapter: ChipAdapter
     private lateinit var coverAdapter: CoverAdapter
     private lateinit var shelfAdapter: ShelfAdapter
@@ -83,7 +89,11 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl, ::showPosition)
         shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl)
         with (binding) {
-            title.setText(if (kind == XtreamKind.MOVIES) R.string.xtream_movies else R.string.xtream_series)
+            title.setText(when {
+                isCda -> if (kind == XtreamKind.MOVIES) R.string.cda_movies else R.string.cda_series
+                kind == XtreamKind.MOVIES -> R.string.xtream_movies
+                else -> R.string.xtream_series
+            })
             tabList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL)
             tabList.adapter = tabAdapter
             shelfList.layoutManager = ShelfLayoutManager(requireContext())
@@ -91,11 +101,16 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             coverList.layoutManager = FocusGridLayoutManager(requireContext(), COVERS_PER_ROW)
             coverList.setHasFixedSize(true)
             coverList.adapter = coverAdapter
-            searchBtn.setOnClickListener { startScreen(XtreamSearchActivity.createIntent(requireContext())) }
+            searchBtn.setOnClickListener { startScreen(XtreamSearchActivity.createIntent(requireContext(), source)) }
             sortBtn.setOnClickListener { showSortDialog() }
             moreBtn.setOnClickListener { showMenu() }
             retryBtn.setOnClickListener {
-                if (folders.isNullOrEmpty()) chooseFolders() else loadLibrary()
+                when {
+                    // there is nothing on the list
+                    isCda && this@XtreamLibraryFragment.library != null -> host.openCdaFolders()
+                    !isCda && folders.isNullOrEmpty() -> chooseFolders()
+                    else -> loadLibrary()
+                }
             }
             loginBtn.setOnClickListener { login() }
             password.setOnEditorActionListener { _, action, _ ->
@@ -105,7 +120,9 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             }
         }
 
-        if (XtreamAccountStore.load(requireContext()) == null) {
+        if (isCda) {
+            showState(State.LOADING)
+        } else if (XtreamAccountStore.load(requireContext()) == null) {
             showLogin()
         } else if (XtreamAccountStore.loadFolders(requireContext(), kind) == null) {
             showNoFolders()
@@ -247,7 +264,20 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         }
     }
 
+    private fun showCdaMenu() {
+        with (AlertDialog.Builder(requireContext())) {
+            setItems(arrayOf(getString(R.string.cda_folders), getString(R.string.cda_refresh))) { _, which ->
+                if (which == 0) host.openCdaFolders() else loadLibrary(refresh = true)
+            }
+            show()
+        }
+    }
+
     private fun showMenu() {
+        if (isCda) {
+            showCdaMenu()
+            return
+        }
         with (AlertDialog.Builder(requireContext())) {
             setItems(arrayOf(getString(R.string.xtream_choose_folders), getString(R.string.xtream_refresh),
                 getString(R.string.xtream_change_account))) { _, which ->
@@ -275,6 +305,11 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     private fun chooseFolders() = startScreen(XtreamFoldersActivity.createIntent(requireContext(), kind))
 
     private fun updateFolders() {
+        if (isCda) {
+            if (library == null)
+                loadLibrary()
+            return
+        }
         val context = requireContext()
         val new = XtreamAccountStore.loadFolders(context, kind)
         if (new != null && new == folders)
@@ -301,23 +336,31 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         library = null
         showState(State.LOADING)
         updateSummary()
-        loader.load({ XtreamLibrary.load(context, kind, refresh) }) { result ->
+        loader.load({ XtreamLibrary.load(context, source, kind, refresh) }) { result ->
             result.onSuccess { new ->
                 library = new
                 TitleIndexer.start(context, new.items)
                 if (new.items.isEmpty()) {
                     tabAdapter.set(emptyList(), -1)
-                    showMessage(getString(R.string.xtream_empty_folder))
+                    if (isCda)
+                        showMessage(getString(R.string.cda_no_titles), R.string.cda_folders)
+                    else
+                        showMessage(getString(R.string.xtream_empty_folder))
                     return@onSuccess
                 }
                 showTabs(keepFocus = false)
                 showTab(moveOn && binding.searchBtn.hasFocus())
                 refreshOutdated()
             }.onFailure {
-                showMessage(XtreamClient.describeError(requireContext(), it), R.string.smb_retry)
+                showMessage(describeError(it), R.string.smb_retry)
             }
         }
     }
+
+    private fun describeError(error: Throwable) = if (isCda)
+        CdaList.describeError(requireContext(), CdaList.getSource(requireContext()).orEmpty(), error)
+    else
+        XtreamClient.describeError(requireContext(), error)
 
     private fun cancelRefresh() {
         refresher.cancel()
@@ -330,7 +373,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             return
         val context = requireContext().applicationContext
         refreshing = true
-        refresher.load({ XtreamLibrary.load(context, kind, refresh = true) }) { result ->
+        refresher.load({ XtreamLibrary.load(context, source, kind, refresh = true) }) { result ->
             refreshing = false
             // if it fails the old list is still good, the next try is when this is opened again
             val new = result.getOrNull() ?: return@load
@@ -392,12 +435,12 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
                 selectMyList(library)
             else
                 library.select((tab as? Tab.OfGenre)?.genre,
-                    XtreamAccountStore.loadOrder(requireContext(), kind), filter)
+                    XtreamAccountStore.loadOrder(requireContext(), source, kind), filter)
             coverAdapter.set(items)
             binding.coverList.scrollToPosition(0)
             if (items.isEmpty()) {
                 binding.message.setText(
-                    if (tab == Tab.MyList && MyList.list(requireContext(), kind).isEmpty())
+                    if (tab == Tab.MyList && MyList.list(requireContext(), source, kind).isEmpty())
                         R.string.my_list_empty
                     else
                         R.string.library_nothing)
@@ -413,7 +456,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     }
 
     private fun selectMyList(library: XtreamLibrary) = library.selectMyList(requireContext(), kind,
-        XtreamAccountStore.loadMyListOrder(requireContext(), kind), filter)
+        XtreamAccountStore.loadMyListOrder(requireContext(), source, kind), filter)
 
     /** Shows what was added or removed, without moving the focus. */
     private fun updateMyList() {
@@ -452,8 +495,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         val library = library ?: return
         val context = requireContext()
         XtreamSortDialog(context, library.folders, getString(R.string.sort_title), TitleOrder.GENERAL, true,
-            XtreamAccountStore.loadOrder(context, kind), filter) { order, filter ->
-            XtreamAccountStore.saveOrder(context, kind, order)
+            XtreamAccountStore.loadOrder(context, source, kind), filter) { order, filter ->
+            XtreamAccountStore.saveOrder(context, source, kind, order)
             this.filter = filter
             // the shelves have their own order
             if (tab == Tab.Start) {
@@ -469,8 +512,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         val library = library ?: return
         val context = requireContext()
         XtreamSortDialog(context, library.folders, getString(R.string.my_list), TitleOrder.entries, hasFilters,
-            XtreamAccountStore.loadMyListOrder(context, kind), filter) { order, filter ->
-            XtreamAccountStore.saveMyListOrder(context, kind, order)
+            XtreamAccountStore.loadMyListOrder(context, source, kind), filter) { order, filter ->
+            XtreamAccountStore.saveMyListOrder(context, source, kind, order)
             this.filter = filter
             if (tab != Tab.MyList) {
                 tab = Tab.MyList
@@ -576,8 +619,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         private const val UPDATE_INTERVAL = 2000L
         private const val UPDATES_PER_REFRESH = 5
 
-        fun newInstance(kind: XtreamKind) = XtreamLibraryFragment().apply {
-            arguments = bundleOf("kind" to kind.name)
+        fun newInstance(source: TitleSource, kind: XtreamKind) = XtreamLibraryFragment().apply {
+            arguments = bundleOf("source" to source.name, "kind" to kind.name)
         }
     }
 }

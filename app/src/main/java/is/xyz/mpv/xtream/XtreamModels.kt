@@ -1,6 +1,7 @@
 package `is`.xyz.mpv.xtream
 
 import android.net.Uri
+import `is`.xyz.mpv.cda.CdaCatalog
 import java.io.Serializable
 
 /** @param server address without a trailing slash, see [XtreamAccount.parseServer] */
@@ -27,6 +28,17 @@ class XtreamAccount(val server: String, val user: String, val password: String) 
 
 enum class XtreamKind { MOVIES, SERIES }
 
+/**
+ * Where titles are from. Each has its own order, My List and list of watched series.
+ * @param prefs name of the preferences
+ */
+enum class TitleSource(val prefs: String) {
+    /** The Xtream account */
+    ACCOUNT("xtream"),
+    /** The user's list from cda.pl, see [CdaCatalog] */
+    CDA("cda_library"),
+}
+
 /** Called "folder" everywhere in the UI */
 data class XtreamCategory(val id: String, val name: String)
 
@@ -38,18 +50,25 @@ data class XtreamCategory(val id: String, val name: String)
  * @param added when the provider added or last changed it, 0 if unknown
  * @param genres names in any language
  * @param tmdbId 0 if unknown
+ * @param otherName another name to look for information with, empty if there is none
  */
 data class XtreamItem(
     val kind: XtreamKind, val id: String, val name: String, val cover: String?, val extension: String,
     val year: Int, val added: Long, val genres: String, val tmdbId: Long,
+    val otherName: String = "",
 ) : Serializable {
     // Slow to make, and needed many times for each of thousands of titles
     @Transient
     private var savedKey: String? = null
 
+    val source get() = if (id.startsWith(CdaCatalog.ID_PREFIX)) TitleSource.CDA else TitleSource.ACCOUNT
+
     /** What the information about this title is saved under */
     val key: String
-        get() = savedKey ?: "${kind.name[0]}|${TitleName.normalize(name)}|$year".also { savedKey = it }
+        get() = savedKey ?: ("${kind.name[0]}|${TitleName.normalize(name)}|$year" +
+                // it decides what is found
+                (if (kind == XtreamKind.SERIES && otherName.isNotEmpty())
+                    "|" + TitleName.normalize(otherName) else "")).also { savedKey = it }
 
     /** @param key what [key] was when this title was saved */
     fun restoreKey(key: String) {
@@ -73,8 +92,11 @@ class XtreamProgramme(val start: Long, val end: Long, val title: String, val des
 data class XtreamMovieInfo(val plot: String, val genres: String, val director: String,
     val cast: String, val duration: Long, val tmdbId: Long)
 
-/** @param duration in ms, 0 if unknown */
-data class XtreamEpisode(val url: XtreamUrl, val number: Int, val title: String, val duration: Long)
+/**
+ * @param url what the player is given, see [XtreamUrl] and [is.xyz.mpv.cda.CdaUrl]
+ * @param duration in ms, 0 if unknown
+ */
+data class XtreamEpisode(val url: String, val number: Int, val title: String, val duration: Long)
 
 data class XtreamSeason(val number: String, val episodes: List<XtreamEpisode>)
 

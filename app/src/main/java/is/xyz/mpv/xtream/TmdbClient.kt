@@ -127,7 +127,11 @@ object TmdbClient {
     /** What to search for, the most likely ones first */
     private fun getVariants(item: XtreamItem): List<Variant> {
         val name = item.name
-        val out = mutableListOf(Variant(name, item.year, true), Variant(name.replace(DOTS, " "), item.year, true))
+        // the user named the folder of a series, but the episodes are named by whoever uploaded them
+        val out = mutableListOf<Variant>()
+        if (item.kind == XtreamKind.SERIES && item.otherName.isNotEmpty())
+            out.add(Variant(item.otherName, item.year, true))
+        out += listOf(Variant(name, item.year, true), Variant(name.replace(DOTS, " "), item.year, true))
         var plain = out.last().name
         var year = item.year
         // The year can also be a part of the title
@@ -145,6 +149,8 @@ object TmdbClient {
         if (year != 0)
             parts = parts + plain.split(" - ")
         parts.mapTo(out) { Variant(it, year, false) }
+        if (item.kind == XtreamKind.MOVIES)
+            out.add(Variant(item.otherName, year, false))
         return out.map { it.copy(name = it.name.trim()) }.filter { it.name.isNotEmpty() }
             .distinctBy { it.name to it.year }
     }

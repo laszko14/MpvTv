@@ -31,52 +31,83 @@
             android:textStyle="bold"
             app:drawableStartCompat="@drawable/ic_logo_tile" />
 
-        <TextView
-            android:id="@+id/smbBtn"
-            style="@style/MainMenuItem"
-            android:text="@string/action_open_smb"
-            app:drawableStartCompat="@drawable/ic_main_computer" />
-
-        <TextView
-            android:id="@+id/tvBtn"
-            style="@style/MainMenuItem"
-            android:text="@string/tv_title"
-            app:drawableStartCompat="@drawable/ic_main_tv" />
-
-        <TextView
-            android:id="@+id/cdaBtn"
-            style="@style/MainMenuItem"
-            android:text="@string/cda_title"
-            app:drawableStartCompat="@drawable/ic_main_cda" />
-
-        <TextView
-            android:id="@+id/moviesBtn"
-            style="@style/MainMenuItem"
-            android:text="@string/xtream_movies"
-            app:drawableStartCompat="@drawable/ic_main_movies" />
-
-        <TextView
-            android:id="@+id/seriesBtn"
-            style="@style/MainMenuItem"
-            android:text="@string/xtream_series"
-            app:drawableStartCompat="@drawable/ic_main_series" />
-
-        <TextView
-            android:id="@+id/smbCloudBtn"
-            style="@style/MainMenuItem"
-            android:text="@string/action_open_smb_cloud"
-            app:drawableStartCompat="@drawable/ic_main_cloud" />
-
-        <TextView
-            android:id="@+id/filepickerBtn"
-            style="@style/MainMenuItem"
-            android:text="@string/main_files"
-            app:drawableStartCompat="@drawable/ic_main_files" />
-
-        <Space
+        <!-- not everything fits when CDA is expanded, or on a phone -->
+        <ScrollView
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1" />
+            android:layout_weight="1"
+            android:fadingEdgeLength="24dp"
+            android:focusable="false"
+            android:requiresFadingEdge="vertical"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/smbBtn"
+                    style="@style/MainMenuItem"
+                    android:text="@string/action_open_smb"
+                    app:drawableStartCompat="@drawable/ic_main_computer" />
+
+                <TextView
+                    android:id="@+id/tvBtn"
+                    style="@style/MainMenuItem"
+                    android:text="@string/tv_title"
+                    app:drawableStartCompat="@drawable/ic_main_tv" />
+
+                <TextView
+                    android:id="@+id/cdaBtn"
+                    style="@style/MainMenuItem"
+                    android:text="@string/cda_title"
+                    app:drawableEndCompat="@drawable/ic_expand"
+                    app:drawableStartCompat="@drawable/ic_main_cda" />
+
+                <TextView
+                    android:id="@+id/cdaMoviesBtn"
+                    style="@style/MainMenuSubItem"
+                    android:text="@string/xtream_movies"
+                    android:visibility="gone"
+                    app:drawableStartCompat="@drawable/ic_main_movies"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/cdaSeriesBtn"
+                    style="@style/MainMenuSubItem"
+                    android:text="@string/xtream_series"
+                    android:visibility="gone"
+                    app:drawableStartCompat="@drawable/ic_main_series"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/moviesBtn"
+                    style="@style/MainMenuItem"
+                    android:text="@string/xtream_movies"
+                    app:drawableStartCompat="@drawable/ic_main_movies" />
+
+                <TextView
+                    android:id="@+id/seriesBtn"
+                    style="@style/MainMenuItem"
+                    android:text="@string/xtream_series"
+                    app:drawableStartCompat="@drawable/ic_main_series" />
+
+                <TextView
+                    android:id="@+id/smbCloudBtn"
+                    style="@style/MainMenuItem"
+                    android:text="@string/action_open_smb_cloud"
+                    app:drawableStartCompat="@drawable/ic_main_cloud" />
+
+                <TextView
+                    android:id="@+id/filepickerBtn"
+                    style="@style/MainMenuItem"
+                    android:text="@string/main_files"
+                    app:drawableStartCompat="@drawable/ic_main_files" />
+
+            </LinearLayout>
+
+        </ScrollView>
 
         <TextView
             android:id="@+id/settingsBtn"

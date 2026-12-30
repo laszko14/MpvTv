@@ -103,7 +103,8 @@ object TitleIndexer {
     private fun lookUp(context: Context, store: TitleStore, item: XtreamItem) {
         try {
             var found = TmdbClient.find(item)
-            if (found.first.tmdbId == 0L && item.kind == XtreamKind.MOVIES)
+            if (found.first.tmdbId == 0L && item.kind == XtreamKind.MOVIES &&
+                item.source == TitleSource.ACCOUNT)
                 found = lookUpAtProvider(context, item) ?: found
             val (info, details) = found
             // keep showing the old rating until there is a new one

@@ -1976,7 +1976,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         // The address contains the credentials and mpv logs addresses in many places,
         // this has to be set first.
         MPVLib.command(arrayOf("set", "file-local-options/msg-level", "all=fatal"))
-        XtreamPlayer.getTitle(url)?.let {
+        XtreamPlayer.getTitle(url.toString())?.let {
             MPVLib.command(arrayOf("set", "file-local-options/force-media-title", it))
         }
         MPVLib.setPropertyString("stream-open-filename", url.resolve(account))
@@ -1999,7 +1999,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         openError = R.string.cda_error_play
         if (resumeAt != null)
             MPVLib.command(arrayOf("set", "file-local-options/start", "${resumeAt / 1000.0}"))
-        CdaList.getTitle(this, url)?.let {
+        (XtreamPlayer.getTitle(url.toString()) ?: CdaList.getTitle(this, url))?.let {
             MPVLib.command(arrayOf("set", "file-local-options/force-media-title", it))
         }
         try {

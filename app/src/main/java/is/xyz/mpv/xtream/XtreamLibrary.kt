@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.annotation.StringRes
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.cda.CdaCatalog
+import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.cda.CdaUrl
 
 enum class TitleOrder(@param:StringRes val label: Int) {
     /** Only for My List */
@@ -35,7 +38,7 @@ enum class YearRange(@param:StringRes val label: Int, val years: IntRange) {
 data class TitleFilter(val minRating: Int = 0, val years: YearRange = YearRange.ANY, val folder: String? = null)
 
 /** The titles of all chosen folders. */
-class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
+class XtreamLibrary private constructor(private val source: TitleSource, val folders: List<XtreamCategory>,
     private val entries: Map<String, XtreamItemCache.Entry>, private val store: TitleStore) {
     private val itemsByFolder = entries.mapValues { it.value.items }
     /** Some titles are in several folders */
@@ -43,7 +46,7 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
     private val itemsById = items.associateBy { it.id }
 
     /** Whether the provider may have new titles by now */
-    val isOutdated get() = entries.values.any { it.isOutdated }
+    val isOutdated get() = source == TitleSource.ACCOUNT && entries.values.any { it.isOutdated }
 
     fun getInfo(item: XtreamItem) = store[item]
 
@@ -86,18 +89,25 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
     fun selectMyList(context: Context, kind: XtreamKind, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
         val folder = filter.folder?.let { id -> itemsByFolder[id].orEmpty().mapTo(mutableSetOf()) { it.id } }
         // the provider may have changed something since the title was added
-        val list = MyList.list(context, kind).map { itemsById[it.id] ?: it }
+        val list = MyList.list(context, source, kind)
+            .mapNotNull { itemsById[it.id] ?: if (source == TitleSource.ACCOUNT) it else null }
             .filter { (folder == null || it.id in folder) && matches(it, filter) }
         if (order == TitleOrder.WATCHED) {
             val ids = if (kind == XtreamKind.MOVIES)
-                WatchProgress.listWatched(context, XtreamUrl.MOVIE_PREFIX).mapNotNull { XtreamUrl.parse(it)?.id }
+                WatchProgress.listWatched(context, moviePrefix).mapNotNull(::getMovieId)
             else
-                XtreamAccountStore.loadRecentSeries(context)
+                XtreamAccountStore.loadRecentSeries(context, source)
             val recent = ids.withIndex().associate { it.value to it.index }
             return list.sortedBy { recent[it.id] ?: Int.MAX_VALUE }
         }
         return sort(list, order)
     }
+
+    private val moviePrefix
+        get() = if (source == TitleSource.CDA) CdaUrl.PREFIX else XtreamUrl.MOVIE_PREFIX
+
+    private fun getMovieId(url: String) =
+        if (source == TitleSource.CDA) CdaCatalog.getId(url) else XtreamUrl.parse(url)?.id
 
     /** The folder isn't checked here. */
     private fun matches(item: XtreamItem, filter: TitleFilter) =
@@ -124,9 +134,9 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
     /** What the user has started to watch, the last one first */
     fun getStarted(context: Context, kind: XtreamKind, count: Int): List<XtreamItem> {
         val ids = if (kind == XtreamKind.MOVIES)
-            WatchProgress.listStarted(context, XtreamUrl.MOVIE_PREFIX).mapNotNull { XtreamUrl.parse(it)?.id }
+            WatchProgress.listStarted(context, moviePrefix).mapNotNull(::getMovieId)
         else
-            XtreamAccountStore.loadStartedSeries(context)
+            XtreamAccountStore.loadStartedSeries(context, source)
         return ids.asSequence().distinct().mapNotNull { itemsById[it] }.take(count).toList()
     }
 
@@ -152,7 +162,9 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
          * Blocks.
          * @param refresh ask the provider even for folders that are remembered from before
          */
-        fun load(context: Context, kind: XtreamKind, refresh: Boolean = false): XtreamLibrary {
+        fun load(context: Context, source: TitleSource, kind: XtreamKind, refresh: Boolean = false): XtreamLibrary {
+            if (source == TitleSource.CDA)
+                return loadCda(context, kind, refresh)
             val generation = XtreamItemCache.generation
             // decrypting the password takes a while too, so only if needed
             val account by lazy {
@@ -161,7 +173,7 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
             val folders = XtreamAccountStore.loadFolders(context, kind).orEmpty()
             val store = TitleStore.get(context)
             store.load()
-            val library = XtreamLibrary(folders,
+            val library = XtreamLibrary(source, folders,
                 folders.associate { folder ->
                     val known = if (refresh) null else XtreamItemCache.get(context, kind, folder.id)
                     folder.id to (known ?: run {
@@ -173,6 +185,19 @@ class XtreamLibrary private constructor(val folders: List<XtreamCategory>,
             // not on the UI thread
             library.items.forEach { it.key }
             MyList.findIds(context, kind, library.items)
+            return library
+        }
+
+        /** @param refresh read the file again */
+        private fun loadCda(context: Context, kind: XtreamKind, refresh: Boolean): XtreamLibrary {
+            if (refresh)
+                CdaList.getSource(context)?.let { CdaList.read(context, it) }
+            val store = TitleStore.get(context)
+            store.load()
+            val items = CdaCatalog.load(context).getItems(kind)
+            val library = XtreamLibrary(TitleSource.CDA, items.keys.map { XtreamCategory(it, it) },
+                items.mapValues { XtreamItemCache.Entry(it.value, 0) }, store)
+            library.items.forEach { it.key }
             return library
         }
     }

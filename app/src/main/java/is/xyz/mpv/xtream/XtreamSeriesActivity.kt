@@ -12,6 +12,7 @@ import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.databinding.ActivityXtreamSeriesBinding
 
 /** Seasons and episodes of a series. */
@@ -37,7 +38,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
         seasonAdapter = ChipAdapter { showSeason(it) }
         episodeAdapter = EpisodeAdapter(
             {
-                XtreamAccountStore.addRecentSeries(this, item.id)
+                XtreamAccountStore.addRecentSeries(this, item.source, item.id)
                 XtreamPlayer.play(this, it.url, playerTitle(it))
             },
             { XtreamPlayer.showMenu(this, it.url, it.title) { episodeAdapter.updateProgress() } },
@@ -78,6 +79,8 @@ class XtreamSeriesActivity : AppCompatActivity() {
     private fun load() {
         showState(loading = true)
         loader.load({
+            if (item.source == TitleSource.CDA)
+                return@load CdaCatalog.load(this).getSeries(this, item)
             val account = XtreamAccountStore.load(this)
                 ?: throw XtreamException(XtreamException.Reason.LOGIN)
             XtreamClient.getSeries(account, item.id)
@@ -110,7 +113,9 @@ class XtreamSeriesActivity : AppCompatActivity() {
         }
         val next = findNextEpisode()
         val season = seasons.indexOfFirst { next in it.episodes }
-        seasonAdapter.set(seasons.map { getString(R.string.xtream_season, it.number) }, season)
+        seasonAdapter.set(seasons.map {
+            if (isSpecials(it)) getString(R.string.cda_specials) else getString(R.string.xtream_season, it.number)
+        }, season)
         showState()
         showSeason(season)
         val position = seasons[season].episodes.indexOf(next)
@@ -132,7 +137,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
     /** The episode to go on with: the last one that was started, or the one after it if it's done. */
     private fun findNextEpisode(): XtreamEpisode {
         val all = seasons.flatMap { it.episodes }
-        val entries = all.map { WatchProgress.get(this, it.url.toString()) }
+        val entries = all.map { WatchProgress.get(this, it.url) }
         val last = entries.indexOfLast { it != null && (it.done || it.position > 0) }
         if (last == -1)
             return all.first()
@@ -145,8 +150,14 @@ class XtreamSeriesActivity : AppCompatActivity() {
         return title.ifEmpty { getString(R.string.xtream_episode, episode.number) }
     }
 
+    private fun isSpecials(season: XtreamSeason) =
+        item.source == TitleSource.CDA && season.number == CdaCatalog.SPECIALS.toString()
+
     private fun playerTitle(episode: XtreamEpisode): String {
-        val season = seasons.first { episode in it.episodes }.number
+        val container = seasons.first { episode in it.episodes }
+        if (isSpecials(container))
+            return "$name - ${episode.title}"
+        val season = container.number
         return "$name S${season.padStart(2, '0')}E${episode.number.toString().padStart(2, '0')} ${episode.title}"
     }
 

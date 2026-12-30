@@ -294,7 +294,7 @@ object XtreamClient {
             }
         }
         val url = XtreamUrl.create("series", id, extension) ?: return null
-        return (season ?: "1") to XtreamEpisode(url, number, title, seconds * 1000)
+        return (season ?: "1") to XtreamEpisode(url.toString(), number, title, seconds * 1000)
     }
 
     /** @param action null to get information about the account */

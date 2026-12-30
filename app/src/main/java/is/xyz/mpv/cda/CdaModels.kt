@@ -10,7 +10,7 @@ data class CdaUrl(val id: String) {
     override fun toString() = "$PREFIX$id"
 
     companion object {
-        private const val PREFIX = "cda://"
+        const val PREFIX = "cda://"
         private const val ID = "([0-9a-z]{1,20})"
         private val REGEX = Regex("$PREFIX$ID")
         private val PAGE_REGEX = Regex("https?://(?:www\\.|m\\.)?cda\\.pl/video/$ID(?:[/?#].*)?")

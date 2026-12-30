@@ -12,30 +12,32 @@ import org.json.JSONObject
  */
 object MyList {
     // read for every cover that is shown
-    private val cache = mutableMapOf<XtreamKind, List<XtreamItem>>()
+    private val cache = mutableMapOf<String, List<XtreamItem>>()
 
     /** Titles that the current account is known to have */
-    fun list(context: Context, kind: XtreamKind) = load(context, kind).filter { it.id.isNotEmpty() }
+    fun list(context: Context, source: TitleSource, kind: XtreamKind) =
+        load(context, source, kind).filter { it.id.isNotEmpty() }
 
-    fun contains(context: Context, item: XtreamItem) = load(context, item.kind).any { it.id == item.id }
+    fun contains(context: Context, item: XtreamItem) = load(context, item.source, item.kind).any { it.id == item.id }
 
     @Synchronized
     fun set(context: Context, item: XtreamItem, listed: Boolean) {
-        val others = load(context, item.kind).filter { it.id != item.id }
-        save(context, item.kind, if (listed) listOf(item) + others else others)
+        val others = load(context, item.source, item.kind).filter { it.id != item.id }
+        save(context, item.source, item.kind, if (listed) listOf(item) + others else others)
     }
 
     /** To be called when the account changes. Its IDs mean something else to another provider. */
     @Synchronized
     fun forgetIds(context: Context) {
         for (kind in XtreamKind.entries)
-            save(context, kind, load(context, kind).map { it.copy(id = "") })
+            save(context, TitleSource.ACCOUNT, kind,
+                load(context, TitleSource.ACCOUNT, kind).map { it.copy(id = "") })
     }
 
     /** Finds titles from another account by their names. */
     @Synchronized
     fun findIds(context: Context, kind: XtreamKind, available: List<XtreamItem>) {
-        val old = load(context, kind)
+        val old = load(context, TitleSource.ACCOUNT, kind)
         if (old.none { it.id.isEmpty() })
             return
         val byName = available.groupBy { TitleName.normalize(it.name) }
@@ -46,7 +48,7 @@ object MyList {
             found.find { it.year == item.year } ?: found.find { it.year == 0 || item.year == 0 } ?: item
         }
         if (new != old)
-            save(context, kind, new)
+            save(context, TitleSource.ACCOUNT, kind, new)
     }
 
     /** To be called when what is saved was replaced. */
@@ -54,15 +56,15 @@ object MyList {
     fun reload() = cache.clear()
 
     @Synchronized
-    private fun load(context: Context, kind: XtreamKind) = cache.getOrPut(kind) {
-        val text = prefs(context).getString(kind.name, null) ?: return@getOrPut emptyList()
+    private fun load(context: Context, source: TitleSource, kind: XtreamKind) = cache.getOrPut(getKey(source, kind)) {
+        val text = prefs(context).getString(getKey(source, kind), null) ?: return@getOrPut emptyList()
         try {
             val array = JSONArray(text)
             List(array.length()) {
                 with (array.getJSONObject(it)) {
                     XtreamItem(kind, getString("id"), getString("name"),
                         optString("cover").ifEmpty { null }, getString("extension"), getInt("year"),
-                        getLong("added"), getString("genres"), getLong("tmdb"))
+                        getLong("added"), getString("genres"), getLong("tmdb"), optString("other"))
                 }
             }
         } catch (_: JSONException) {
@@ -70,17 +72,20 @@ object MyList {
         }
     }
 
-    private fun save(context: Context, kind: XtreamKind, items: List<XtreamItem>) {
+    private fun save(context: Context, source: TitleSource, kind: XtreamKind, items: List<XtreamItem>) {
         val array = JSONArray()
         for (item in items) {
             array.put(JSONObject().put("id", item.id).put("name", item.name)
                 .put("cover", item.cover.orEmpty()).put("extension", item.extension)
                 .put("year", item.year).put("added", item.added).put("genres", item.genres)
-                .put("tmdb", item.tmdbId))
+                .put("tmdb", item.tmdbId).put("other", item.otherName))
         }
-        prefs(context).edit { putString(kind.name, array.toString()) }
-        cache[kind] = items
+        prefs(context).edit { putString(getKey(source, kind), array.toString()) }
+        cache[getKey(source, kind)] = items
     }
+
+    private fun getKey(source: TitleSource, kind: XtreamKind) =
+        if (source == TitleSource.ACCOUNT) kind.name else "${source}_$kind"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("my_list", Context.MODE_PRIVATE)

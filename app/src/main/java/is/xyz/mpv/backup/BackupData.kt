@@ -42,7 +42,11 @@ object BackupData {
         "my_list" to null,
         "watch_progress" to null,
         "cda" to null,
+        "cda_library" to null,
     )
+
+    /** Those that older backups don't have */
+    private val NEW_PREFS = setOf("cda", "cda_library")
 
     private val CONFIG_FILES = listOf("mpv.conf", "input.conf")
 
@@ -93,8 +97,8 @@ object BackupData {
                 throw IOException("unknown format")
             val allPrefs = json.getJSONObject("prefs")
             prefs = PREFS.mapValues { (name, secret) ->
-                // backups from before 0.21 don't have this one
-                val values = if (name == "cda" && !allPrefs.has(name)) JSONObject()
+                // backups from before 0.21 and 0.22 don't have these
+                val values = if (name in NEW_PREFS && !allPrefs.has(name)) JSONObject()
                     else allPrefs.getJSONObject(name)
                 values.keys().asSequence().associateWith { key ->
                     val value = fromJson(values.getJSONArray(key))

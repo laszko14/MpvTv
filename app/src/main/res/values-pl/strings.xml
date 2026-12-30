@@ -478,6 +478,12 @@
     <!-- Videos from cda.pl -->
     <string name="cda_no_list">Tu będą Twoje foldery z CDA. Wybierz plik .m3u8 ze spisem filmów zrobionym na telefonie. Muszą w nim być adresy stron filmów, a nie tymczasowe linki do plików.</string>
     <string name="cda_choose">Wybierz spis</string>
+    <string name="cda_movies">Filmy z CDA</string>
+    <string name="cda_series">Seriale z CDA</string>
+    <string name="cda_folders">Foldery i wybór spisu</string>
+    <string name="cda_no_titles">Nic tu jeszcze nie ma. Wybierz spis filmów albo wczytaj go ponownie, jeśli się zmienił.</string>
+    <string name="cda_specials">Dodatki</string>
+    <string name="cda_episodes">Odcinki %1$d–%2$d</string>
     <string name="cda_refresh">Wczytaj spis ponownie</string>
     <string name="cda_loading">Wczytuję spis…</string>
     <string name="cda_updated">Filmów w spisie: %d</string>

@@ -11,6 +11,7 @@ import androidx.core.view.isVisible
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.databinding.ActivityXtreamMovieBinding
 import java.io.IOException
 
@@ -37,8 +38,8 @@ class XtreamMovieActivity : AppCompatActivity() {
             playBtn.setOnClickListener { XtreamPlayer.play(this@XtreamMovieActivity, url, item.name) }
             restartBtn.setOnClickListener {
                 // starts from the beginning after this
-                WatchProgress.setDone(this@XtreamMovieActivity, url.toString(),
-                    WatchProgress.get(this@XtreamMovieActivity, url.toString())?.done == true)
+                WatchProgress.setDone(this@XtreamMovieActivity, url,
+                    WatchProgress.get(this@XtreamMovieActivity, url)?.done == true)
                 XtreamPlayer.play(this@XtreamMovieActivity, url, item.name)
             }
             playBtn.doOnLayout { it.requestFocus() }
@@ -51,7 +52,7 @@ class XtreamMovieActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         val url = XtreamPlayer.getUrl(item) ?: return
-        val position = WatchProgress.get(this, url.toString())?.position ?: 0
+        val position = WatchProgress.get(this, url)?.position ?: 0
         with (binding) {
             playBtn.text = if (position > 0)
                 getString(R.string.movie_resume, Utils.prettyTime((position / 1000).toInt()))
@@ -68,6 +69,8 @@ class XtreamMovieActivity : AppCompatActivity() {
         val details = TitleIndexer.getDetails(this, item)
         if (details != null && details.plot.isNotEmpty())
             return details to null
+        if (item.source == TitleSource.CDA)
+            return details to XtreamMovieInfo("", "", "", "", CdaCatalog.load(this).getDuration(item), 0)
         val provided = try {
             XtreamAccountStore.load(this)?.let { XtreamClient.getMovieInfo(it, item.id) }
         } catch (_: IOException) {

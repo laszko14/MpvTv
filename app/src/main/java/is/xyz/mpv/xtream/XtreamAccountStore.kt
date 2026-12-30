@@ -62,44 +62,47 @@ object XtreamAccountStore {
     }
 
     /** IDs of the series that were watched last, newest first */
-    fun loadRecentSeries(context: Context) =
-        prefs(context).getString("recent_series", "")!!.split(',').filter { it.isNotEmpty() }
+    fun loadRecentSeries(context: Context, source: TitleSource) =
+        prefs(context, source).getString("recent_series", "")!!.split(',').filter { it.isNotEmpty() }
 
-    fun addRecentSeries(context: Context, id: String) {
-        val list = (listOf(id) + (loadRecentSeries(context) - id)).take(MAX_RECENT_SERIES)
-        prefs(context).edit {
+    fun addRecentSeries(context: Context, source: TitleSource, id: String) {
+        val list = (listOf(id) + (loadRecentSeries(context, source) - id)).take(MAX_RECENT_SERIES)
+        prefs(context, source).edit {
             putString("recent_series", list.joinToString(","))
-            putStringSet("hidden_series", loadHiddenSeries(context) - id)
+            putStringSet("hidden_series", loadHiddenSeries(context, source) - id)
         }
     }
 
     /** Like [loadRecentSeries], without those the user doesn't want to continue */
-    fun loadStartedSeries(context: Context) = loadRecentSeries(context) - loadHiddenSeries(context)
+    fun loadStartedSeries(context: Context, source: TitleSource) =
+        loadRecentSeries(context, source) - loadHiddenSeries(context, source)
 
     /** Takes a series out of [loadStartedSeries] until it's played again. */
-    fun removeStartedSeries(context: Context, id: String) =
-        prefs(context).edit { putStringSet("hidden_series", loadHiddenSeries(context) + id) }
+    fun removeStartedSeries(context: Context, source: TitleSource, id: String) =
+        prefs(context, source).edit { putStringSet("hidden_series", loadHiddenSeries(context, source) + id) }
 
-    private fun loadHiddenSeries(context: Context) =
-        prefs(context).getStringSet("hidden_series", null).orEmpty()
+    private fun loadHiddenSeries(context: Context, source: TitleSource) =
+        prefs(context, source).getStringSet("hidden_series", null).orEmpty()
 
     /** In which order the user wants to see the titles */
-    fun loadOrder(context: Context, kind: XtreamKind) = prefs(context).getString("order_$kind", null)
+    fun loadOrder(context: Context, source: TitleSource, kind: XtreamKind) = prefs(context, source)
+        .getString("order_$kind", null)
         .let { name -> TitleOrder.GENERAL.find { it.name == name } } ?: TitleOrder.ADDED
 
-    fun saveOrder(context: Context, kind: XtreamKind, order: TitleOrder) =
-        prefs(context).edit { putString("order_$kind", order.name) }
+    fun saveOrder(context: Context, source: TitleSource, kind: XtreamKind, order: TitleOrder) =
+        prefs(context, source).edit { putString("order_$kind", order.name) }
 
     /** Same for My List, which has its own order */
-    fun loadMyListOrder(context: Context, kind: XtreamKind) = prefs(context).getString("my_list_order_$kind", null)
+    fun loadMyListOrder(context: Context, source: TitleSource, kind: XtreamKind) = prefs(context, source)
+        .getString("my_list_order_$kind", null)
         .let { name -> TitleOrder.entries.find { it.name == name } }
         ?: if (kind == XtreamKind.SERIES) TitleOrder.WATCHED else TitleOrder.ADDED
 
-    fun saveMyListOrder(context: Context, kind: XtreamKind, order: TitleOrder) =
-        prefs(context).edit { putString("my_list_order_$kind", order.name) }
+    fun saveMyListOrder(context: Context, source: TitleSource, kind: XtreamKind, order: TitleOrder) =
+        prefs(context, source).edit { putString("my_list_order_$kind", order.name) }
 
-    private fun prefs(context: Context) =
-        context.getSharedPreferences("xtream", Context.MODE_PRIVATE)
+    private fun prefs(context: Context, source: TitleSource = TitleSource.ACCOUNT) =
+        context.getSharedPreferences(source.prefs, Context.MODE_PRIVATE)
 
     private val secrets = SecretStore("xtream")
 }
