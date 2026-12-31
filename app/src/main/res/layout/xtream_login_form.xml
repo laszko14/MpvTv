@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="35dp"
+        android:paddingTop="34dp"
+        android:paddingBottom="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="5dp"
+            android:text="@string/xtream_login_title"
+            android:textColor="#FFFFFF"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="5dp"
+            android:layout_marginBottom="10dp"
+            android:text="@string/xtream_login_summary"
+            android:textColor="@color/theme_text_secondary"
+            android:textSize="14sp" />
+
+        <TextView
+            style="@style/LoginLabel"
+            android:labelFor="@+id/server"
+            android:text="@string/xtream_server" />
+
+        <EditText
+            android:id="@+id/server"
+            style="@style/LoginField"
+            android:hint="@string/xtream_server_hint"
+            android:imeOptions="actionNext"
+            android:inputType="textUri" />
+
+        <TextView
+            style="@style/LoginLabel"
+            android:labelFor="@+id/user"
+            android:text="@string/smb_user" />
+
+        <EditText
+            android:id="@+id/user"
+            style="@style/LoginField"
+            android:imeOptions="actionNext"
+            android:inputType="textNoSuggestions" />
+
+        <TextView
+            style="@style/LoginLabel"
+            android:labelFor="@+id/password"
+            android:text="@string/smb_password" />
+
+        <EditText
+            android:id="@+id/password"
+            style="@style/LoginField"
+            android:imeOptions="actionDone"
+            android:inputType="textPassword" />
+
+        <TextView
+            android:id="@+id/loginBtn"
+            style="@style/TileButton"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="14dp"
+            android:text="@string/xtream_login"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/loginError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="5dp"
+            android:layout_marginTop="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp" />
+
+    </LinearLayout>
+
+</ScrollView>

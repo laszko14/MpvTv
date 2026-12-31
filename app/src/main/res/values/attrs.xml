@@ -20,4 +20,15 @@
 
     <!-- Drawable to use as a divider between list items (optional) -->
     <attr name="nnf_list_item_divider" format="reference"/>
+
+    <!-- what is different between the looks of the app, see AppLook -->
+    <attr name="lookButton" format="reference" />
+    <attr name="lookButtonText" format="reference|color" />
+    <attr name="lookTile" format="reference" />
+    <attr name="lookCoverRing" format="reference" />
+    <attr name="lookCoverName" format="reference" />
+    <attr name="lookTab" format="reference" />
+    <attr name="lookMenuItem" format="reference" />
+    <attr name="lookMenuSubItem" format="reference" />
+    <attr name="lookMenuTab" format="reference" />
 </resources>

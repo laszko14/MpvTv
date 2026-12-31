@@ -1,5 +1,7 @@
 package `is`.xyz.mpv
 
+import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.Showcase
 import `is`.xyz.mpv.preferences.PreferenceActivity
 import `is`.xyz.mpv.recent.RecentFragment
 import `is`.xyz.mpv.recent.VideoSeries
@@ -19,7 +21,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
@@ -29,12 +33,13 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 
-class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibraryFragment.Host,
+class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
     SmbHomeFragment.Host, TvFragment.Host, CdaFragment.Host, FavoritesFragment.Host, RecentFragment.Host,
     MainMenu.Host {
 
     private lateinit var binding: FragmentMainScreenBinding
     private lateinit var menu: MainMenu
+    private lateinit var showcase: Showcase
     private val smbHome
         get() = childFragmentManager.findFragmentById(R.id.smbContainer) as SmbHomeFragment
 
@@ -108,11 +113,19 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         }
     }
 
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_main_screen,
+            R.layout.fragment_main_screen_new), container, false)
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentMainScreenBinding.bind(view)
 
         Utils.handleInsetsAsPadding(binding.root)
         menu = MainMenu(binding, this)
+        showcase = Showcase(binding.backdrop, viewLifecycleOwner)
+        // the backdrop covers all of it
+        if (AppLook.isNew(requireContext()))
+            requireActivity().window.setBackgroundDrawable(null)
 
         // a new instance is made when it's needed
         for (id in intArrayOf(R.id.libraryContainer, R.id.tvContainer)) {
@@ -125,10 +138,11 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
         // television needs all of the screen, so the menu is there only while it's used
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTvSize() }
-        val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, new ->
+        val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { old, new ->
             if (section == MainSection.TV && new != null && binding.tvContainer.hasFocus())
                 menu.isVisible = false
-            menu.onFocusChanged(new)
+            menu.onFocusChanged(old, new)
+            showcase.onFocusChanged(new)
         }
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) =
@@ -185,6 +199,8 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     }
 
     private fun showSection(new: MainSection) {
+        if (new != section)
+            showcase.clear()
         section = new
         if (new != MainSection.TV)
             menu.isVisible = true
@@ -446,6 +462,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     override fun onPause() {
         menu.finishMoving()
+        showcase.stop()
         super.onPause()
     }
 

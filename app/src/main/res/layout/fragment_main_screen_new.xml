@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fragment_main_screen in the new look, with the same IDs -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:background="@drawable/bg_new_screen">
+
+    <is.xyz.mpv.look.BackdropView
+        android:id="@+id/backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <!-- only one of the two menus is shown -->
+        <LinearLayout
+            android:id="@+id/topMenu"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/new_top_menu_height"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="22dp"
+            android:paddingEnd="17dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="8dp"
+                android:importantForAccessibility="no"
+                app:srcCompat="@drawable/ic_logo_tile" />
+
+            <HorizontalScrollView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fadingEdgeLength="24dp"
+                android:focusable="false"
+                android:requiresFadingEdge="horizontal"
+                android:scrollbars="none">
+
+                <is.xyz.mpv.MenuTabsLayout
+                    android:id="@+id/topItems"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+
+            </HorizontalScrollView>
+
+            <ImageView
+                android:id="@+id/topSettingsBtn"
+                android:layout_width="50dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_new_menu_tab"
+                android:clickable="true"
+                android:contentDescription="@string/action_settings"
+                android:focusable="true"
+                android:scaleType="center"
+                app:srcCompat="@drawable/ic_main_settings"
+                app:tint="@color/new_menu_text" />
+
+        </LinearLayout>
+
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/smbContainer"
+            android:name="is.xyz.mpv.smb.SmbHomeFragment"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:id="@+id/libraryContainer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:visibility="gone" />
+
+        <!-- always as wide as the screen, which gets its actual width from the code -->
+        <FrameLayout
+            android:id="@+id/tvContainer"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+    </LinearLayout>
+
+    <!-- lies over the content, folded only the icons are seen -->
+    <View
+        android:id="@+id/menuShade"
+        android:layout_width="@dimen/new_menu_shade_width"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="@drawable/bg_new_menu" />
+
+    <LinearLayout
+        android:id="@+id/sideMenu"
+        android:layout_width="@dimen/new_menu_width"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="14dp">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginStart="9dp"
+            android:layout_marginBottom="14dp"
+            android:importantForAccessibility="no"
+            app:srcCompat="@drawable/ic_logo_tile" />
+
+        <!-- groups are added by MainMenu, on a phone not all of them fit -->
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fadingEdgeLength="24dp"
+            android:focusable="false"
+            android:requiresFadingEdge="vertical"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/sideItems"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+        </ScrollView>
+
+        <TextView
+            android:id="@+id/settingsBtn"
+            style="?attr/lookMenuItem"
+            android:text="@string/action_settings"
+            app:drawableStartCompat="@drawable/ic_main_settings" />
+
+    </LinearLayout>
+
+    <!-- what is in a group, below its tab -->
+    <LinearLayout
+        android:id="@+id/menuPanel"
+        android:layout_width="210dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|left"
+        android:layout_marginTop="@dimen/new_top_menu_height"
+        android:background="@drawable/bg_new_panel"
+        android:clipToPadding="false"
+        android:elevation="8dp"
+        android:orientation="vertical"
+        android:padding="6dp"
+        android:visibility="gone"
+        tools:ignore="RtlHardcoded" />
+
+    <TextView
+        android:id="@+id/menuHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="18dp"
+        android:accessibilityLiveRegion="polite"
+        android:background="@drawable/bg_tv_hint"
+        android:fontFamily="sans-serif-medium"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="9dp"
+        android:textColor="#111111"
+        android:textSize="14.5sp"
+        android:visibility="gone" />
+
+</FrameLayout>

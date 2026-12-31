@@ -23,4 +23,20 @@
     <dimen name="tv_slot_width">160dp</dimen>
     <dimen name="top_menu_height">66dp</dimen>
     <dimen name="collection_header_height">30dp</dimen>
+
+    <!-- the new look -->
+    <dimen name="new_menu_folded">62dp</dimen>
+    <dimen name="new_menu_width">250dp</dimen>
+    <dimen name="new_menu_shade_width">310dp</dimen>
+    <dimen name="new_top_menu_height">54dp</dimen>
+    <dimen name="new_padding_top">8dp</dimen>
+    <!-- around the covers, which have a margin of 8dp -->
+    <dimen name="new_padding">10dp</dimen>
+    <dimen name="new_text_margin">18dp</dimen>
+    <!-- tabs have a padding of 14dp -->
+    <dimen name="new_tabs_margin">4dp</dimen>
+    <!-- between the title of a shelf and its covers -->
+    <dimen name="new_shelf_gap">6dp</dimen>
+    <dimen name="new_panel_width">430dp</dimen>
+    <dimen name="new_panel_height">158dp</dimen>
 </resources>

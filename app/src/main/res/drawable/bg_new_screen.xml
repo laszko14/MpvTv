@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the colors that BackdropView has while there is no picture -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:centerColor="@color/new_background"
+                android:endColor="#2B1D14"
+                android:startColor="#22314A" />
+        </shape>
+    </item>
+</layer-list>

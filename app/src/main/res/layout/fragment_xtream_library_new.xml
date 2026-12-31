@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fragment_xtream_library in the new look, with the same IDs -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:background="@drawable/bg_new_screen">
+
+    <include
+        android:id="@+id/loginForm"
+        layout="@layout/xtream_login_form"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <is.xyz.mpv.xtream.LibraryLayout
+        android:id="@+id/library"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingTop="@dimen/new_padding_top">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- only for screen readers, the menu shows what is open -->
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/tabList"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="@dimen/new_tabs_margin"
+                android:layout_weight="1"
+                android:fadingEdgeLength="24dp"
+                android:requiresFadingEdge="horizontal" />
+
+            <TextView
+                android:id="@+id/searchBtn"
+                style="@style/NewIconButton"
+                android:contentDescription="@string/search"
+                app:drawableStartCompat="@drawable/ic_search" />
+
+            <TextView
+                android:id="@+id/sortBtn"
+                style="@style/NewIconButton"
+                android:contentDescription="@string/sort"
+                app:drawableStartCompat="@drawable/ic_sort" />
+
+            <FrameLayout
+                android:id="@+id/moreBtn"
+                android:layout_width="42dp"
+                android:layout_height="46dp"
+                android:background="@drawable/bg_new_tab"
+                android:clickable="true"
+                android:contentDescription="@string/xtream_more"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_dots"
+                    app:tint="@color/new_button_text" />
+
+            </FrameLayout>
+
+            <TextClock style="@style/NewClock" />
+
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/folderList"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginStart="@dimen/new_tabs_margin"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/new_panel_height"
+            android:layout_marginStart="@dimen/new_text_margin"
+            android:layout_marginEnd="@dimen/new_text_margin">
+
+            <is.xyz.mpv.look.TitlePanel
+                android:id="@+id/titlePanel"
+                android:layout_width="@dimen/new_panel_width"
+                android:layout_height="match_parent" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:gravity="end"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/position"
+                    style="@style/NewSmallText"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    tools:text="130 / 889"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/summary"
+                    style="@style/NewSmallText"
+                    android:maxWidth="380dp"
+                    tools:text="@string/library_count" />
+
+            </LinearLayout>
+
+        </FrameLayout>
+
+        <ProgressBar
+            android:id="@+id/progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="40dp"
+            android:indeterminateTint="#FFFFFF"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/new_text_margin"
+            android:layout_marginTop="12dp"
+            android:textColor="#D9FFFFFF"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/retryBtn"
+            style="@style/TileButton"
+            android:layout_marginStart="@dimen/new_tabs_margin"
+            android:layout_marginTop="12dp"
+            android:text="@string/smb_retry"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/coverList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingHorizontal="@dimen/new_padding"
+            android:paddingTop="10dp"
+            android:paddingBottom="24dp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/shelfList"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingHorizontal="@dimen/new_padding"
+            android:paddingBottom="24dp"
+            android:visibility="gone" />
+
+    </is.xyz.mpv.xtream.LibraryLayout>
+
+</FrameLayout>

@@ -87,6 +87,21 @@ object TitleIndexer {
     }
 
     /**
+     * Blocks.
+     * @return path of a wide picture for a title of which the details are known, empty if there is none
+     */
+    fun getBackdrop(context: Context, item: XtreamItem): String {
+        val store = TitleStore.get(context)
+        val known = store.getDetails(item) ?: return ""
+        known.backdrop?.let { return it }
+        val id = store[item]?.tmdbId ?: 0
+        if (id == 0L || !TmdbClient.isAvailable || keyRefused)
+            return ""
+        // it was looked up by an older version, which didn't save this
+        return TmdbClient.getBackdrop(item.kind, id).also { store.saveBackdrop(item, it) }
+    }
+
+    /**
      * Looks up a title that the user has just named, even if it was unknown before.
      * @return null if that isn't possible, a [TitleInfo.tmdbId] of 0 if there is no such title
      */

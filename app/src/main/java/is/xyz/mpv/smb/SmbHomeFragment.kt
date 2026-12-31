@@ -4,7 +4,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
@@ -16,11 +18,12 @@ import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.FragmentSmbHomeBinding
+import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.xtream.XtreamLoader
 import java.io.IOException
 
 /** Section of the main screen with the folders and videos at the top of a configured computer. */
-class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
+class SmbHomeFragment : Fragment() {
     /** Implemented by the parent fragment */
     interface Host {
         fun openSmbFolder(folder: SmbPath)
@@ -49,6 +52,9 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
     private val handler = Handler(Looper.getMainLooper())
     private val retryRunnable = Runnable { refresh(quiet = true) }
 
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_smb_home, R.layout.fragment_smb_home_new), container, false)
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentSmbHomeBinding.bind(view)
         loader = XtreamLoader(viewLifecycleOwner)
@@ -59,7 +65,8 @@ class SmbHomeFragment : Fragment(R.layout.fragment_smb_home) {
         adapter = SmbTileAdapter(
             { if (it.isDir) host.openSmbFolder(it) else host.playSmbFile(it) }, ::showFileMenu)
         with (binding) {
-            list.layoutManager = FocusGridLayoutManager(requireContext(), MainMenu.getCoversPerRow(requireContext()))
+            list.layoutManager = FocusGridLayoutManager(requireContext(), MainMenu.getCoversPerRow(requireContext()),
+                alignTop = AppLook.isNew(requireContext()))
             list.setHasFixedSize(true)
             list.adapter = adapter
             retryBtn.setOnClickListener { refresh() }

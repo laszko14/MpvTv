@@ -15,7 +15,7 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_cover_ring"
+        android:background="?attr/lookCoverRing"
         android:duplicateParentState="true"
         android:padding="6dp">
 
@@ -35,6 +35,23 @@
             android:alpha="0.7"
             android:importantForAccessibility="no"
             tools:src="@drawable/ic_folder_tile" />
+
+        <!-- only in the new look, which has no names below the covers -->
+        <TextView
+            android:id="@+id/placeholder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="3"
+            android:paddingHorizontal="8dp"
+            android:paddingBottom="16dp"
+            android:textColor="#D9FFFFFF"
+            android:textSize="11.5sp"
+            android:visibility="gone" />
 
         <ImageView
             android:id="@+id/done"
@@ -70,7 +87,7 @@
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="6dp"
         android:layout_marginTop="2dp"
-        android:background="@drawable/bg_cover_name"
+        android:background="?attr/lookCoverName"
         android:duplicateParentState="true"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"

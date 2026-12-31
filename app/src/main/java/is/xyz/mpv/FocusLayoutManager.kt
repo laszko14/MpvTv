@@ -28,17 +28,42 @@ private fun RecyclerView.LayoutManager.prepareScrollTo(parent: RecyclerView, chi
     return !isVisible
 }
 
-open class FocusLinearLayoutManager(context: Context, orientation: Int = VERTICAL) :
+/**
+ * Makes the row of an item the first one that is seen, so that nothing above it is cut off.
+ * @param space what has to be seen above it, in pixels
+ */
+private fun RecyclerView.LayoutManager.scrollToTop(parent: RecyclerView, child: View, space: Int,
+    immediate: Boolean): Boolean {
+    val margin = (child.layoutParams as RecyclerView.LayoutParams).topMargin
+    val distance = getDecoratedTop(child) - margin - space - paddingTop
+    if (distance == 0)
+        return false
+    if (prepareScrollTo(parent, child) || immediate)
+        parent.scrollBy(0, distance)
+    else
+        parent.smoothScrollBy(0, distance)
+    return true
+}
+
+/**
+ * @param stopAtEnd false if there is something else next to a row
+ * @param alignTop whether the item with the focus is always the first one, if there is enough below it
+ */
+open class FocusLinearLayoutManager @JvmOverloads constructor(context: Context, orientation: Int = VERTICAL,
+    private val stopAtEnd: Boolean = true, private val alignTop: Boolean = false) :
     LinearLayoutManager(context, orientation, false) {
     override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect,
         immediate: Boolean, focusedChildVisible: Boolean) =
-        super.requestChildRectangleOnScreen(parent, child, rect,
-            prepareScrollTo(parent, child) || immediate, focusedChildVisible)
+        if (alignTop)
+            scrollToTop(parent, child, 0, immediate)
+        else
+            super.requestChildRectangleOnScreen(parent, child, rect,
+                prepareScrollTo(parent, child) || immediate, focusedChildVisible)
 
     /** Stops at the end of a row, otherwise holding the key would lead on to whatever is below it. */
     override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
         val forward = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) View.FOCUS_LEFT else View.FOCUS_RIGHT
-        if (orientation == HORIZONTAL && direction == forward) {
+        if (stopAtEnd && orientation == HORIZONTAL && direction == forward) {
             val item = findContainingItemView(focused)
             if (item != null && getPosition(item) == itemCount - 1)
                 return focused
@@ -77,9 +102,19 @@ class CenterLinearLayoutManager(context: Context) : LinearLayoutManager(context)
     }
 }
 
-open class FocusGridLayoutManager(context: Context, columns: Int) : GridLayoutManager(context, columns) {
+/** @param alignTop whether the row with the focus is always the first one, if there is enough below it */
+open class FocusGridLayoutManager(context: Context, columns: Int, private val alignTop: Boolean = false) :
+    GridLayoutManager(context, columns) {
+    /** What belongs to the row of this item and is above it, in pixels */
+    protected open fun getSpaceAbove(child: View) = 0
+
     override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect,
-        immediate: Boolean, focusedChildVisible: Boolean) =
-        super.requestChildRectangleOnScreen(parent, child, rect,
+        immediate: Boolean, focusedChildVisible: Boolean): Boolean {
+        val space = getSpaceAbove(child)
+        if (alignTop)
+            return scrollToTop(parent, child, space, immediate)
+        rect.top -= space
+        return super.requestChildRectangleOnScreen(parent, child, rect,
             prepareScrollTo(parent, child) || immediate, focusedChildVisible)
+    }
 }

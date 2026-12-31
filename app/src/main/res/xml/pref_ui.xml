@@ -2,6 +2,22 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <ListPreference
+        android:defaultValue="NEW"
+        app:iconSpaceReserved="false"
+        android:key="app_look"
+        android:entries="@array/app_look_entries"
+        android:entryValues="@array/app_look_values"
+        android:title="@string/pref_app_look_title"
+        app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        app:iconSpaceReserved="false"
+        android:key="cover_backdrop"
+        android:summary="@string/pref_cover_backdrop_summary"
+        android:title="@string/pref_cover_backdrop_title" />
+
+    <ListPreference
         android:defaultValue="SIDE"
         app:iconSpaceReserved="false"
         android:key="menu_style"

@@ -14,6 +14,95 @@
         <item name="alertDialogTheme">@style/FilePickerTheme.AlertDialog</item>
         <item name="android:textColorPrimary">@android:color/background_light</item>
         <item name="android:textColorLink">@android:color/background_light</item>
+
+        <item name="lookButton">@drawable/bg_chip</item>
+        <item name="lookButtonText">@color/chip_text</item>
+        <item name="lookTile">@drawable/bg_tile</item>
+        <item name="lookCoverRing">@drawable/bg_cover_ring</item>
+        <item name="lookCoverName">@drawable/bg_cover_name</item>
+        <item name="lookTab">@style/TileButton</item>
+        <item name="lookMenuItem">@style/MainMenuItem</item>
+        <item name="lookMenuSubItem">@style/MainMenuSubItem</item>
+        <item name="lookMenuTab">@style/MainMenuTab</item>
+    </style>
+
+    <!-- applied over the theme of an activity, see AppLook -->
+    <style name="NewLook" parent="">
+        <item name="android:windowBackground">@drawable/bg_new_screen</item>
+        <item name="lookButton">@drawable/bg_new_button</item>
+        <item name="lookButtonText">@color/new_button_text</item>
+        <item name="lookTile">@drawable/bg_new_tile</item>
+        <item name="lookCoverRing">@drawable/bg_new_cover_ring</item>
+        <item name="lookCoverName">@drawable/bg_new_cover_name</item>
+        <item name="lookTab">@style/NewTab</item>
+        <item name="lookMenuItem">@style/NewMenuItem</item>
+        <item name="lookMenuSubItem">@style/NewMenuSubItem</item>
+        <item name="lookMenuTab">@style/NewMenuTab</item>
+    </style>
+
+    <style name="NewTab" parent="TileButton">
+        <item name="android:background">@drawable/bg_new_tab</item>
+        <item name="android:textColor">@color/new_tab_text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <!-- on the picture -->
+    <style name="NewIconButton" parent="NewTab">
+        <item name="android:layout_width">42dp</item>
+        <item name="android:drawablePadding">0dp</item>
+        <item name="android:paddingHorizontal">11dp</item>
+        <item name="drawableTint">@color/new_button_text</item>
+    </style>
+
+    <style name="NewSmallText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:shadowColor">#CC000000</item>
+        <item name="android:shadowDy">1</item>
+        <item name="android:shadowRadius">6</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="NewClock" parent="NewSmallText">
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:layout_marginEnd">26dp</item>
+        <item name="android:textSize">14.5sp</item>
+    </style>
+
+    <style name="NewPanelText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">#E0FFFFFF</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="NewMenuItem" parent="MainMenuItem">
+        <item name="android:layout_height">46dp</item>
+        <item name="android:layout_marginTop">0dp</item>
+        <item name="android:layout_marginBottom">0dp</item>
+        <item name="android:background">@drawable/bg_new_menu_item</item>
+        <item name="android:drawablePadding">20dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:textColor">@color/new_menu_text</item>
+        <item name="drawableTint">@color/new_menu_text</item>
+    </style>
+
+    <style name="NewMenuSubItem" parent="NewMenuItem">
+        <item name="android:layout_height">42dp</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="NewMenuTab" parent="MainMenuTab">
+        <item name="android:background">@drawable/bg_new_menu_tab</item>
+        <item name="android:paddingStart">13dp</item>
+        <item name="android:paddingEnd">13dp</item>
+        <item name="android:textColor">@color/new_menu_text</item>
+        <item name="android:textSize">13sp</item>
+        <item name="drawableTint">@color/new_menu_text</item>
     </style>
 
     <style name="FilePickerThemeSpecial" parent="FilePickerTheme">
@@ -114,7 +203,7 @@
     <style name="TileButton">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">46dp</item>
-        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:background">?attr/lookButton</item>
         <item name="android:clickable">true</item>
         <item name="android:drawablePadding">8dp</item>
         <item name="android:focusable">true</item>
@@ -122,7 +211,8 @@
         <item name="android:gravity">center</item>
         <item name="android:maxLines">1</item>
         <item name="android:paddingHorizontal">19dp</item>
-        <item name="android:textColor">@color/chip_text</item>
+        <item name="android:textColor">?attr/lookButtonText</item>
+        <item name="drawableTint">?attr/lookButtonText</item>
         <item name="android:textSize">13.5sp</item>
     </style>
 

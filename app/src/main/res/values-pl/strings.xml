@@ -302,6 +302,10 @@
     <string name="favorites_folder_empty">W tym folderze nic nie ma.</string>
     <string name="recent_empty">Tu jeszcze nic nie ma. Pojawi się tu to, co oglądasz: filmy, seriale, kanały i pliki z komputera.</string>
     <string name="recent_remove">Usuń z „Kontynuuj oglądanie”</string>
+    <string name="pref_app_look_title">Wygląd aplikacji</string>
+    <string name="pref_cover_backdrop_title">Okładka jako tło</string>
+    <string name="pref_cover_backdrop_summary">Zdjęcie z zaznaczonego tytułu widać w tle ekranu, z płynnym przejściem</string>
+    <string name="look_folder">Folder</string>
     <string name="pref_menu_style_title">Menu główne</string>
     <string name="recent_movie">Film</string>
     <string name="recent_series">Serial</string>

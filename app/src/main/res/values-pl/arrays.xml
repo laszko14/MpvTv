@@ -52,6 +52,10 @@
         <item>Niestandardowy</item>
     </string-array>
 
+    <string-array name="app_look_entries">
+        <item>Nowy</item>
+        <item>Stary</item>
+    </string-array>
     <string-array name="menu_style_entries">
         <item>Lista z boku</item>
         <item>Zakładki na górze</item>

@@ -10,7 +10,7 @@
 
     <TextView
         android:id="@+id/groupBtn"
-        style="@style/MainMenuItem" />
+        style="?attr/lookMenuItem" />
 
     <LinearLayout
         android:id="@+id/groupChildren"

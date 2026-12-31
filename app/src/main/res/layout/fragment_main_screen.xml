@@ -6,6 +6,11 @@
     android:layout_height="match_parent"
     tools:background="@drawable/bg_waves">
 
+    <is.xyz.mpv.look.BackdropView
+        android:id="@+id/backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
     <LinearLayout
         android:id="@+id/content"
         android:layout_width="match_parent"
@@ -108,7 +113,7 @@
 
             <TextView
                 android:id="@+id/settingsBtn"
-                style="@style/MainMenuItem"
+                style="?attr/lookMenuItem"
                 android:text="@string/action_settings"
                 app:drawableStartCompat="@drawable/ic_main_settings" />
 

@@ -1,21 +1,28 @@
 package `is`.xyz.mpv
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Rect
+import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.core.animation.doOnEnd
 import androidx.core.content.edit
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.preference.PreferenceManager
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
+import `is`.xyz.mpv.look.AppLook
+import java.lang.ref.WeakReference
 
 /** What can be shown on the main screen. The label and icon are for groups with several of them. */
 enum class MainSection(val group: MenuGroup, @param:StringRes val label: Int = 0, @param:DrawableRes val icon: Int = 0) {
@@ -90,12 +97,29 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
     private var held: MenuGroup? = null
     private var oldOrder = order
 
+    /** Whether the list is folded to its icons while it isn't used, that is in the new look */
+    private val isRail = !isTop && AppLook.isNew(context)
+    private val look = AppLook.load(context)
+    private val hasBackdrop = AppLook.hasBackdrop(context)
+    /** Behind the list while it's not folded */
+    private val shade: View? = binding.root.findViewById(R.id.menuShade)
+    private var isFolded = false
+    private var foldAnimator: ValueAnimator? = null
+    /** What had the focus before the list */
+    private var lastFocus: WeakReference<View>? = null
+
     val settingsButton: View = if (isTop) binding.topSettingsBtn else binding.settingsBtn
 
     var isVisible: Boolean
         get() = container.isVisible
         set(value) {
             container.isVisible = value
+            if (isRail) {
+                shade?.isVisible = value
+                // the content lies below the list, but not below its icons
+                binding.content.updatePadding(left =
+                    if (value) context.resources.getDimensionPixelSize(R.dimen.new_menu_folded) else 0)
+            }
             if (!value)
                 foldPanel()
         }
@@ -110,6 +134,16 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
             arrangeBelow()
         groups = order.associateWith { if (isTop) createTab(it) else createListItem(it) }
         order.forEach { items.addView(groups.getValue(it).box) }
+        shade?.isVisible = isRail
+        if (isRail) {
+            for (views in groups.values) {
+                // there is a common background instead
+                views.box.background = null
+                views.children?.background = null
+            }
+            settingsButton.setOnKeyListener { _, keyCode, event -> onRailKey(settingsButton, keyCode, event) }
+            setFolded(true)
+        }
     }
 
     /** The sections are next to the menu in the layout. */
@@ -154,7 +188,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
     private fun updateIcons(button: TextView, group: MenuGroup) {
         val end = when {
             held == group -> if (isTop) R.drawable.ic_move_horizontal else R.drawable.ic_move_vertical
-            group.children.isNotEmpty() -> R.drawable.ic_expand
+            group.children.isNotEmpty() && !isFolded -> R.drawable.ic_expand
             else -> 0
         }
         button.setCompoundDrawablesRelativeWithIntrinsicBounds(group.icon, 0, end, 0)
@@ -175,6 +209,8 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
             host.onSectionClick(child)
         }
         view.setOnLongClickListener { startMoving(child.group); true }
+        if (isRail)
+            view.setOnKeyListener { _, keyCode, event -> onRailKey(view, keyCode, event) }
         parent.addView(view)
         return view
     }
@@ -190,13 +226,16 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         else
             unfold(new.group.takeIf { it.children.isNotEmpty() && new.label != 0 })
         updateSelected()
+        // with a touchscreen it never has the focus
+        if (isRail && !container.hasFocus())
+            setFolded(true)
     }
 
     private fun updateSelected() {
         for ((group, views) in groups) {
             val isOpen = group == section.group
             // otherwise the section below it is marked
-            views.button.isSelected = isOpen && (isTop || unfolded != group || section !in views.buttons)
+            views.button.isSelected = isOpen && (isTop || isRail || unfolded != group || section !in views.buttons)
             views.buttons.forEach { (child, button) -> button.isSelected = child == section }
         }
     }
@@ -207,6 +246,8 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
 
     /** Moves the focus to where the section was opened. */
     fun focusSection(new: MainSection = section) {
+        if (isRail)
+            setFolded(false)
         val child = groups.getValue(new.group).buttons[new]
         if (child != null && unfolded == new.group)
             child.requestFocus()
@@ -222,6 +263,8 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
             stopMoving(true)
             return
         }
+        if (isRail && group.children.isNotEmpty())
+            setFolded(false)
         when {
             group.children.isEmpty() -> host.onGroupClick(group)
             unfolded == group -> unfold(null)
@@ -237,7 +280,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         unfolded = group
         for ((other, views) in groups) {
             views.button.isActivated = other == group
-            views.children?.isVisible = other == group
+            views.children?.isVisible = other == group && !isFolded
             if (!isTop)
                 views.box.isActivated = other == group
         }
@@ -283,8 +326,82 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         }
     }
 
+    /** Shows only the icons of the list, or all of it. */
+    private fun setFolded(value: Boolean) {
+        if (value == isFolded)
+            return
+        isFolded = value
+        groups.forEach { (group, views) ->
+            updateIcons(views.button, group)
+            views.children?.isVisible = unfolded == group && !value
+        }
+        val folded = context.resources.getDimensionPixelSize(R.dimen.new_menu_folded)
+        val full = context.resources.getDimensionPixelSize(R.dimen.new_menu_width)
+        // Not only hidden. To the left of the content there would be nothing that can take the focus otherwise.
+        container.updateLayoutParams { width = if (value) folded else full }
+        foldAnimator?.cancel()
+        shade?.animate()?.alpha(if (value) 0f else 1f)?.setDuration(FOLD_DURATION)?.start()
+        if (value) {
+            container.clipBounds = null
+            return
+        }
+        container.clipBounds = Rect(0, 0, folded, binding.root.height)
+        foldAnimator = ValueAnimator.ofInt(folded, full).apply {
+            duration = FOLD_DURATION
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { container.clipBounds = Rect(0, 0, it.animatedValue as Int, binding.root.height) }
+            // also when it's cancelled, but then the list is folded
+            doOnEnd { container.clipBounds = null }
+            start()
+        }
+    }
+
+    private fun updateRail(old: View?, new: View?) {
+        // for example a dialog was opened
+        if (new == null)
+            return
+        val isInside = generateSequence(new) { it.parent as? View }.any { it === container }
+        if (!isInside) {
+            setFolded(true)
+        } else if (isFolded) {
+            lastFocus = old?.let { WeakReference(it) }
+            setFolded(false)
+            // the user comes back to what is open, no matter which icon is the closest
+            if (held == null)
+                focusSection()
+        }
+    }
+
+    /** The content is partly below the list, which confuses the search of Android for what is next to a view. */
+    private fun onRailKey(view: View, keyCode: Int, event: KeyEvent): Boolean {
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            else -> return false
+        }
+        if (event.action != KeyEvent.ACTION_DOWN)
+            return true
+        if (direction != View.FOCUS_RIGHT) {
+            FocusFinder.getInstance().findNextFocus(container as ViewGroup, view, direction)?.requestFocus(direction)
+            return true
+        }
+        val last = lastFocus?.get()?.takeIf { it.isAttachedToWindow && it.isShown }
+        if (last?.requestFocus() == true)
+            return true
+        val rect = Rect()
+        view.getDrawingRect(rect)
+        binding.root.offsetDescendantRectToMyCoords(view, rect)
+        rect.left = 0
+        rect.right = 1
+        FocusFinder.getInstance().findNextFocusFromRect(binding.content, rect, View.FOCUS_RIGHT)?.requestFocus()
+        return true
+    }
+
     /** To be called when the focus moves, the panel is there only while it's used. */
-    fun onFocusChanged(new: View?) {
+    fun onFocusChanged(old: View?, new: View?) {
+        if (isRail)
+            updateRail(old, new)
         val group = unfolded ?: return
         if (isTop && new != null && !binding.menuPanel.hasFocus() && new != groups.getValue(group).button)
             foldPanel()
@@ -319,6 +436,8 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
                     binding.menuPanel.getChildAt(0)?.requestFocus()
                 return true
             }
+            if (isRail)
+                return onRailKey(groups.getValue(group).button, keyCode, event)
             // otherwise something below the first tab would get the focus
             return isTop && group == order.first() && keyCode == KeyEvent.KEYCODE_DPAD_LEFT
         }
@@ -416,13 +535,16 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
     }
 
     /** Whether something was changed on another screen, a new menu is needed then */
-    fun isOutdated() = held == null && (style != MenuStyle.load(context) || order != loadOrder(context))
+    fun isOutdated() = held == null && (style != MenuStyle.load(context) || order != loadOrder(context) ||
+            look != AppLook.load(context) || hasBackdrop != AppLook.hasBackdrop(context))
 
     companion object {
         private const val PREF_ORDER = "menu_order"
+        private const val FOLD_DURATION = 180L
 
         /** How many covers fit in a row next to or below the menu */
-        fun getCoversPerRow(context: Context) = if (MenuStyle.load(context) == MenuStyle.TOP) 7 else 5
+        fun getCoversPerRow(context: Context) =
+            if (MenuStyle.load(context) == MenuStyle.TOP || AppLook.isNew(context)) 7 else 5
 
         private fun loadOrder(context: Context): List<MenuGroup> {
             val names = PreferenceManager.getDefaultSharedPreferences(context)

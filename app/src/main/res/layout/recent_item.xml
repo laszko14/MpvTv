@@ -15,9 +15,26 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_cover_ring"
+        android:background="?attr/lookCoverRing"
         android:duplicateParentState="true"
         android:padding="6dp">
+
+        <!-- only in the new look, which has no names below the covers -->
+        <TextView
+            android:id="@+id/placeholder"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_cover"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="bottom|center_horizontal"
+            android:importantForAccessibility="no"
+            android:maxLines="3"
+            android:paddingHorizontal="8dp"
+            android:paddingBottom="36dp"
+            android:textColor="#FFFFFF"
+            android:textSize="11.5sp"
+            android:visibility="gone" />
 
         <!-- shown behind the picture -->
         <ImageView
@@ -83,7 +100,7 @@
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="6dp"
         android:layout_marginTop="2dp"
-        android:background="@drawable/bg_cover_name"
+        android:background="?attr/lookCoverName"
         android:duplicateParentState="true"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"

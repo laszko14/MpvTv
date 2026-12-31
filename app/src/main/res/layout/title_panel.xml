@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- content of TitlePanel -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:orientation="vertical"
+    tools:parentTag="android.widget.LinearLayout">
+
+    <TextView
+        android:id="@+id/panelName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="#FFFFFF"
+        android:textSize="25sp"
+        android:textStyle="bold"
+        tools:text="Movie" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="1dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/panelRating"
+            style="@style/NewPanelText"
+            android:layout_marginEnd="12dp"
+            android:drawablePadding="4dp"
+            app:drawableStartCompat="@drawable/ic_star"
+            tools:text="7,8" />
+
+        <TextView
+            android:id="@+id/panelFacts"
+            style="@style/NewPanelText"
+            android:maxLines="1"
+            tools:text="2023   1 h 32 min" />
+
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/panelGenres"
+        style="@style/NewPanelText"
+        android:layout_marginTop="1dp"
+        android:maxLines="1"
+        tools:text="@string/genre_action" />
+
+    <TextView
+        android:id="@+id/panelPlot"
+        style="@style/NewPanelText"
+        android:layout_marginTop="5dp"
+        android:lineSpacingMultiplier="1.05"
+        android:maxLines="3"
+        tools:text="Plot" />
+
+    <TextView
+        android:id="@+id/panelCast"
+        style="@style/NewPanelText"
+        android:layout_marginTop="4dp"
+        android:maxLines="1"
+        android:textColor="#99FFFFFF"
+        android:textSize="12sp"
+        tools:text="Cast" />
+
+</merge>
