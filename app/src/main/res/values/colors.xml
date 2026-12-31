@@ -12,6 +12,9 @@
 
     <!-- main screen and file picker -->
     <color name="theme_focus">#E5353F</color>
+    <!-- seasons that were watched, and the one of them that is open -->
+    <color name="theme_done">#1B8A4E</color>
+    <color name="theme_done_selected">#7BE3A8</color>
     <color name="theme_ring_gap">#241539</color>
     <color name="theme_tile">#8A0A0A18</color>
     <color name="theme_tile_border">#1FFFFFFF</color>

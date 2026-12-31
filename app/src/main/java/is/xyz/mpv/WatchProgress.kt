@@ -139,6 +139,36 @@ object WatchProgress {
         }
     }
 
+    /**
+     * Like [setDone] for all episodes of a season. What was played keeps its length, so that the
+     * series stays in [listRecent].
+     */
+    @Synchronized
+    fun setAllDone(context: Context, paths: Collection<String>, done: Boolean) {
+        val prefs = prefs(context)
+        val time = System.currentTimeMillis()
+        val changed = paths.distinct().mapNotNull { path ->
+            val old = get(context, path)
+            when {
+                // it already starts from the beginning
+                old == null && !done -> null
+                old != null && old.done == done && old.position == 0L -> null
+                else -> path to Entry(0, if (done) old?.duration ?: 0 else 0, done)
+            }
+        }
+        with (prefs.edit()) {
+            val added = changed.count { it.first !in prefs }
+            if (added > 0)
+                oldestEntries(prefs, added, paths.toSet()).forEach { remove(it) }
+            changed.forEach { (path, entry) -> putString(path, format(entry, time)) }
+            apply()
+        }
+    }
+
+    /** Whether all of these were watched to the end, or marked so */
+    fun isAllDone(context: Context, paths: Collection<String>) =
+        paths.isNotEmpty() && paths.all { get(context, it)?.done == true }
+
     private fun SharedPreferences.Editor.putEntry(prefs: SharedPreferences, path: String, entry: Entry) {
         if (!prefs.contains(path))
             oldestEntries(prefs).forEach { remove(it) }
@@ -160,14 +190,19 @@ object WatchProgress {
         )
     }
 
-    /** Entries that have to go to make space for a new one */
-    private fun oldestEntries(prefs: SharedPreferences): List<String> {
+    /**
+     * Entries that have to go to make space for new ones
+     * @param keep paths that must stay
+     */
+    private fun oldestEntries(prefs: SharedPreferences, added: Int = 1, keep: Set<String> = emptySet()): List<String> {
         val all = prefs.all
-        if (all.size < MAX_ENTRIES)
+        val excess = all.size + added - MAX_ENTRIES
+        if (excess <= 0)
             return emptyList()
         return all.entries
+            .filter { it.key !in keep }
             .sortedBy { getTime(it.value) }
-            .take(all.size - MAX_ENTRIES + 1)
+            .take(excess)
             .map { it.key }
     }
 

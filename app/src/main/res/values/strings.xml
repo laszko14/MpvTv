@@ -306,7 +306,7 @@
     <string name="library_nothing">Nothing matches. Change the filters under “Sort”.</string>
     <string name="my_list">My List</string>
     <string name="menu_favorites">My favorites</string>
-    <string name="menu_recent">Recently watched</string>
+    <string name="menu_recent">Continue watching</string>
     <string name="menu_computer">Computer</string>
     <string name="menu_online">Online TV</string>
     <string name="menu_move_hint">OK drop  •  ▲ ▼ move  •  Back cancel</string>
@@ -315,7 +315,7 @@
     <string name="favorites_empty">Nothing here yet. Hold OK on the cover of a movie or a series and choose “Add to My List”. Your folders will appear here too.</string>
     <string name="favorites_folder_empty">There is nothing in this folder.</string>
     <string name="recent_empty">Nothing here yet. What you watch will appear here: movies, series, channels and videos from the computer.</string>
-    <string name="recent_remove">Remove from Recently watched</string>
+    <string name="recent_remove">Remove from Continue watching</string>
     <string name="pref_menu_style_title">Main menu</string>
     <string name="recent_movie">Movie</string>
     <string name="recent_series">Series</string>

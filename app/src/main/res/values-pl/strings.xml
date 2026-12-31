@@ -292,7 +292,7 @@
     <string name="library_nothing">Nic nie pasuje. Zmień filtry pod guzikiem „Sortuj”.</string>
     <string name="my_list">Moja Lista</string>
     <string name="menu_favorites">Moje ulubione</string>
-    <string name="menu_recent">Ostatnio oglądane</string>
+    <string name="menu_recent">Kontynuuj oglądanie</string>
     <string name="menu_computer">Komputer</string>
     <string name="menu_online">Telewizja Online</string>
     <string name="menu_move_hint">OK upuść  •  ▲ ▼ przesuń  •  Wstecz anuluj</string>
@@ -301,7 +301,7 @@
     <string name="favorites_empty">Tu jeszcze nic nie ma. Przytrzymaj OK na okładce filmu lub serialu i wybierz „Dodaj do Mojej Listy”. Pojawią się tu też Twoje foldery.</string>
     <string name="favorites_folder_empty">W tym folderze nic nie ma.</string>
     <string name="recent_empty">Tu jeszcze nic nie ma. Pojawi się tu to, co oglądasz: filmy, seriale, kanały i pliki z komputera.</string>
-    <string name="recent_remove">Usuń z ostatnio oglądanych</string>
+    <string name="recent_remove">Usuń z „Kontynuuj oglądanie”</string>
     <string name="pref_menu_style_title">Menu główne</string>
     <string name="recent_movie">Film</string>
     <string name="recent_series">Serial</string>

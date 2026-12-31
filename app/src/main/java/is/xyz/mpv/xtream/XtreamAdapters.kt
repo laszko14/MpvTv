@@ -44,6 +44,8 @@ class ChipAdapter(
     private val onClick: (Int) -> Unit,
 ) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
     private var names = emptyList<String>()
+    /** Positions of those shown in green, seasons that were watched */
+    private var done = emptySet<Int>()
     var selected = -1
         private set
 
@@ -59,6 +61,14 @@ class ChipAdapter(
         this.names = names
         this.selected = selected
         notifyChanges(old, names) { it }
+    }
+
+    fun setDone(positions: Set<Int>) {
+        if (done == positions)
+            return
+        done = positions
+        // see below
+        notifyItemRangeChanged(0, names.size, Unit)
     }
 
     /** @param position -1 for none */
@@ -90,6 +100,7 @@ class ChipAdapter(
     override fun onBindViewHolder(holder: XtreamViewHolder<TextView>, position: Int) {
         holder.binding.text = names[position]
         holder.binding.isSelected = position == selected
+        holder.binding.isActivated = position in done
     }
 }
 

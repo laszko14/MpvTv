@@ -38,6 +38,8 @@ class RecentFragment : Fragment(R.layout.fragment_collection) {
     private lateinit var loader: XtreamLoader
     private lateinit var coverLoader: XtreamLoader
     private var isLoaded = false
+    /** Whether [takeFocus] is still to be done */
+    var focusWhenLoaded = true
 
     private val host get() = requireParentFragment() as Host
 
@@ -79,7 +81,7 @@ class RecentFragment : Fragment(R.layout.fragment_collection) {
         binding.progress.isVisible = false
         binding.message.isVisible = items.isEmpty()
         list.isVisible = items.isNotEmpty()
-        if (isFirst && host.canTakeFocus())
+        if (isFirst && focusWhenLoaded && host.canTakeFocus())
             takeFocus()
         loadCovers(items)
     }
@@ -103,8 +105,10 @@ class RecentFragment : Fragment(R.layout.fragment_collection) {
 
     /** Moves the focus from the menu into this section. */
     fun takeFocus() {
-        if (!binding.list.isVisible)
+        if (!binding.list.isVisible) {
+            focusWhenLoaded = true
             return
+        }
         with (binding.list) {
             scrollToPosition(0)
             doOnLayout { findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }

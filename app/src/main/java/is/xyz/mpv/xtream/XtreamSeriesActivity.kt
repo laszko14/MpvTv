@@ -35,7 +35,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
         setContentView(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
-        seasonAdapter = ChipAdapter { showSeason(it) }
+        seasonAdapter = ChipAdapter({ showSeasonMenu(it) }) { showSeason(it) }
         episodeAdapter = EpisodeAdapter(
             {
                 XtreamAccountStore.addRecentSeries(this, item.source, item.id)
@@ -46,7 +46,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
                 }
                 XtreamPlayer.play(this, it.url, playerTitle(it))
             },
-            { XtreamPlayer.showMenu(this, it.url, it.title) { episodeAdapter.updateProgress() } },
+            { XtreamPlayer.showMenu(this, it.url, it.title, ::updateProgress) },
         )
         with (binding) {
             title.text = name
@@ -66,7 +66,15 @@ class XtreamSeriesActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateProgress()
+    }
+
+    /** Shows what was watched. */
+    private fun updateProgress() {
         episodeAdapter.updateProgress()
+        seasonAdapter.setDone(seasons.indices.filterTo(mutableSetOf()) { i ->
+            WatchProgress.isAllDone(this, seasons[i].episodes.map { it.url })
+        })
     }
 
     private fun showDetails(details: TitleDetails?) {
@@ -118,9 +126,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
         }
         val next = findNextEpisode()
         val season = seasons.indexOfFirst { next in it.episodes }
-        seasonAdapter.set(seasons.map {
-            if (isSpecials(it)) getString(R.string.cda_specials) else getString(R.string.xtream_season, it.number)
-        }, season)
+        seasonAdapter.set(seasons.map(::seasonName), season)
         showState()
         showSeason(season)
         val position = seasons[season].episodes.indexOf(next)
@@ -131,6 +137,17 @@ class XtreamSeriesActivity : AppCompatActivity() {
             doOnLayout { findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
         }
         binding.seasonList.scrollToPosition(season)
+        updateProgress()
+    }
+
+    private fun seasonName(season: XtreamSeason) =
+        if (isSpecials(season)) getString(R.string.cda_specials) else getString(R.string.xtream_season, season.number)
+
+    private fun showSeasonMenu(position: Int): Boolean {
+        val season = seasons.getOrNull(position) ?: return false
+        XtreamPlayer.showSeasonMenu(this, season.episodes.map { it.url }, "$name – ${seasonName(season)}",
+            ::updateProgress)
+        return true
     }
 
     private fun showSeason(position: Int) {
