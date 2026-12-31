@@ -56,18 +56,18 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
         get() = childFragmentManager.findFragmentById(R.id.libraryContainer) as? SmbHomeFragment
 
     /** What is shown next to the menu */
-    private var section = MainSection.COMPUTER
+    private var section = START
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             if (menu.handleBack())
                 return
             if (section == MainSection.TV && tv?.handleBack() == true)
                 return
-            // first back to the menu, then back to the computer
-            if (binding.libraryContainer.hasFocus()) {
+            // first back to the menu, then back to where the app starts
+            if (binding.libraryContainer.hasFocus() || binding.smbContainer.hasFocus()) {
                 menu.focusSection()
             } else {
-                showSection(MainSection.COMPUTER)
+                openRecent(false)
                 menu.focusSection()
             }
         }
@@ -120,7 +120,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
                 childFragmentManager.beginTransaction().remove(it).commitNow()
             }
         }
-        showSection(MainSection.COMPUTER)
+        showSection(START)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
 
         // television needs all of the screen, so the menu is there only while it's used
@@ -181,7 +181,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
     override fun onStateChanged() = updateBackCallback()
 
     private fun updateBackCallback() {
-        backCallback.isEnabled = section != MainSection.COMPUTER || menu.needsBack
+        backCallback.isEnabled = section != START || menu.needsBack
     }
 
     private fun showSection(new: MainSection) {
@@ -227,16 +227,33 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             .commitNow()
     }
 
-    private fun openRecent() {
+    /** @param takeFocus false to leave the focus in the menu */
+    private fun openRecent(takeFocus: Boolean = true) {
         showSection(MainSection.RECENT)
         val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? RecentFragment
         if (current != null) {
-            current.takeFocus()
+            if (takeFocus)
+                current.takeFocus()
             return
         }
+        val new = RecentFragment()
+        new.focusWhenLoaded = takeFocus
         childFragmentManager.beginTransaction()
-            .replace(R.id.libraryContainer, RecentFragment())
+            .replace(R.id.libraryContainer, new)
             .commitNow()
+    }
+
+    /** What the user sees after opening the app */
+    private fun openStart() {
+        showSection(START)
+        // the list takes the focus from there once it's loaded
+        menu.focusSection()
+        openRecent()
+        // some views can't have it before they're laid out
+        binding.content.doOnLayout {
+            if (section == START && !binding.libraryContainer.hasFocus())
+                menu.focusSection()
+        }
     }
 
     private fun openCda() {
@@ -419,8 +436,7 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
             return
         }
         if (focusFirst) {
-            showSection(MainSection.COMPUTER)
-            focusSmbSection()
+            openStart()
         }
         focusFirst = false
         if (returningFromPlayer)
@@ -457,6 +473,9 @@ class MainScreenFragment : Fragment(R.layout.fragment_main_screen), XtreamLibrar
 
     companion object {
         private const val TAG = "mpv"
+
+        /** Shown when the app is opened, the back key leads there from the others */
+        private val START = MainSection.RECENT
 
         private val CDA_SECTIONS = setOf(MainSection.CDA, MainSection.CDA_MOVIES, MainSection.CDA_SERIES)
 

@@ -84,7 +84,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
     private val items: LinearLayout = if (isTop) binding.topItems else binding.sideItems
     private val groups: Map<MenuGroup, GroupViews>
     private var order = loadOrder(context)
-    private var section = MainSection.COMPUTER
+    private var section = MainSection.RECENT
     private var unfolded: MenuGroup? = null
     /** The group that the user is moving */
     private var held: MenuGroup? = null

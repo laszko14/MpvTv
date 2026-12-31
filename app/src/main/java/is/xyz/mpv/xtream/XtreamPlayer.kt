@@ -86,6 +86,13 @@ object XtreamPlayer {
     fun showMenu(context: Context, url: String, title: String, onChanged: () -> Unit) =
         showMenu(context, title, watchActions(context, url), onChanged)
 
+    /** Same menu for all episodes of a season. */
+    fun showSeasonMenu(context: Context, urls: List<String>, title: String, onChanged: () -> Unit) =
+        showMenu(context, title, listOf(
+            R.string.watch_mark_done to { WatchProgress.setAllDone(context, urls, true) },
+            R.string.watch_mark_not_done to { WatchProgress.setAllDone(context, urls, false) },
+        ), onChanged)
+
     private fun watchActions(context: Context, url: String) = listOf(
         R.string.watch_mark_done to { WatchProgress.setDone(context, url, true) },
         R.string.watch_mark_not_done to { WatchProgress.setDone(context, url, false) },
