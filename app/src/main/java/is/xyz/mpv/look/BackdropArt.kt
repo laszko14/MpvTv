@@ -39,11 +39,6 @@ object BackdropArt {
         create(context, picture)
     }
 
-    /** @param model such as a logo, that isn't suitable as a background */
-    fun colorsOf(context: Context, model: Any): BackdropView.Art? = load(context, model, 90, 90) { source ->
-        BackdropView.Art(null, getColors(source))
-    }
-
     private fun <T> load(context: Context, model: Any, width: Int, height: Int, use: (Bitmap) -> T): T? {
         val manager = Glide.with(context.applicationContext)
         // it's drawn on another bitmap, which hardware bitmaps don't support
@@ -114,7 +109,7 @@ object BackdropArt {
             for (y in top until top + size / 2) {
                 for (x in left until left + size / 2) {
                     val pixel = pixels[y * size + x]
-                    // logos are mostly transparent
+                    // a picture can be transparent
                     val alpha = Color.alpha(pixel) / 255f
                     sum[0] += Color.red(pixel) * alpha
                     sum[1] += Color.green(pixel) * alpha

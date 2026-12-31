@@ -314,7 +314,7 @@
     <string name="source_online">Online</string>
     <string name="favorites_empty">Nothing here yet. Hold OK on the cover of a movie or a series and choose “Add to My List”. Your folders will appear here too.</string>
     <string name="favorites_folder_empty">There is nothing in this folder.</string>
-    <string name="recent_empty">Nothing here yet. What you watch will appear here: movies, series, channels and videos from the computer.</string>
+    <string name="recent_empty">Nothing here yet. What you watch will appear here: movies, series and videos from the computer.</string>
     <string name="recent_remove">Remove from Continue watching</string>
     <string name="pref_app_look_title">Look of the app</string>
     <string name="pref_cover_backdrop_title">Picture in the background</string>
@@ -323,7 +323,6 @@
     <string name="pref_menu_style_title">Main menu</string>
     <string name="recent_movie">Movie</string>
     <string name="recent_series">Series</string>
-    <string name="recent_channel">TV channel</string>
     <string name="source_cloud">Cloud</string>
     <string name="user_folder_new">New folder</string>
     <string name="user_folder_name">Name of the folder</string>

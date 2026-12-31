@@ -300,7 +300,7 @@
     <string name="source_online">Online</string>
     <string name="favorites_empty">Tu jeszcze nic nie ma. Przytrzymaj OK na okładce filmu lub serialu i wybierz „Dodaj do Mojej Listy”. Pojawią się tu też Twoje foldery.</string>
     <string name="favorites_folder_empty">W tym folderze nic nie ma.</string>
-    <string name="recent_empty">Tu jeszcze nic nie ma. Pojawi się tu to, co oglądasz: filmy, seriale, kanały i pliki z komputera.</string>
+    <string name="recent_empty">Tu jeszcze nic nie ma. Pojawi się tu to, co oglądasz: filmy, seriale i pliki z komputera.</string>
     <string name="recent_remove">Usuń z „Kontynuuj oglądanie”</string>
     <string name="pref_app_look_title">Wygląd aplikacji</string>
     <string name="pref_cover_backdrop_title">Okładka jako tło</string>
@@ -309,7 +309,6 @@
     <string name="pref_menu_style_title">Menu główne</string>
     <string name="recent_movie">Film</string>
     <string name="recent_series">Serial</string>
-    <string name="recent_channel">Kanał TV</string>
     <string name="source_cloud">Chmura</string>
     <string name="user_folder_new">Nowy folder</string>
     <string name="user_folder_name">Nazwa folderu</string>

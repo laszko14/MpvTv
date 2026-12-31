@@ -19,7 +19,7 @@ import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamViewHolder
 import `is`.xyz.mpv.xtream.notifyChanges
 
-/** Covers of movies, series, videos and channels. */
+/** Covers of movies, series and videos. */
 class RecentAdapter(
     private val onClick: (RecentItem) -> Unit,
     private val onLongClick: (RecentItem) -> Unit,
@@ -69,7 +69,6 @@ class RecentAdapter(
             is RecentItem.Title -> item.progress
             // of a series only one episode was watched
             is RecentItem.Video -> item.progress.takeIf { item.series == null }
-            is RecentItem.Channel -> null
         }
         with (holder.binding) {
             when (item) {
@@ -89,11 +88,6 @@ class RecentAdapter(
                     details.text = if (item.series != null) context.getString(R.string.recent_series)
                         else item.smb?.parent?.name.orEmpty()
                 }
-                is RecentItem.Channel -> {
-                    name.text = item.channel.name
-                    source.setText(R.string.tv_title)
-                    details.setText(R.string.recent_channel)
-                }
             }
             placeholder.text = name.text
             done.isVisible = entry?.done == true
@@ -107,8 +101,6 @@ class RecentAdapter(
         Showcase.bind(holder.itemView, when (item) {
             is RecentItem.Title -> Showcase.Subject.Title(item.item)
             is RecentItem.Video -> Showcase.Subject.Other(item.name, describe(holder.binding, entry), covers[item.path])
-            is RecentItem.Channel -> Showcase.Subject.Other(item.channel.name, describe(holder.binding, null),
-                item.channel.logo.ifEmpty { null }, isLogo = true)
         })
     }
 
@@ -122,16 +114,8 @@ class RecentAdapter(
         val picture: Any = when (item) {
             is RecentItem.Title -> item.item.id to TitleStore.get(binding.root.context)[item.item]?.poster.orEmpty()
             is RecentItem.Video -> covers[item.path] ?: ""
-            is RecentItem.Channel -> item.channel.logo
         }
         with (binding) {
-            icon.setImageResource(when (item) {
-                is RecentItem.Channel -> R.drawable.ic_main_tv
-                else -> R.drawable.ic_list_play
-            })
-            // pictures cover it, a logo is transparent
-            icon.isVisible = item !is RecentItem.Channel || picture == ""
-            logo.isVisible = item is RecentItem.Channel
             // nothing new
             if (root.tag == item.id to picture)
                 return
@@ -143,17 +127,11 @@ class RecentAdapter(
                     if (picture is SmbCover)
                         // as a bitmap, so that a GIF doesn't move
                         Glide.with(cover).asBitmap().load(picture).centerCrop().into(cover)
-                is RecentItem.Channel ->
-                    if (picture != "")
-                        Glide.with(logo).load(picture).error(R.drawable.ic_main_tv).fitCenter().into(logo)
             }
         }
     }
 
-    private fun clear(binding: RecentItemBinding) {
-        Glide.with(binding.cover).clear(binding.cover)
-        Glide.with(binding.logo).clear(binding.logo)
-    }
+    private fun clear(binding: RecentItemBinding) = Glide.with(binding.cover).clear(binding.cover)
 
     override fun onViewRecycled(holder: XtreamViewHolder<RecentItemBinding>) {
         holder.binding.root.tag = null

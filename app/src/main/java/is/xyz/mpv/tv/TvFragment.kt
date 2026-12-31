@@ -136,10 +136,6 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     private var openMenu: SidePanelMenu? = null
     private var openDialog: Dialog? = null
 
-    /** Key of the channel to play as soon as the channels are there */
-    private var requestedChannel: String? = null
-
-    private val recentRunnable = Runnable { saveRecent() }
     private val tickRunnable = Runnable { tick() }
     private val zapRunnable = Runnable { commitZap() }
     private val hideInfoRunnable = Runnable { hideInfoBar() }
@@ -207,10 +203,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         // groups or accounts may have been changed on another screen
         updateLists()
         tick()
-        playing?.let {
-            player.play(it, archived, savedPosition)
-            handler.postDelayed(recentRunnable, RECENT_DELAY)
-        }
+        playing?.let { player.play(it, archived, savedPosition) }
         if (binding.infoBar.isVisible)
             showInfoBar()
     }
@@ -251,27 +244,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             stopChannel()
             setDrawerOpen(false)
             handler.removeCallbacksAndMessages(null)
-            requestedChannel = null
         }
-    }
-
-    /**
-     * Plays a channel once this section is shown. To be called before [setActive].
-     * @param id of the list
-     */
-    fun openChannel(id: String, key: String) {
-        val context = requireContext()
-        val new = TvListStore.load(context).find { it.id == id } ?: return
-        requestedChannel = key
-        TvListStore.saveActive(context, new)
-        if (list?.id != id)
-            list = null
-    }
-
-    private fun playRequested() {
-        val key = requestedChannel ?: return
-        requestedChannel = null
-        playlist.channels.find { it.key == key }?.let { openFound(it) }
     }
 
     private fun toast(text: String) = Toast.makeText(requireContext(), text, Toast.LENGTH_LONG).show()
@@ -331,7 +304,6 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         }) { result ->
             result.onSuccess { entry ->
                 show(entry.playlist)
-                playRequested()
                 loadGuide(refresh)
                 if (entry.isOutdated)
                     refreshQuietly(new)
@@ -995,20 +967,10 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         zapTarget = null
         handler.removeCallbacks(zapRunnable)
         TvListStore.saveLastChannel(requireContext(), list, channel)
-        handler.removeCallbacks(recentRunnable)
-        handler.postDelayed(recentRunnable, RECENT_DELAY)
         openMenu?.dismiss()
         player.play(channel, programme)
         guideAdapter.updatePlaying(channel.key)
         updateInfo()
-    }
-
-    /** Only what was really watched counts, not what the user has skipped through. */
-    private fun saveRecent() {
-        val list = list ?: return
-        val channel = playing ?: return
-        if (player.state == TvPlayer.State.PLAYING)
-            TvListStore.addRecentChannel(requireContext(), list, channel)
     }
 
     private fun stopPlayer() {
@@ -1022,7 +984,6 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     private fun stopChannel() {
         zapTarget = null
         handler.removeCallbacks(zapRunnable)
-        handler.removeCallbacks(recentRunnable)
         if (playing != null) {
             playing = null
             playingFrom = emptyList()
@@ -1514,8 +1475,6 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         /** Stands for the group with the favorites, no provider would use this name */
         private const val FAVORITES = "\u0001favorites"
 
-        /** What was on for less than this isn't worth remembering */
-        private const val RECENT_DELAY = 60_000L
         private const val TICK_INTERVAL = 15_000L
         private const val INFO_DURATION = 5000L
         // how long to wait for another key before switching

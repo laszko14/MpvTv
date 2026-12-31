@@ -13,7 +13,6 @@ import java.util.UUID
 /** Saves the lists of channels that were added, and what the user has chosen in each of them. */
 object TvListStore {
     const val XTREAM_ID = "xtream"
-    private const val MAX_RECENT = 30
 
     fun load(context: Context): List<TvList> {
         val saved = prefs(context).getString("lists", null)
@@ -73,7 +72,6 @@ object TvListStore {
             for (field in arrayOf("chosen", "hidden", "order", "favorites", "channel", "group"))
                 remove("${field}_$id")
         }
-        saveRecentChannels(context, loadRecentChannels(context).filter { it.list != id })
         TvChannels.forget(context, id)
     }
 
@@ -141,40 +139,6 @@ object TvListStore {
 
     fun saveLastChannel(context: Context, list: TvList, channel: TvChannel) =
         prefs(context).edit { putString("channel_${list.id}", channel.key) }
-
-    /** @param list ID of its [TvList] */
-    data class RecentChannel(val list: String, val key: String, val name: String, val logo: String, val time: Long)
-
-    /** Channels that were watched for a while, the last one first */
-    fun loadRecentChannels(context: Context): List<RecentChannel> = try {
-        val array = JSONArray(prefs(context).getString("recent", null) ?: "[]")
-        List(array.length()) {
-            with (array.getJSONObject(it)) {
-                RecentChannel(getString("list"), getString("key"), getString("name"), getString("logo"),
-                    getLong("time"))
-            }
-        }
-    } catch (_: JSONException) {
-        emptyList()
-    }
-
-    fun addRecentChannel(context: Context, list: TvList, channel: TvChannel) {
-        val others = loadRecentChannels(context).filter { it.list != list.id || it.key != channel.key }
-        val new = RecentChannel(list.id, channel.key, channel.name, channel.logo, System.currentTimeMillis())
-        saveRecentChannels(context, (listOf(new) + others).take(MAX_RECENT))
-    }
-
-    fun removeRecentChannel(context: Context, list: String, key: String) =
-        saveRecentChannels(context, loadRecentChannels(context).filter { it.list != list || it.key != key })
-
-    private fun saveRecentChannels(context: Context, channels: List<RecentChannel>) {
-        val array = JSONArray()
-        for (it in channels) {
-            array.put(JSONObject().put("list", it.list).put("key", it.key).put("name", it.name)
-                .put("logo", it.logo).put("time", it.time))
-        }
-        prefs(context).edit { putString("recent", array.toString()) }
-    }
 
     /** @return null for all channels */
     fun loadLastGroup(context: Context, list: TvList) = prefs(context).getString("group_${list.id}", null)

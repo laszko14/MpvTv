@@ -33,14 +33,17 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
          * Something that isn't a movie or a series with a description
          * @param cover for Glide, null if there is none
          */
-        data class Other(val name: String, val facts: String, val cover: Any?, val isLogo: Boolean = false) : Subject
+        data class Other(val name: String, val facts: String, val cover: Any?) : Subject
     }
 
     private val context = backdrop.context
     private val hasBackdrop = AppLook.hasBackdrop(context)
     private val textLoader = XtreamLoader(owner)
     private val artLoader = XtreamLoader(owner)
+    private val coverLoader = XtreamLoader(owner)
     private val handler = Handler(Looper.getMainLooper())
+    /** Also read in the background */
+    @Volatile
     private var current: Subject? = null
     private var isLoading = false
 
@@ -55,14 +58,18 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
 
     /** Goes back to the usual background. */
     fun clear() {
-        if (current == null)
-            return
         cancel()
         current = null
         backdrop.show(null)
     }
 
-    /** To be called when the screen goes away. What isn't there yet is loaded when it's back. */
+    /**
+     * To be called when the screen is back.
+     * @param focused what has the focus, that didn't change
+     */
+    fun start(focused: View?) = onFocusChanged(focused)
+
+    /** To be called when the screen goes away. What isn't there yet is loaded by [start]. */
     fun stop() {
         if (isLoading)
             current = null
@@ -74,6 +81,7 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
         handler.removeCallbacksAndMessages(null)
         textLoader.cancel()
         artLoader.cancel()
+        coverLoader.cancel()
     }
 
     private fun show(view: View, subject: Subject) {
@@ -87,6 +95,11 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
             return
         }
         current = subject
+        // only the progress has changed
+        if (old is Subject.Other && subject is Subject.Other && old.name == subject.name && old.cover == subject.cover) {
+            panel?.show(TitlePanel.Text(subject.name, facts = subject.facts))
+            return
+        }
         cancel()
         when (subject) {
             is Subject.Title -> if (panel != null) {
@@ -97,14 +110,13 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
         }
         if (!hasBackdrop && panel == null)
             return
-        // only the progress has changed
-        if (old is Subject.Other && subject is Subject.Other && old.name == subject.name && old.cover == subject.cover)
-            return
         if (hasBackdrop)
             backdrop.hidePicture()
         isLoading = true
         // not for everything that is passed while a key is held
         handler.postDelayed({ loadArt(panel, subject) }, DELAY)
+        if (hasBackdrop && subject is Subject.Title)
+            handler.postDelayed({ loadCoverArt(subject.item) }, SLOW_DELAY)
     }
 
     private fun loadText(panel: TitlePanel, item: XtreamItem) = textLoader.load({
@@ -113,16 +125,23 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
         store.getDetails(item)
     }) { result -> panel.show(createText(item, result.getOrNull())) }
 
+    /** Until the picture is there, so that the colors of another title don't stay for long. */
+    private fun loadCoverArt(item: XtreamItem) = coverLoader.load({ createCoverArt(item) }) { result ->
+        if (isLoading)
+            backdrop.show(result.getOrNull())
+    }
+
     private fun loadArt(panel: TitlePanel?, subject: Subject) = artLoader.load({
         try {
             when (subject) {
                 is Subject.Title -> {
                     // asks for it if that wasn't done yet
                     val details = TitleIndexer.getDetails(context, subject.item)
-                    details to if (hasBackdrop) createArt(subject.item) else null
+                    // something else may have been focused since then, whose picture shouldn't have to wait
+                    details to if (hasBackdrop && current == subject) createArt(subject.item) else null
                 }
                 is Subject.Other -> null to subject.cover?.takeIf { hasBackdrop }?.let {
-                    if (subject.isLogo) BackdropArt.colorsOf(context, it) else BackdropArt.fromCover(context, it)
+                    BackdropArt.fromCover(context, it)
                 }
             }
         } catch (e: SQLException) {
@@ -131,6 +150,7 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
         }
     }) { result ->
         isLoading = false
+        coverLoader.cancel()
         val (details, art) = result.getOrNull() ?: (null to null)
         if (panel != null && subject is Subject.Title && details != null)
             panel.show(createText(subject.item, details))
@@ -146,6 +166,10 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
         }
         if (picture.isNotEmpty())
             BackdropArt.fromPicture(context, TmdbClient.getBackdropUrl(picture))?.let { return it }
+        return createCoverArt(item)
+    }
+
+    private fun createCoverArt(item: XtreamItem): BackdropView.Art? {
         val poster = TitleStore.get(context)[item]?.poster.orEmpty()
         return item.cover?.let { BackdropArt.fromCover(context, it) }
             ?: if (poster.isEmpty()) null else BackdropArt.fromCover(context, TmdbClient.getPosterUrl(poster))
@@ -167,6 +191,7 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
     companion object {
         private const val TAG = "mpv"
         private const val DELAY = 300L
+        private const val SLOW_DELAY = 900L
         private const val MAX_GENRES = 4
 
         /** Tells what an item of a list is. It may be the one that has the focus right now. */
