@@ -1,7 +1,9 @@
 package `is`.xyz.mpv.recent
 
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
@@ -10,6 +12,7 @@ import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
+import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbCover
@@ -19,7 +22,7 @@ import `is`.xyz.mpv.xtream.XtreamLoader
 import `is`.xyz.mpv.xtream.XtreamPlayer
 
 /** Section of the main screen with everything that was watched, no matter where. */
-class RecentFragment : Fragment(R.layout.fragment_collection) {
+class RecentFragment : Fragment() {
     /** Implemented by the parent fragment */
     interface Host {
         /** Called before another screen of the app is opened */
@@ -43,6 +46,9 @@ class RecentFragment : Fragment(R.layout.fragment_collection) {
 
     private val host get() = requireParentFragment() as Host
 
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_collection, R.layout.fragment_collection_new), container, false)
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentCollectionBinding.bind(view)
         loader = XtreamLoader(viewLifecycleOwner)
@@ -53,7 +59,8 @@ class RecentFragment : Fragment(R.layout.fragment_collection) {
         with (binding) {
             title.setText(R.string.menu_recent)
             message.setText(R.string.recent_empty)
-            list.layoutManager = FocusGridLayoutManager(requireContext(), MainMenu.getCoversPerRow(requireContext()))
+            list.layoutManager = FocusGridLayoutManager(requireContext(), MainMenu.getCoversPerRow(requireContext()),
+                alignTop = AppLook.isNew(requireContext()))
             list.adapter = adapter
         }
     }

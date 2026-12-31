@@ -157,6 +157,14 @@
         <item>custom</item>
     </string-array>
 
+    <string-array name="app_look_entries">
+        <item>New</item>
+        <item>Old</item>
+    </string-array>
+    <string-array name="app_look_values" translatable="false">
+        <item>NEW</item>
+        <item>OLD</item>
+    </string-array>
     <string-array name="menu_style_entries">
         <item>List at the side</item>
         <item>Tabs at the top</item>

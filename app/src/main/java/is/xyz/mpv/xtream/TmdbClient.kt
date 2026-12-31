@@ -41,6 +41,12 @@ object TmdbClient {
 
     fun getPosterUrl(path: String) = "https://image.tmdb.org/t/p/w342$path"
 
+    fun getBackdropUrl(path: String) = "https://image.tmdb.org/t/p/w1280$path"
+
+    /** @return path of a wide picture, empty if there is none */
+    fun getBackdrop(kind: XtreamKind, id: Long) =
+        request("${getType(kind)}/$id")?.text("backdrop_path").orEmpty()
+
     /** @return information with a [TitleInfo.tmdbId] of 0 if TMDB doesn't know this title */
     fun find(item: XtreamItem): Pair<TitleInfo, TitleDetails> =
         (if (item.tmdbId > 0) get(item.kind, item.tmdbId) else null)
@@ -87,7 +93,7 @@ object TmdbClient {
             json.text("poster_path"), 0f, 0, System.currentTimeMillis(), false)
         return info to TitleDetails(original, plot, directors.take(2).joinToString(", ") { it.text("name") },
             credits?.optJSONArray("cast").objects().take(MAX_ACTORS).joinToString(", ") { it.text("name") },
-            minutes)
+            minutes, json.text("backdrop_path"))
     }
 
     private class Candidate(val id: Long, val names: List<String>, val year: Int, val votes: Int)

@@ -4,13 +4,16 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -28,13 +31,14 @@ import `is`.xyz.mpv.cda.CdaNames
 import `is`.xyz.mpv.cda.CdaSync
 import `is`.xyz.mpv.cda.CdaTitlesActivity
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
+import `is`.xyz.mpv.look.AppLook
 
 /**
  * Section of the main screen with the movies or series of the account, or the login form.
  * It also shows those from CDA, for which there is no login.
  * The first tab has shelves with a selection of titles, the others show all of a genre.
  */
-class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
+class XtreamLibraryFragment : Fragment() {
     /** Implemented by the parent fragment */
     interface Host {
         /** Called before another screen of the app is opened */
@@ -104,31 +108,37 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         }
     }
 
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_xtream_library, R.layout.fragment_xtream_library_new), container, false)
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentXtreamLibraryBinding.bind(view)
         loader = XtreamLoader(viewLifecycleOwner)
         refresher = XtreamLoader(viewLifecycleOwner)
         refreshing = false
 
+        val isNew = AppLook.isNew(requireContext())
         tabAdapter = ChipAdapter({ showTabMenu(tabs.getOrNull(it)) }) { openTab(tabs[it]) }
         folderAdapter = ChipAdapter({ showTabMenu(folderTabs.getOrNull(it)) }) { openTab(folderTabs[it]) }
         coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl,
-            onFocus = ::showPosition)
-        shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl)
+            isCompact = isNew, onFocus = ::showPosition)
+        shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl, isNew)
         with (binding) {
             title.setText(when {
                 isCda -> if (kind == XtreamKind.MOVIES) R.string.cda_movies else R.string.cda_series
                 kind == XtreamKind.MOVIES -> R.string.xtream_movies
                 else -> R.string.xtream_series
             })
-            tabList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL)
+            // in the new look the buttons are next to them
+            tabList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL,
+                stopAtEnd = !isNew)
             tabList.adapter = tabAdapter
             folderList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL)
             folderList.adapter = folderAdapter
             shelfList.layoutManager = ShelfLayoutManager(requireContext())
             shelfList.adapter = shelfAdapter
             coverList.layoutManager = FocusGridLayoutManager(requireContext(),
-                MainMenu.getCoversPerRow(requireContext()))
+                MainMenu.getCoversPerRow(requireContext()), alignTop = isNew)
             coverList.setHasFixedSize(true)
             coverList.adapter = coverAdapter
             searchBtn.setOnClickListener { startScreen(XtreamSearchActivity.createIntent(requireContext(), source)) }
@@ -143,10 +153,10 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
                     else -> loadLibrary()
                 }
             }
-            loginBtn.setOnClickListener { login() }
-            password.setOnEditorActionListener { _, action, _ ->
+            loginForm.loginBtn.setOnClickListener { login() }
+            loginForm.password.setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_DONE)
-                    loginBtn.requestFocus()
+                    loginForm.loginBtn.requestFocus()
                 false
             }
         }
@@ -202,7 +212,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         when (state) {
             State.LOGIN ->
                 if (XtreamAccountStore.load(requireContext()) == null) {
-                    binding.server.requestFocus()
+                    binding.loginForm.server.requestFocus()
                 } else {
                     // the user has decided against another account
                     folders = null
@@ -219,18 +229,20 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
     private fun showState(new: State) {
         state = new
         with (binding) {
-            val hadFocus = loginForm.hasFocus() || coverList.hasFocus() || shelfList.hasFocus() ||
+            val hadFocus = loginForm.root.hasFocus() || coverList.hasFocus() || shelfList.hasFocus() ||
                     retryBtn.hasFocus()
             library.isVisible = new != State.LOGIN
             // hiding a focused view would move the focus to the menu
             if (hadFocus && new != State.LOGIN)
                 searchBtn.requestFocus()
-            loginForm.isVisible = new == State.LOGIN
+            loginForm.root.isVisible = new == State.LOGIN
             progress.isVisible = new == State.LOADING
             message.isVisible = new == State.MESSAGE
             coverList.isVisible = new == State.CONTENT && tab != Tab.Start
             shelfList.isVisible = new == State.CONTENT && tab == Tab.Start
             retryBtn.isVisible = false
+            // it belongs to the covers
+            root.findViewById<View>(R.id.titlePanel)?.isInvisible = new != State.CONTENT
         }
     }
 
@@ -254,7 +266,7 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         loader.cancel()
         cancelRefresh()
         val context = requireContext()
-        with (binding) {
+        with (binding.loginForm) {
             server.setText(XtreamAccountStore.loadField(context, "server"))
             user.setText(XtreamAccountStore.loadField(context, "user"))
             password.setText("")
@@ -262,25 +274,25 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
         }
         setLoggingIn(false)
         showState(State.LOGIN)
-        binding.server.doOnLayout { it.requestFocus() }
+        binding.loginForm.server.doOnLayout { it.requestFocus() }
     }
 
     private fun setLoggingIn(value: Boolean) {
         // the button isn't disabled because it would lose the focus
         loggingIn = value
-        binding.loginBtn.setText(if (value) R.string.xtream_logging_in else R.string.xtream_login)
+        binding.loginForm.loginBtn.setText(if (value) R.string.xtream_logging_in else R.string.xtream_login)
     }
 
     private fun login() {
         if (loggingIn)
             return
-        val server = XtreamAccount.parseServer(binding.server.text.toString())
-        val account = XtreamAccount(server.orEmpty(), binding.user.text.toString().trim(),
-            binding.password.text.toString().trim())
+        val server = XtreamAccount.parseServer(binding.loginForm.server.text.toString())
+        val account = XtreamAccount(server.orEmpty(), binding.loginForm.user.text.toString().trim(),
+            binding.loginForm.password.text.toString().trim())
         val missing = when {
-            server == null -> binding.server
-            account.user.isEmpty() -> binding.user
-            account.password.isEmpty() -> binding.password
+            server == null -> binding.loginForm.server
+            account.user.isEmpty() -> binding.loginForm.user
+            account.password.isEmpty() -> binding.loginForm.password
             else -> null
         }
         if (missing != null) {
@@ -288,13 +300,13 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
             return
         }
 
-        binding.loginError.text = ""
+        binding.loginForm.loginError.text = ""
         setLoggingIn(true)
         loader.load({ XtreamClient.login(account) }) { result ->
             setLoggingIn(false)
             result.onSuccess {
                 XtreamAccountStore.save(requireContext(), account)
-                binding.password.setText("")
+                binding.loginForm.password.setText("")
                 folders = null
                 if (XtreamAccountStore.loadFolders(requireContext(), kind) == null) {
                     showNoFolders()
@@ -304,8 +316,8 @@ class XtreamLibraryFragment : Fragment(R.layout.fragment_xtream_library) {
                     updateFolders()
                 }
             }.onFailure {
-                binding.loginError.text = XtreamClient.describeError(requireContext(), it)
-                binding.loginBtn.requestFocus()
+                binding.loginForm.loginError.text = XtreamClient.describeError(requireContext(), it)
+                binding.loginForm.loginBtn.requestFocus()
             }
         }
     }

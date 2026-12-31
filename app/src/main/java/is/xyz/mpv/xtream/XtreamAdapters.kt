@@ -9,6 +9,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -19,6 +20,8 @@ import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.XtreamCoverItemBinding
 import `is`.xyz.mpv.databinding.XtreamEpisodeItemBinding
 import `is`.xyz.mpv.databinding.XtreamShelfItemBinding
+import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.Showcase
 import java.util.Locale
 
 class XtreamViewHolder<B>(view: View, val binding: B) : RecyclerView.ViewHolder(view)
@@ -108,6 +111,7 @@ class ChipAdapter(
  * Covers of movies or series.
  * @param width of an item in pixels, null to fill the space
  * @param showSource whether to tell where the titles are from
+ * @param isCompact whether there are no names below the covers, because a panel above them shows it
  * @param onFocus called with the item that got the focus, or null when it lost it
  */
 class CoverAdapter(
@@ -116,6 +120,7 @@ class CoverAdapter(
     private val onLongClick: (XtreamItem) -> Unit,
     private val getUrl: (XtreamItem) -> String?,
     private val showSource: Boolean = false,
+    private val isCompact: Boolean = false,
     private val onFocus: ((View?) -> Unit)? = null,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamCoverItemBinding>>() {
     private var items = emptyList<XtreamItem>()
@@ -140,6 +145,7 @@ class CoverAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): XtreamViewHolder<XtreamCoverItemBinding> {
         val binding = XtreamCoverItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         width?.let { binding.root.layoutParams.width = it }
+        setUp(binding, isCompact)
         onFocus?.let {
             binding.root.setOnFocusChangeListener { view, hasFocus -> it(if (hasFocus) view else null) }
         }
@@ -177,6 +183,7 @@ class CoverAdapter(
             root.setOnClickListener { onClick(item) }
             root.setOnLongClickListener { onLongClick(item); true }
         }
+        Showcase.bind(binding.root, Showcase.Subject.Title(item))
         binding.source.isVisible = showSource
         binding.source.setText(if (item.source == TitleSource.CDA) R.string.cda_title else R.string.source_online)
         val info = TitleStore.get(binding.root.context)[item]
@@ -200,6 +207,14 @@ class CoverAdapter(
     }
 
     companion object {
+        /** Hides what isn't needed in the look of the app. */
+        fun setUp(binding: XtreamCoverItemBinding, isCompact: Boolean) {
+            if (AppLook.isNew(binding.root.context))
+                AppLook.setUpCover(binding.root)
+            binding.name.isVisible = !isCompact
+            binding.facts.isVisible = !isCompact
+        }
+
         fun formatRating(rating: Float) = String.format(Locale.getDefault(), "%.1f", rating)
 
         /** @param poster path at TMDB, used if the provider has no usable cover */
@@ -215,7 +230,8 @@ class CoverAdapter(
 }
 
 /** List of shelves that shows the whole shelf with its title when a cover gets the focus. */
-class ShelfLayoutManager(context: Context) : FocusLinearLayoutManager(context) {
+class ShelfLayoutManager(context: Context) :
+    FocusLinearLayoutManager(context, alignTop = AppLook.isNew(context)) {
     override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect,
         immediate: Boolean, focusedChildVisible: Boolean): Boolean {
         rect.set(0, 0, child.width, child.height)
@@ -226,11 +242,15 @@ class ShelfLayoutManager(context: Context) : FocusLinearLayoutManager(context) {
 /** @param id stays the same when the contents change */
 class Shelf(val id: Any, val title: String, val items: List<XtreamItem>)
 
-/** Titled rows of covers. */
+/**
+ * Titled rows of covers.
+ * @param isCompact see [CoverAdapter]
+ */
 class ShelfAdapter(
     private val onClick: (XtreamItem) -> Unit,
     private val onLongClick: (XtreamItem) -> Unit,
     private val getUrl: (XtreamItem) -> String?,
+    private val isCompact: Boolean = false,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamShelfItemBinding>>() {
     private var shelves = emptyList<Shelf>()
     /** Only for measuring, see [updateHeight] */
@@ -250,11 +270,17 @@ class ShelfAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): XtreamViewHolder<XtreamShelfItemBinding> {
         val binding = XtreamShelfItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         val context = parent.context
+        if (AppLook.isNew(context)) {
+            AppLook.allowOverflow(binding.root)
+            AppLook.allowOverflow(binding.list)
+            // the focused cover is larger
+            binding.title.updatePadding(bottom = context.resources.getDimensionPixelSize(R.dimen.new_shelf_gap))
+        }
         with (binding.list) {
             layoutManager = FocusLinearLayoutManager(context, LinearLayoutManager.HORIZONTAL)
             setRecycledViewPool(coverPool)
             adapter = CoverAdapter(resources.getDimensionPixelSize(R.dimen.shelf_cover_width),
-                onClick, onLongClick, getUrl)
+                onClick, onLongClick, getUrl, isCompact = isCompact)
         }
         return XtreamViewHolder(binding.root, binding)
     }
@@ -274,7 +300,10 @@ class ShelfAdapter(
      */
     private fun updateHeight(list: RecyclerView, items: List<XtreamItem>) {
         val sample = sample ?: XtreamCoverItemBinding.inflate(LayoutInflater.from(list.context), list, false)
-            .also { sample = it }
+            .also {
+                CoverAdapter.setUp(it, isCompact)
+                sample = it
+            }
         val nameParams = sample.name.layoutParams as ViewGroup.MarginLayoutParams
         val width = list.resources.getDimensionPixelSize(R.dimen.shelf_cover_width)
         val nameWidth = View.MeasureSpec.makeMeasureSpec(

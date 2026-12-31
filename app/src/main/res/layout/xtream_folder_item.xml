@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="56dp"
     android:layout_margin="2dp"
-    android:background="@drawable/bg_tile"
+    android:background="?attr/lookTile"
     android:clickable="true"
     android:drawableStart="@drawable/ic_folder_check"
     android:drawablePadding="12dp"

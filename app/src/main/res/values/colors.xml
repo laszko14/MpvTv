@@ -23,6 +23,11 @@
     <color name="theme_panel">#21123F</color>
     <color name="theme_text_secondary">#E6DFF2</color>
 
+    <!-- the new look -->
+    <color name="new_background">#15161B</color>
+    <color name="new_focus">#FFFFFF</color>
+    <color name="new_accent">#F5A623</color>
+
     <!-- television -->
     <color name="tv_background">#111417</color>
     <color name="tv_focus">#E9EAEC</color>

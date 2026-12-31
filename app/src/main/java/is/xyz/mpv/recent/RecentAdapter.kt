@@ -6,7 +6,10 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.RecentItemBinding
+import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.Showcase
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbCover
 import `is`.xyz.mpv.xtream.CoverAdapter
@@ -46,6 +49,16 @@ class RecentAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): XtreamViewHolder<RecentItemBinding> {
         val binding = RecentItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        // a panel above the covers shows this then
+        val isNew = AppLook.isNew(parent.context)
+        if (isNew)
+            AppLook.setUpCover(binding.root)
+        binding.name.isVisible = !isNew
+        binding.details.isVisible = !isNew
+        binding.placeholder.isVisible = isNew
+        // it would dim the name behind it
+        if (isNew)
+            binding.cover.background = null
         return XtreamViewHolder(binding.root, binding)
     }
 
@@ -82,6 +95,7 @@ class RecentAdapter(
                     details.setText(R.string.recent_channel)
                 }
             }
+            placeholder.text = name.text
             done.isVisible = entry?.done == true
             progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
             if (entry != null && entry.duration > 0)
@@ -90,7 +104,19 @@ class RecentAdapter(
             root.setOnLongClickListener { onLongClick(item); true }
         }
         loadPicture(holder.binding, item)
+        Showcase.bind(holder.itemView, when (item) {
+            is RecentItem.Title -> Showcase.Subject.Title(item.item)
+            is RecentItem.Video -> Showcase.Subject.Other(item.name, describe(holder.binding, entry), covers[item.path])
+            is RecentItem.Channel -> Showcase.Subject.Other(item.channel.name, describe(holder.binding, null),
+                item.channel.logo.ifEmpty { null }, isLogo = true)
+        })
     }
+
+    /** What the panel shows below the name */
+    private fun describe(binding: RecentItemBinding, entry: WatchProgress.Entry?) = listOfNotNull(
+        binding.source.text, binding.details.text,
+        entry?.takeIf { it.position > 0 && it.duration > 0 }?.let { WatchProgress.format(binding.root.context, it) },
+    ).filter { it.isNotEmpty() }.joinToString("   ")
 
     private fun loadPicture(binding: RecentItemBinding, item: RecentItem) {
         val picture: Any = when (item) {

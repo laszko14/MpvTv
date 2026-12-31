@@ -19,16 +19,19 @@ data class TitleInfo(val tmdbId: Long, val imdbId: String, val words: String, va
     val genres: Set<Genre>, val poster: String, val rating: Float, val votes: Int,
     val checked: Long, val rated: Boolean)
 
-/** What is only shown on the page of a title. Any text can be empty. */
+/**
+ * What is only shown on the page of a title. Any text can be empty.
+ * @param backdrop path of a wide picture, null if it wasn't asked for yet
+ */
 data class TitleDetails(val originalName: String, val plot: String, val director: String,
-    val cast: String, val minutes: Int)
+    val cast: String, val minutes: Int, val backdrop: String?)
 
 /**
  * Saves information about movies and series. It is independent of the account, and there is
  * nothing in here that isn't public.
  */
 class TitleStore private constructor(context: Context) :
-    SQLiteOpenHelper(context, "titles.db", null, 2) {
+    SQLiteOpenHelper(context, "titles.db", null, 3) {
     private val infos = ConcurrentHashMap<String, TitleInfo>()
     private var loaded = false
 
@@ -39,12 +42,16 @@ class TitleStore private constructor(context: Context) :
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE titles (key TEXT PRIMARY KEY, tmdb INTEGER, imdb TEXT, words TEXT, " +
                 "year INTEGER, genres TEXT, poster TEXT, rating REAL, votes INTEGER, checked INTEGER, " +
-                "rated INTEGER, original TEXT, plot TEXT, director TEXT, cast_ TEXT, minutes INTEGER)")
+                "rated INTEGER, original TEXT, plot TEXT, director TEXT, cast_ TEXT, minutes INTEGER, backdrop TEXT)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // since version 2 more titles are recognized, so the unknown ones are looked up again
-        db.execSQL("DELETE FROM titles WHERE tmdb = 0")
+        if (oldVersion < 2)
+            db.execSQL("DELETE FROM titles WHERE tmdb = 0")
+        // in version 3 there are pictures
+        if (oldVersion < 3)
+            db.execSQL("ALTER TABLE titles ADD COLUMN backdrop TEXT")
     }
 
     /** Has to be called once before [get], not on the UI thread. */
@@ -67,11 +74,12 @@ class TitleStore private constructor(context: Context) :
     operator fun get(item: XtreamItem): TitleInfo? = infos[item.key]
 
     fun getDetails(item: XtreamItem): TitleDetails? =
-        readableDatabase.rawQuery("SELECT original, plot, director, cast_, minutes FROM titles " +
+        readableDatabase.rawQuery("SELECT original, plot, director, cast_, minutes, backdrop FROM titles " +
                 "WHERE key = ? AND tmdb != 0", arrayOf(item.key)).use {
             if (!it.moveToFirst())
                 return null
-            TitleDetails(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getInt(4))
+            TitleDetails(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getInt(4),
+                it.getString(5))
         }
 
     fun save(item: XtreamItem, info: TitleInfo, details: TitleDetails) {
@@ -92,9 +100,15 @@ class TitleStore private constructor(context: Context) :
             put("director", details.director)
             put("cast_", details.cast)
             put("minutes", details.minutes)
+            put("backdrop", details.backdrop)
         }
         writableDatabase.insertWithOnConflict("titles", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         infos[item.key] = info
+    }
+
+    fun saveBackdrop(item: XtreamItem, path: String) {
+        val values = ContentValues().apply { put("backdrop", path) }
+        writableDatabase.update("titles", values, "key = ?", arrayOf(item.key))
     }
 
     /** IDs of all titles that can have a rating */

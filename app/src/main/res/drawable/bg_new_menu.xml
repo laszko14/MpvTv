@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- behind the unfolded menu -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:centerColor="#FA0B0D13"
+        android:centerX="0.82"
+        android:endColor="#000B0D13"
+        android:startColor="#FC0B0D13" />
+</shape>

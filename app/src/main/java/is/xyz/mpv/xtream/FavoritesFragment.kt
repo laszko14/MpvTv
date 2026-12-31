@@ -2,7 +2,6 @@ package `is`.xyz.mpv.xtream
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -22,13 +21,14 @@ import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
+import `is`.xyz.mpv.look.AppLook
 import java.io.IOException
 
 /**
  * Section of the main screen with My List and the folders of the user, from the account and CDA together.
  * Folders with the same name are shown as one.
  */
-class FavoritesFragment : Fragment(R.layout.fragment_collection) {
+class FavoritesFragment : Fragment() {
     /** Implemented by the parent fragment */
     interface Host {
         /** Called before another screen of the app is opened */
@@ -64,7 +64,8 @@ class FavoritesFragment : Fragment(R.layout.fragment_collection) {
     /** Movies or series, with their title */
     private inner class Group(val kind: XtreamKind, title: Int) {
         val header = HeaderAdapter(title)
-        val covers = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl, showSource = true)
+        val covers = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl, showSource = true,
+            isCompact = AppLook.isNew(requireContext()))
     }
 
     private lateinit var binding: FragmentCollectionBinding
@@ -91,6 +92,9 @@ class FavoritesFragment : Fragment(R.layout.fragment_collection) {
             handler.postDelayed(this, UPDATE_INTERVAL)
         }
     }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_collection, R.layout.fragment_collection_new), container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentCollectionBinding.bind(view)
@@ -245,7 +249,8 @@ class FavoritesFragment : Fragment(R.layout.fragment_collection) {
     }
 
     /** Grid in which titles of groups take a whole row. They're shown together with the covers below them. */
-    private inner class GroupLayoutManager(context: Context, columns: Int) : FocusGridLayoutManager(context, columns) {
+    private inner class GroupLayoutManager(context: Context, columns: Int) :
+        FocusGridLayoutManager(context, columns, alignTop = AppLook.isNew(context)) {
         init {
             spanSizeLookup = object : SpanSizeLookup() {
                 override fun getSpanSize(position: Int) = if (isHeader(position)) spanCount else 1
@@ -271,12 +276,12 @@ class FavoritesFragment : Fragment(R.layout.fragment_collection) {
             return binding.root.focusSearch(focused, direction) ?: focused
         }
 
-        override fun requestChildRectangleOnScreen(parent: RecyclerView, child: View, rect: Rect,
-            immediate: Boolean, focusedChildVisible: Boolean): Boolean {
+        override fun getSpaceAbove(child: View): Int {
             val column = (child.layoutParams as GridLayoutManager.LayoutParams).spanIndex
-            if (isHeader(getPosition(child) - column - 1))
-                rect.top -= child.resources.getDimensionPixelSize(R.dimen.collection_header_height)
-            return super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
+            return if (isHeader(getPosition(child) - column - 1))
+                child.resources.getDimensionPixelSize(R.dimen.collection_header_height)
+            else
+                0
         }
     }
 

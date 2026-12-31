@@ -14,7 +14,7 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_cover_ring"
+        android:background="?attr/lookCoverRing"
         android:duplicateParentState="true"
         android:padding="6dp">
 
@@ -88,7 +88,7 @@
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="6dp"
         android:layout_marginTop="2dp"
-        android:background="@drawable/bg_cover_name"
+        android:background="?attr/lookCoverName"
         android:duplicateParentState="true"
         android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
@@ -101,6 +101,7 @@
 
     <!-- always has the same height, the text can arrive later -->
     <LinearLayout
+        android:id="@+id/facts"
         android:layout_width="match_parent"
         android:layout_height="17dp"
         android:layout_marginHorizontal="11dp"

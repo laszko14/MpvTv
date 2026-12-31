@@ -13,6 +13,8 @@ import com.bumptech.glide.request.target.Target
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.SmbTileItemBinding
+import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.Showcase
 import `is`.xyz.mpv.xtream.XtreamViewHolder
 import `is`.xyz.mpv.xtream.notifyChanges
 
@@ -23,6 +25,7 @@ class SmbTileAdapter(
 ) : RecyclerView.Adapter<XtreamViewHolder<SmbTileItemBinding>>() {
     private var items = emptyList<SmbPath>()
     private var covers = emptyMap<SmbPath, SmbCover>()
+    private var isNew = false
 
     /** Keeps the focus if the item that has it is still there. */
     fun set(items: List<SmbPath>) {
@@ -49,6 +52,12 @@ class SmbTileAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): XtreamViewHolder<SmbTileItemBinding> {
         val binding = SmbTileItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        isNew = AppLook.isNew(parent.context)
+        if (isNew)
+            AppLook.setUpCover(binding.root)
+        // a panel above the tiles shows it then
+        binding.name.isVisible = !isNew
+        binding.placeholder.isVisible = isNew
         return XtreamViewHolder(binding.root, binding)
     }
 
@@ -57,6 +66,7 @@ class SmbTileAdapter(
         val entry = if (item.isDir) null else WatchProgress.get(holder.itemView.context, item.toUrl())
         with (holder.binding) {
             name.text = if (item.isDir) item.name else item.name.substringBeforeLast('.')
+            placeholder.text = name.text
             icon.setImageResource(if (item.isDir) R.drawable.ic_folder_tile else R.drawable.ic_list_play)
             done.isVisible = entry?.done == true
             progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
@@ -70,6 +80,14 @@ class SmbTileAdapter(
             }
         }
         bindCover(holder.binding, covers[item])
+        val context = holder.itemView.context
+        val facts = when {
+            item.isDir -> context.getString(R.string.look_folder)
+            entry != null && entry.position > 0 && entry.duration > 0 -> WatchProgress.format(context, entry)
+            entry?.done == true -> context.getString(R.string.watch_done)
+            else -> ""
+        }
+        Showcase.bind(holder.itemView, Showcase.Subject.Other(holder.binding.name.text.toString(), facts, covers[item]))
     }
 
     override fun onViewRecycled(holder: XtreamViewHolder<SmbTileItemBinding>) = bindCover(holder.binding, null)
@@ -79,7 +97,7 @@ class SmbTileAdapter(
         if (binding.cover.tag == new)
             return
         binding.cover.tag = new
-        binding.icon.isVisible = true
+        showIcon(binding, true)
         if (new == null)
             Glide.with(binding.cover).clear(binding.cover)
         else
@@ -88,11 +106,17 @@ class SmbTileAdapter(
                 .listener(CoverListener(binding)).into(binding.cover)
     }
 
+    /** Without a picture the tile has to tell what it is. */
+    private fun showIcon(binding: SmbTileItemBinding, isShown: Boolean) {
+        binding.icon.isVisible = isShown
+        binding.placeholder.isVisible = isShown && isNew
+    }
+
     /** Shows the icon only as long as there is no picture. */
-    private class CoverListener(private val binding: SmbTileItemBinding) : RequestListener<Bitmap> {
+    private inner class CoverListener(private val binding: SmbTileItemBinding) : RequestListener<Bitmap> {
         override fun onResourceReady(resource: Bitmap, model: Any, target: Target<Bitmap>?,
             dataSource: DataSource, isFirstResource: Boolean): Boolean {
-            binding.icon.isVisible = false
+            showIcon(binding, false)
             return false
         }
 
