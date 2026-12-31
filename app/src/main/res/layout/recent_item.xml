@@ -44,7 +44,7 @@
             android:layout_gravity="center"
             android:alpha="0.7"
             android:importantForAccessibility="no"
-            tools:src="@drawable/ic_list_play" />
+            android:src="@drawable/ic_list_play" />
 
         <is.xyz.mpv.xtream.CoverImageView
             android:id="@+id/cover"
@@ -52,15 +52,6 @@
             android:layout_height="wrap_content"
             android:background="@drawable/bg_cover"
             android:importantForAccessibility="no" />
-
-        <!-- of a channel, isn't cut like the others -->
-        <ImageView
-            android:id="@+id/logo"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:importantForAccessibility="no"
-            android:padding="14dp"
-            android:visibility="gone" />
 
         <TextView
             android:id="@+id/source"

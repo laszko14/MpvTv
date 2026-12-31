@@ -23,13 +23,14 @@ import kotlin.math.max
  */
 class BackdropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     /**
-     * @param picture as it is drawn, that is with faded edges. null to show only the colors.
+     * @param picture as it is drawn, that is with faded edges
      * @param colors of the corners: top left, top right, bottom left, bottom right
      */
-    class Art(val picture: Bitmap?, val colors: IntArray)
+    class Art(val picture: Bitmap, val colors: IntArray)
 
     private class Layer(val picture: Bitmap) {
         var alpha = 0f
+        var isLeaving = false
         var animator: ValueAnimator? = null
     }
 
@@ -56,15 +57,19 @@ class BackdropView(context: Context, attrs: AttributeSet?) : View(context, attrs
     fun show(art: Art?) {
         hidePicture()
         animateColors(art?.colors ?: DEFAULT_COLORS, if (isNew || art != null) 1f else 0f)
-        val layer = Layer(art?.picture ?: return)
+        val layer = Layer((art ?: return).picture)
         layers += layer
         animate(layer, 1f, APPEAR_DURATION, COLOR_DURATION / 3)
     }
 
     /** To be called when something else is focused, for which there is no picture yet. */
     fun hidePicture() {
-        for (layer in layers)
+        // Starting again for every key would keep a picture there as long as a key is held.
+        // It's a copy because those that are gone are removed.
+        for (layer in layers.filter { !it.isLeaving }) {
+            layer.isLeaving = true
             animate(layer, 0f, DISAPPEAR_DURATION, 0)
+        }
     }
 
     private fun animate(layer: Layer, target: Float, duration: Long, delay: Long) {
@@ -76,9 +81,8 @@ class BackdropView(context: Context, attrs: AttributeSet?) : View(context, attrs
                 layer.alpha = it.animatedValue as Float
                 invalidate()
             }
-            // a cancelled one is about to be replaced
             if (target == 0f)
-                doOnEnd { if (layer.alpha == 0f) layers -= layer }
+                doOnEnd { layers -= layer }
             start()
         }
     }

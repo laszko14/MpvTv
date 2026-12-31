@@ -296,15 +296,13 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
             .commitNow()
     }
 
-    /** @param channel ID of the list and key of what to play, null to only show the guide */
-    private fun openTv(channel: Pair<String, String>? = null) {
+    private fun openTv() {
         updateTvSize()
         if (tv == null) {
             childFragmentManager.beginTransaction()
                 .replace(R.id.tvContainer, TvFragment())
                 .commitNow()
         }
-        channel?.let { (list, key) -> tv?.openChannel(list, key) }
         val wasOpen = section == MainSection.TV
         showSection(MainSection.TV)
         if (wasOpen)
@@ -400,12 +398,6 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
     override fun openRecentSeries(series: VideoSeries) =
         openPicker(if (SmbPath.isSmbUrl(series.folder)) "smb" else "file", series.folder, series.top)
 
-    override fun openRecentChannel(list: String, key: String) {
-        openTv(list to key)
-        // what had the focus is gone, the channels take it from there
-        menu.focusSection()
-    }
-
     private fun sectionOf(computer: SmbComputer) = when (computer) {
         SmbComputer.HOME -> MainSection.COMPUTER
         SmbComputer.CLOUD -> MainSection.CLOUD
@@ -458,6 +450,7 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         if (returningFromPlayer)
             reopenPicker()
         returningFromPlayer = false
+        showcase.start(binding.root.findFocus())
     }
 
     override fun onPause() {

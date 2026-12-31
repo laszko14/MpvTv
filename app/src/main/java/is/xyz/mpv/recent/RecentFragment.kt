@@ -32,8 +32,6 @@ class RecentFragment : Fragment() {
         /** @param path as in the watch progress */
         fun playRecentFile(path: String)
         fun openRecentSeries(series: VideoSeries)
-        /** @param list ID of the list that has the channel */
-        fun openRecentChannel(list: String, key: String)
     }
 
     private lateinit var binding: FragmentCollectionBinding
@@ -130,7 +128,6 @@ class RecentFragment : Fragment() {
             }
             is RecentItem.Video ->
                 if (item.series != null) host.openRecentSeries(item.series) else host.playRecentFile(item.path)
-            is RecentItem.Channel -> host.openRecentChannel(item.channel.list, item.channel.key)
         }
     }
 
@@ -146,7 +143,6 @@ class RecentFragment : Fragment() {
         val title = when (item) {
             is RecentItem.Title -> item.item.name
             is RecentItem.Video -> item.name
-            is RecentItem.Channel -> item.channel.name
         }
         with (AlertDialog.Builder(context)) {
             setTitle(title)

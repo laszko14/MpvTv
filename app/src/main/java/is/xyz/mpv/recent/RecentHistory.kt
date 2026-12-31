@@ -5,7 +5,6 @@ import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.cda.CdaUrl
 import `is`.xyz.mpv.smb.SmbPath
-import `is`.xyz.mpv.tv.TvListStore
 import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.TitleStore
 import `is`.xyz.mpv.xtream.XtreamAccountStore
@@ -44,14 +43,9 @@ sealed interface RecentItem {
         val smb get() = if (SmbPath.isSmbUrl(path)) SmbPath.fromUrl(path, false) else null
         val name get() = series?.name ?: (smb?.name ?: path.substringAfterLast('/')).substringBeforeLast('.')
     }
-
-    data class Channel(val channel: TvListStore.RecentChannel) : RecentItem {
-        override val id get() = "tv ${channel.list} ${channel.key}"
-        override val time get() = channel.time
-    }
 }
 
-/** What was watched in all sections of the app. Nothing is saved here, it's put together from what they save. */
+/** The movies, series and videos that were watched in all sections of the app. Nothing is saved here, it's put together from what they save. */
 object RecentHistory {
     private const val MAX_ITEMS = 70
 
@@ -70,7 +64,6 @@ object RecentHistory {
                     XtreamAccountStore.removeStartedSeries(context, item.item.source, item.item.id)
             }
             is RecentItem.Video -> item.paths.forEach { WatchProgress.removeStarted(context, it) }
-            is RecentItem.Channel -> TvListStore.removeRecentChannel(context, item.channel.list, item.channel.key)
         }
     }
 
@@ -86,7 +79,6 @@ object RecentHistory {
             val groups = LinkedHashMap<Any, MutableList<Watched>>()
             for ((path, entry, time) in WatchProgress.listRecent(context))
                 groups.getOrPut(getGroup(path) ?: continue) { mutableListOf() } += Watched(path, entry, time)
-            val channels = TvListStore.loadRecentChannels(context).map { RecentItem.Channel(it) }
             val videos = groups.asSequence().mapNotNull { (group, list) -> createItem(group, list) }
                 .take(MAX_ITEMS).toList()
             val known = videos.mapTo(mutableSetOf()) { it.id }
@@ -96,7 +88,7 @@ object RecentHistory {
                     .mapNotNull { getItem(TitleSource.ACCOUNT, XtreamKind.SERIES, it) }
                     .map { RecentItem.Title(it, emptyList(), null, 0) }
                     .filter { it.id !in known }
-            return ((videos + channels).sortedByDescending { it.time } + older).take(MAX_ITEMS)
+            return (videos + older).take(MAX_ITEMS)
         }
 
         /** @return kind and ID of a title, or [VideoSeries.id] or the path for other videos. null if it can't be shown. */
