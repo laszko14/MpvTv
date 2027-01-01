@@ -6,7 +6,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
-import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DataSource
@@ -14,7 +13,6 @@ import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
 import `is`.xyz.mpv.R
-import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cover.CustomCovers
 import `is`.xyz.mpv.databinding.SmbTileItemBinding
@@ -36,7 +34,6 @@ class SmbTileAdapter(
 ) : RecyclerView.Adapter<XtreamViewHolder<SmbTileItemBinding>>() {
     private var items = emptyList<SmbPath>()
     private var covers = emptyMap<SmbPath, SmbCover>()
-    private var isNew = false
 
     /** Keeps the focus if the item that has it is still there. */
     fun set(items: List<SmbPath>) {
@@ -70,16 +67,12 @@ class SmbTileAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): XtreamViewHolder<SmbTileItemBinding> {
         val binding = SmbTileItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        isNew = AppLook.isNew(parent.context)
+        val isNew = AppLook.isNew(parent.context)
         if (isNew)
             AppLook.setUpCover(binding.root)
         // a panel above the tiles shows it then
         binding.name.isVisible = !isNew
-        binding.placeholder.isVisible = isNew
         binding.source.isVisible = showSource
-        // both are at the bottom
-        if (showSource)
-            binding.placeholder.updatePadding(bottom = Utils.convertDp(parent.context, 36f))
         onFocus?.let {
             binding.root.setOnFocusChangeListener { view, hasFocus -> it(if (hasFocus) view else null) }
         }
@@ -91,12 +84,12 @@ class SmbTileAdapter(
         val entry = if (item.isDir) null else WatchProgress.get(holder.itemView.context, item.toUrl())
         with (holder.binding) {
             name.text = if (item.isDir) item.name else item.name.substringBeforeLast('.')
-            placeholder.text = name.text
             icon.setImageResource(if (item.isDir) R.drawable.ic_folder_tile else R.drawable.ic_list_play)
             done.isVisible = entry?.done == true
             progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
             if (entry != null && entry.duration > 0)
                 progress.progress = (entry.position * progress.max / entry.duration).toInt()
+            AppLook.setLabel(label, name.text, progress.isVisible)
             root.setOnClickListener { onClick(item) }
             root.setOnLongClickListener { onLongClick(item); true }
             source.setText(if (item.computer == SmbComputer.HOME) R.string.menu_computer else R.string.source_cloud)
@@ -120,7 +113,7 @@ class SmbTileAdapter(
         if (binding.cover.tag == new)
             return
         binding.cover.tag = new
-        showIcon(binding, true)
+        binding.icon.isVisible = true
         if (new == null)
             Glide.with(binding.cover).clear(binding.cover)
         else
@@ -133,17 +126,11 @@ class SmbTileAdapter(
     private fun getCover(context: Context, item: SmbPath): Any? =
         (if (showSource) CustomCovers.getNearest(context, item) else CustomCovers.get(context, item)) ?: covers[item]
 
-    /** Without a picture the tile has to tell what it is. */
-    private fun showIcon(binding: SmbTileItemBinding, isShown: Boolean) {
-        binding.icon.isVisible = isShown
-        binding.placeholder.isVisible = isShown && isNew
-    }
-
     /** Shows the icon only as long as there is no picture. */
     private inner class CoverListener(private val binding: SmbTileItemBinding) : RequestListener<Bitmap> {
         override fun onResourceReady(resource: Bitmap, model: Any, target: Target<Bitmap>?,
             dataSource: DataSource, isFirstResource: Boolean): Boolean {
-            showIcon(binding, false)
+            binding.icon.isVisible = false
             return false
         }
 

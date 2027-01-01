@@ -32,7 +32,7 @@ class XtreamAccount(val server: String, val user: String, val password: String) 
 enum class XtreamKind { MOVIES, SERIES }
 
 /**
- * Where titles are from. Each has its own order, My List and list of watched series.
+ * Where titles are from. Each has its own order, favorites and list of watched series.
  * @param prefs name of the preferences
  * @param site where the videos are, null for the account
  * @param choicePrefs those for [TitleNames] and [HiddenTitles]. They aren't lost if the address of the account changes.

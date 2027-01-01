@@ -123,7 +123,7 @@
                                     android:id="@+id/phoneListBtn"
                                     style="@style/PhoneButton"
                                     android:layout_marginTop="8dp"
-                                    android:text="@string/my_list_add" />
+                                    android:text="@string/favorites_add" />
 
                             </LinearLayout>
 

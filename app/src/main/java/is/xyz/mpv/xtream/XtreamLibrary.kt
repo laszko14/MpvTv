@@ -8,17 +8,10 @@ import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.cda.ShownLists
 
 enum class TitleOrder(@param:StringRes val label: Int) {
-    /** Only for My List */
-    WATCHED(R.string.order_watched),
     ADDED(R.string.order_added),
     RATING(R.string.order_rating),
     YEAR(R.string.order_year),
-    NAME(R.string.order_name);
-
-    companion object {
-        /** Those for everything but My List */
-        val GENERAL = entries - WATCHED
-    }
+    NAME(R.string.order_name)
 }
 
 enum class YearRange(@param:StringRes val label: Int, val years: IntRange) {
@@ -131,26 +124,11 @@ class XtreamLibrary private constructor(private val source: TitleSource, private
     fun sortAll(list: List<XtreamItem>, order: TitleOrder) =
         if (order == TitleOrder.ADDED) list.sortedByDescending { it.added } else sort(list, order)
 
-    /**
-     * What the user has put on their list, where [TitleOrder.ADDED] means added to that list.
-     * With [TitleOrder.WATCHED] that is the order of those that were never watched, they come last.
-     */
-    fun selectMyList(context: Context, kind: XtreamKind, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
-        val folder = filter.folder?.let { id -> itemsByFolder[id].orEmpty().mapTo(mutableSetOf()) { it.id } }
+    /** What the user has added to the favorites */
+    fun selectMyList(context: Context): List<XtreamItem> =
         // the provider may have changed something since the title was added
-        val list = loadMyList(context, source, kind)
+        loadMyList(context, source, kind)
             .mapNotNull { itemsById[it.id] ?: if (source == TitleSource.ACCOUNT) it else null }
-            .filter { (folder == null || it.id in folder) && matches(it, filter) }
-        if (order == TitleOrder.WATCHED) {
-            val ids = if (kind == XtreamKind.MOVIES)
-                WatchProgress.listWatched(context, moviePrefix).mapNotNull(::getMovieId)
-            else
-                XtreamAccountStore.loadRecentSeries(context, source)
-            val recent = ids.withIndex().associate { it.value to it.index }
-            return list.sortedBy { recent[it.id] ?: Int.MAX_VALUE }
-        }
-        return sort(list, order)
-    }
 
     private val moviePrefix
         get() = source.site?.urlPrefix ?: XtreamUrl.MOVIE_PREFIX
@@ -165,7 +143,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, private
 
     private fun sort(list: List<XtreamItem>, order: TitleOrder): List<XtreamItem> {
         return when (order) {
-            TitleOrder.WATCHED, TitleOrder.ADDED -> list
+            TitleOrder.ADDED -> list
             TitleOrder.RATING -> sortByRating(list)
             TitleOrder.YEAR -> list.sortedByDescending { getYear(it) }
             TitleOrder.NAME -> list.map { it to TitleName.toWords(it.name) }.sortedBy { it.second }.map { it.first }
@@ -207,7 +185,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, private
         fun getGenres(item: XtreamItem, info: TitleInfo?): Set<Genre> =
             info?.genres.orEmpty().ifEmpty { Genre.fromNames(item.genres) }.ifEmpty { setOf(Genre.OTHER) }
 
-        /** What can be shown of My List without knowing what the folders have */
+        /** What can be shown of the favorites without knowing what the folders have */
         fun loadMyList(context: Context, source: TitleSource, kind: XtreamKind): List<XtreamItem> {
             val changes = TitleChanges.load(context, source, kind)
             // those on the list are of this account, and what was saved of them can be out of date

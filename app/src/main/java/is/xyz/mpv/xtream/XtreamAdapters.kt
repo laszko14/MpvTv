@@ -112,7 +112,7 @@ class ChipAdapter(
  * Covers of movies or series.
  * @param width of an item in pixels, null to fill the space
  * @param showSource whether to tell where the titles are from
- * @param isCompact whether there are no names below the covers, because a panel above them shows it
+ * @param isCompact whether there is nothing below the covers, because a panel above them shows it
  * @param onFocus called with the item that got the focus, or null when it lost it
  */
 class CoverAdapter(
@@ -199,10 +199,10 @@ class CoverAdapter(
         binding.rating.text = formatRating(info?.rating ?: 0f)
         val entry = getUrl(item)?.let { WatchProgress.get(binding.root.context, it) }
         binding.done.isVisible = entry?.done == true
-        binding.listed.isVisible = MyList.contains(binding.root.context, item)
         binding.progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
         if (entry != null && entry.duration > 0)
             binding.progress.progress = (entry.position * binding.progress.max / entry.duration).toInt()
+        AppLook.setLabel(binding.label, item.name, binding.progress.isVisible)
     }
 
     override fun onViewRecycled(holder: XtreamViewHolder<XtreamCoverItemBinding>) {
@@ -212,9 +212,12 @@ class CoverAdapter(
     companion object {
         /** Hides what isn't needed in the look of the app. */
         fun setUp(binding: XtreamCoverItemBinding, isCompact: Boolean) {
-            if (AppLook.isNew(binding.root.context))
+            val isNew = AppLook.isNew(binding.root.context)
+            if (isNew)
                 AppLook.setUpCover(binding.root)
-            binding.name.isVisible = !isCompact
+            // it's on the cover then
+            binding.name.isVisible = !isNew
+            binding.placeholder.isVisible = !isNew
             binding.facts.isVisible = !isCompact
         }
 
@@ -392,6 +395,8 @@ class EpisodeAdapter(
  */
 class FolderAdapter(
     private val onLongClick: ((XtreamCategory) -> Unit)? = null,
+    /** Another icon at the end, 0 for none */
+    private val getIcon: (XtreamCategory) -> Int = { 0 },
     private val onClick: (XtreamCategory) -> Unit,
 ) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
     var folders = emptyList<XtreamCategory>()
@@ -428,6 +433,7 @@ class FolderAdapter(
         with (holder.binding) {
             text = folder.name
             isSelected = folder.id in checked
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_folder_check, 0, getIcon(folder), 0)
             setOnClickListener { onClick(folder) }
             onLongClick?.let { setOnLongClickListener { _ -> it(folder); true } }
         }

@@ -50,13 +50,6 @@ object WatchProgress {
             .sortedByDescending { getTime(it.value) }
             .map { it.key }
 
-    /** Videos that were started or finished, the last watched one first */
-    fun listWatched(context: Context, prefix: String): List<String> =
-        prefs(context).all.entries
-            .filter { it.key.startsWith(prefix) && (isListed(it.value) || isWatched(it.value)) }
-            .sortedByDescending { getTime(it.value) }
-            .map { it.key }
-
     /** Everything that was played, also from outside the lists of the app, the last one first */
     fun listRecent(context: Context): List<Triple<String, Entry, Long>> =
         prefs(context).all.entries.mapNotNull { (path, value) ->
@@ -88,8 +81,6 @@ object WatchProgress {
         return (last + 1..entries.lastIndex).firstOrNull { entries[it]?.done != true }
             ?: (last + 1).coerceAtMost(entries.lastIndex)
     }
-
-    private fun isWatched(value: Any?) = (value as? String)?.let { parse(it) }?.done == true
 
     /** Whether [listStarted] has this video */
     fun isStarted(context: Context, path: String) = isListed(prefs(context).getString(path, null))

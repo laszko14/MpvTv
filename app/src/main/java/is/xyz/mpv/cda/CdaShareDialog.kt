@@ -1,13 +1,10 @@
 package `is`.xyz.mpv.cda
 
 import android.content.Context
-import android.graphics.Typeface
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -15,6 +12,7 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.DialogCdaShareBinding
+import `is`.xyz.mpv.look.DialogMenu
 import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamLoader
 
@@ -26,7 +24,7 @@ object CdaShareDialog {
         val context = activity.applicationContext
         XtreamLoader(activity).load({ CdaCatalog.load(context, site).getVideos(item, site.list.loadAll(context)) }) { result ->
             val videos = result.getOrNull() ?: return@load
-            // it can still be on My List or among what was watched
+            // it can still be in the favorites or among what was watched
             if (videos.isEmpty())
                 Toast.makeText(context, R.string.cda_go_to_list_missing, Toast.LENGTH_LONG).show()
             show(activity, site, videos)
@@ -35,49 +33,38 @@ object CdaShareDialog {
 
     /** @param marked everything with one of these is marked, and the first one is selected */
     fun show(activity: AppCompatActivity, site: VideoSite, marked: Set<CdaUrl> = emptySet()) {
-        val actions = mutableListOf<Pair<CharSequence, () -> Unit>>(activity.getString(R.string.cda_share_add) to { add(activity, site) })
+        val items = mutableListOf(
+            DialogMenu.Item(activity.getString(R.string.cda_share_add), R.drawable.ic_tv_add, DialogMenu.Style.PRIMARY) { add(activity, site) })
         if (site.sync.isRunning)
-            actions.add(activity.getString(R.string.video_sync_cancel) to { site.sync.cancel() })
+            items.add(DialogMenu.Item(activity.getString(R.string.video_sync_cancel), R.drawable.ic_dialog_stop) { site.sync.cancel() })
         if (site == VideoSite.VIDER && ViderSync.isWaiting)
-            actions.add(activity.getString(R.string.vider_code_enter) to { ViderSync.enterCode(activity) })
-        var selected = -1
-        fun addSource(text: String, videos: List<CdaVideo>, action: () -> Unit) {
+            items.add(DialogMenu.Item(activity.getString(R.string.vider_code_enter), R.drawable.ic_dialog_key) { ViderSync.enterCode(activity) })
+        fun addSource(name: String, details: String, @DrawableRes icon: Int, videos: List<CdaVideo>, action: () -> Unit) {
             val isMarked = videos.any { it.url in marked }
-            if (isMarked && selected == -1)
-                selected = actions.size
-            actions.add((if (isMarked) mark(text) else text) to action)
+            val text = name + "\n" + details + if (isMarked) "\n" + activity.getString(R.string.cda_share_marked) else ""
+            items.add(DialogMenu.Item(text, icon, if (isMarked) DialogMenu.Style.MARKED else DialogMenu.Style.NORMAL, action))
         }
         val (foreign, own) = site.list.loadAll(activity).partition { it.isForeign }
         if (site == VideoSite.CDA && (own.isNotEmpty() || CdaAccountStore.exists(activity))) {
             val user = CdaAccountStore.loadUser(activity)
             val name = if (user.isEmpty()) activity.getString(R.string.cda_own_list) else
                 activity.getString(R.string.cda_own_account, user)
-            addSource(addCount(activity, name, own), own.flatMap { it.videos }) { showOwnMenu(activity, name, own) }
+            addSource(name, getCount(activity, own), R.drawable.ic_dialog_account, own.flatMap { it.videos }) {
+                showOwnMenu(activity, name, own)
+            }
         }
         for ((share, folders) in foreign.groupBy { CdaShare.of(it) }) {
             if (share == null)
                 continue
             val name = describe(activity, share, folders)
-            addSource(addCount(activity, name, folders), folders.flatMap { it.videos }) { showMenu(activity, share, name, folders) }
+            val user = CdaShare.getUser(name)
+            val icon = if (folders.any { it.isSeries }) R.drawable.ic_main_series else R.drawable.ic_dialog_folder
+            addSource(CdaShare.getTitle(name), listOf(user, getCount(activity, folders)).filter { it.isNotEmpty() }.joinToString(" · "),
+                icon, folders.flatMap { it.videos }) { showMenu(activity, share, name, folders) }
         }
         for (video in site.list.loadVideos(activity))
-            addSource(video.title + "\n" + activity.getString(R.string.cda_video), listOf(video)) { confirmVideo(activity, video) }
-        with (AlertDialog.Builder(activity)) {
-            setTitle(getLinksName(site))
-            setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
-            val dialog = create()
-            if (selected != -1)
-                dialog.listView.setSelection(selected)
-            dialog.show()
-        }
-    }
-
-    /** Selected rows can't be seen on a touch screen, and there can be several. */
-    private fun mark(text: String): CharSequence {
-        val name = "► " + text.substringBefore('\n')
-        return SpannableString(name + text.substring(text.indexOf('\n'))).apply {
-            setSpan(StyleSpan(Typeface.BOLD), 0, name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+            addSource(video.title, activity.getString(R.string.cda_video), R.drawable.ic_main_cda, listOf(video)) { confirmVideo(activity, video) }
+        DialogMenu.show(activity, activity.getString(getLinksName(site)), site.icon, items)
     }
 
     /** What the list of the links is called */
@@ -98,8 +85,8 @@ object CdaShareDialog {
 
     fun countVideos(folders: List<CdaFolder>) = folders.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }.size
 
-    private fun addCount(activity: AppCompatActivity, name: String, folders: List<CdaFolder>) =
-        name + "\n" + activity.getString(
+    private fun getCount(activity: AppCompatActivity, folders: List<CdaFolder>) =
+        activity.getString(
             if (isChosen(folders)) R.string.cda_share_count_chosen else R.string.cda_share_count, countVideos(folders))
 
     private fun isChosen(folders: List<CdaFolder>) = folders.any { it.count == CdaFolder.CHOSEN }
@@ -116,14 +103,14 @@ object CdaShareDialog {
                 CdaSync.onChange?.invoke()
             }
         })
-        showActions(activity, name, actions)
+        DialogMenu.showActions(activity, name, 0, actions)
     }
 
     private fun showMenu(activity: AppCompatActivity, share: CdaShare, name: String, folders: List<CdaFolder>) {
         val sync = share.site.sync
         val password = CdaShareStore.getPassword(activity, share)
-        val isSeries = folders.any { it.isSeries }
-        showActions(activity, name, listOfNotNull(
+        val isSeries = folders.any { it.isMarked }
+        DialogMenu.showActions(activity, name, 0, listOfNotNull(
             (if (isChosen(folders)) R.string.cda_share_start else R.string.cda_refresh) to { sync.add(activity, share, password) },
             R.string.cda_share_choose to { sync.add(activity, share, password, choose = true) },
             if (share.site == VideoSite.CDA)
@@ -153,14 +140,6 @@ object CdaShareDialog {
                 }
             },
         ))
-    }
-
-    private fun showActions(activity: AppCompatActivity, name: String, actions: List<Pair<Int, () -> Unit>>) {
-        with (AlertDialog.Builder(activity)) {
-            setTitle(name)
-            setItems(actions.map { activity.getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }
-            show()
-        }
     }
 
     private fun confirm(activity: AppCompatActivity, site: VideoSite, name: String, folders: List<CdaFolder>, remove: () -> Unit) {

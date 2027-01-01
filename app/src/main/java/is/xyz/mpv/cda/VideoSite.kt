@@ -2,6 +2,7 @@ package `is`.xyz.mpv.cda
 
 import android.content.Context
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import `is`.xyz.mpv.R
@@ -13,9 +14,9 @@ import `is`.xyz.mpv.xtream.TitleSource
  * @param prefs name of the preferences with the [VideoList]
  * @param id what the addresses of videos in the app and the IDs of titles begin with
  */
-enum class VideoSite(@param:StringRes val title: Int, val prefs: String, val id: String) {
-    CDA(R.string.cda_title, "cda", "cda"),
-    VIDER(R.string.vider_title, "vider", "vider");
+enum class VideoSite(@param:StringRes val title: Int, @param:DrawableRes val icon: Int, val prefs: String, val id: String) {
+    CDA(R.string.cda_title, R.drawable.ic_main_cda, "cda", "cda"),
+    VIDER(R.string.vider_title, R.drawable.ic_main_vider, "vider", "vider");
 
     /** What [CdaUrl.toString] begins with */
     val urlPrefix = "$id://"

@@ -10,7 +10,6 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
@@ -36,6 +35,7 @@ import `is`.xyz.mpv.cda.ViderAccountDialog
 import `is`.xyz.mpv.cda.ViderSync
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.DialogMenu
 import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.sync.ProgressSync
 
@@ -59,13 +59,11 @@ class XtreamLibraryFragment : Fragment() {
 
     private sealed interface Tab {
         data object Start : Tab
-        data object MyList : Tab
         data object All : Tab
         data class OfGenre(val genre: Genre) : Tab
 
         fun save() = when (this) {
             Start -> "start"
-            MyList -> "list"
             All -> "all"
             is OfGenre -> "genre:${genre.name}"
         }
@@ -74,7 +72,6 @@ class XtreamLibraryFragment : Fragment() {
             fun restore(text: String): Tab {
                 val value = text.substringAfter(':', "")
                 return when (text.substringBefore(':')) {
-                    "list" -> MyList
                     "all" -> All
                     "genre" -> Genre.entries.find { it.name == value }?.let(::OfGenre) ?: All
                     else -> Start
@@ -207,10 +204,9 @@ class XtreamLibraryFragment : Fragment() {
         // what the user has just watched goes to the front
         if (state == State.CONTENT && tab == Tab.Start)
             shelfAdapter.update(createShelves())
-        // titles can also be added on other screens
+        // the genres may have become known on other screens
         if (hasTitles())
             showTabs(keepFocus = true)
-        updateSelection()
         library?.let { TitleIndexer.start(requireContext(), it.items) }
         refreshOutdated()
         handler.post(updateRunnable)
@@ -268,7 +264,6 @@ class XtreamLibraryFragment : Fragment() {
         when {
             tab != old -> showTab(false)
             tab == Tab.Start -> shelfAdapter.update(createShelves())
-            tab == Tab.MyList -> updateSelection()
         }
         updateChanged()
     }
@@ -407,7 +402,7 @@ class XtreamLibraryFragment : Fragment() {
         actions.add(R.string.vider_folders to { host.openFolders(VideoSite.VIDER) })
         if (isPhone)
             actions.add(R.string.action_settings to host::openSettings)
-        showActions(null, actions)
+        showActions(actions)
     }
 
     /** Lets the user see only what is from one link. */
@@ -441,7 +436,7 @@ class XtreamLibraryFragment : Fragment() {
         actions.add(R.string.cda_folders to { host.openFolders(VideoSite.CDA) })
         if (isPhone)
             actions.add(R.string.action_settings to host::openSettings)
-        showActions(null, actions)
+        showActions(actions)
     }
 
     /** Opens the list where titles can be hidden and shown again. */
@@ -498,16 +493,11 @@ class XtreamLibraryFragment : Fragment() {
         // there the button for it isn't always seen
         if (isPhone)
             actions.add(R.string.action_settings to host::openSettings)
-        showActions(null, actions)
+        showActions(actions)
     }
 
-    private fun showActions(title: String?, actions: List<Pair<Int, () -> Unit>>) {
-        with (AlertDialog.Builder(requireContext())) {
-            setTitle(title)
-            setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }
-            show()
-        }
-    }
+    private fun showActions(actions: List<Pair<Int, () -> Unit>>) =
+        DialogMenu.showActions(requireContext(), site?.let { getString(it.title) }, site?.icon ?: 0, actions)
 
     // Folders made by the user
 
@@ -658,7 +648,6 @@ class XtreamLibraryFragment : Fragment() {
             showTabs(keepFocus = true)
             when (tab) {
                 Tab.Start -> shelfAdapter.update(createShelves())
-                Tab.MyList -> updateSelection()
                 // otherwise shown when the tab is opened again, nothing should move while browsing
                 else -> if (updateAll) updateCovers(selectTitles(new))
             }
@@ -672,7 +661,7 @@ class XtreamLibraryFragment : Fragment() {
 
     private fun showTabs(keepFocus: Boolean) {
         val library = library ?: return
-        val newTabs = listOf(Tab.Start, Tab.MyList, Tab.All) + library.getGenres().map { Tab.OfGenre(it) }
+        val newTabs = listOf(Tab.Start, Tab.All) + library.getGenres().map { Tab.OfGenre(it) }
         if (keepFocus && newTabs == tabs)
             return
         tabs = newTabs
@@ -691,7 +680,6 @@ class XtreamLibraryFragment : Fragment() {
 
     private fun getName(tab: Tab) = when (tab) {
         Tab.Start -> getString(R.string.library_start)
-        Tab.MyList -> getString(R.string.my_list)
         Tab.All -> getString(R.string.library_all)
         is Tab.OfGenre -> getString(tab.genre.label)
     }
@@ -715,8 +703,7 @@ class XtreamLibraryFragment : Fragment() {
             coverAdapter.set(items)
             binding.coverList.scrollToPosition(0)
             if (items.isEmpty()) {
-                val isListEmpty = tab == Tab.MyList && MyList.list(requireContext(), source, kind).isEmpty()
-                binding.message.setText(if (isListEmpty) R.string.my_list_empty else R.string.library_nothing)
+                binding.message.setText(R.string.library_nothing)
                 showState(State.MESSAGE)
                 updateSummary()
                 return
@@ -730,17 +717,8 @@ class XtreamLibraryFragment : Fragment() {
 
     /** What is in the current tab */
     private fun selectTitles(library: XtreamLibrary): List<XtreamItem> {
-        val context = requireContext()
-        if (tab == Tab.MyList)
-            return library.selectMyList(context, kind, XtreamAccountStore.loadMyListOrder(context, source, kind), filter)
-        return library.select((tab as? Tab.OfGenre)?.genre, XtreamAccountStore.loadOrder(context, source, kind), filter)
-    }
-
-    /** For the tab with what the user has put there */
-    private fun updateSelection() {
-        val library = library ?: return
-        if (tab == Tab.MyList && library.items.isNotEmpty())
-            updateCovers(selectTitles(library))
+        val order = XtreamAccountStore.loadOrder(requireContext(), source, kind)
+        return library.select((tab as? Tab.OfGenre)?.genre, order, filter)
     }
 
     /** Shows what was added or removed, without moving the focus. */
@@ -771,13 +749,9 @@ class XtreamLibraryFragment : Fragment() {
     }
 
     private fun showSortDialog() {
-        if (tab == Tab.MyList) {
-            showMyListSortDialog(hasFilters = true)
-            return
-        }
         val library = library ?: return
         val context = requireContext()
-        XtreamSortDialog(context, library.folders, getString(R.string.sort_title), TitleOrder.GENERAL, true,
+        XtreamSortDialog(context, library.folders,
             XtreamAccountStore.loadOrder(context, source, kind), filter) { order, filter ->
             XtreamAccountStore.saveOrder(context, source, kind, order)
             this.filter = filter
@@ -788,26 +762,11 @@ class XtreamLibraryFragment : Fragment() {
         }.show()
     }
 
-    /** My List has its own order, the other tabs share one. */
-    private fun showMyListSortDialog(hasFilters: Boolean) {
-        val library = library ?: return
-        val context = requireContext()
-        XtreamSortDialog(context, library.folders, getString(R.string.my_list), TitleOrder.entries, hasFilters,
-            XtreamAccountStore.loadMyListOrder(context, source, kind), filter) { order, filter ->
-            XtreamAccountStore.saveMyListOrder(context, source, kind, order)
-            this.filter = filter
-            if (tab != Tab.MyList)
-                selectTab(Tab.MyList)
-            showTab(false)
-        }.show()
-    }
-
     /** Called when OK is held on a tab. */
     private fun showTabMenu(tab: Tab?): Boolean {
         if (library == null)
             return false
         when (tab) {
-            Tab.MyList -> showMyListSortDialog(hasFilters = false)
             Tab.All, is Tab.OfGenre -> createFolder()
             else -> return false
         }
@@ -941,7 +900,6 @@ class XtreamLibraryFragment : Fragment() {
             shelfAdapter.update(createShelves())
         if (hasTitles())
             showTabs(keepFocus = true)
-        updateSelection()
         updateChanged()
     }
 

@@ -7,11 +7,14 @@
 
     const TREE = '#navigation_foldery';
     const PAGE_SIZE = 36;
-    const WORKERS = 2;
-    /** Requests at the same time, the site takes about two seconds for each */
-    const MAX_REQUESTS = 4;
+    const WORKERS = 8;
+    /** Requests at the same time, the site takes up to two seconds for each */
+    const MAX_REQUESTS = 12;
+    /** What is left of them if the site says that it's too much */
+    const MIN_REQUESTS = 2;
+    /** How many pages are tried at once to find the last one */
+    const PROBES = 4;
     const MAX_PAGES = 1400;
-    const PAUSE = 150;
     const MAX_ERRORS = 5;
 
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -26,13 +29,14 @@
     let guest = false;
     let scan = null;
     let requests = 0;
+    let maxRequests = MAX_REQUESTS;
     const waiting = [];
 
     // ---------- pages ----------
 
     /** @param form what to send, if anything */
     async function getDoc(url, form) {
-        while (requests >= MAX_REQUESTS) await new Promise(resolve => waiting.push(resolve));
+        while (requests >= maxRequests) await new Promise(resolve => waiting.push(resolve));
         requests++;
         try {
             return await request(url, form);
@@ -57,6 +61,7 @@
                 }
                 error = Object.assign(new Error('http ' + answer.status), { missing: answer.status === 404 });
                 if (error.missing) break;
+                if ([403, 429, 503].includes(answer.status)) maxRequests = Math.max(MIN_REQUESTS, maxRequests >> 1);
             } catch (e) {
                 if (e.fatal) throw e;
                 error = e;
@@ -167,7 +172,6 @@
         async function load(page) {
             if (tried.has(page)) return;
             tried.add(page);
-            await sleep(PAUSE);
             try {
                 const doc = await getDoc(addressOf(page));
                 const active = clean(doc.querySelector('.pagination .active')?.textContent);
@@ -189,8 +193,8 @@
 
         // Each page has links only to the closest ones. Looks for the end, just to tell how much there is
         for (let round = 0; last > 7 && round < 5 && last + 1 < missing && !(pages.has(last)); round++) {
-            const step = (missing - last) / MAX_REQUESTS;
-            const probes = [0, 1, 2, 3].map(i => missing === Infinity ? last * 3 ** i : last + Math.floor(step * i));
+            const step = (missing - last) / PROBES;
+            const probes = Array.from({ length: PROBES }, (_, i) => missing === Infinity ? last * 3 ** i : last + Math.floor(step * i));
             await Promise.all(probes.filter(page => page <= MAX_PAGES).map(load));
         }
         // the end moves while this goes on if it was not found
@@ -237,7 +241,6 @@
             for (const candidate of urls) {
                 if (visited.has(candidate)) continue;
                 visited.add(candidate);
-                await sleep(PAUSE);
                 try {
                     const nextDoc = await getDoc(candidate);
                     scan.pages++;
@@ -282,12 +285,19 @@
         const seen = new Set(queue.map(folder => folder.key));
         const results = [];
         let next = 0;
+        let active = 0;
         let errors = 0;
         let fatal = null;
         scan.total = queue.length;
 
         async function work() {
-            while (next < queue.length && !fatal) {
+            while (!fatal) {
+                if (next >= queue.length) {
+                    // more can be found in those that are still being read
+                    if (!active) break;
+                    await sleep(50);
+                    continue;
+                }
                 const index = next++;
                 const folder = queue[index];
                 const out = { key: folder.key, name: folder.name, count: folder.count };
@@ -295,6 +305,7 @@
                 if (known && folder.count >= 0 && known[folder.key] === folder.count) {
                     out.same = true;
                 } else {
+                    active++;
                     try {
                         const read = await readFolder(folder, share ? share.password : '', share && share.keepOrder);
                         // those that only paying users of the site can watch don't play here
@@ -311,8 +322,9 @@
                         if (e.fatal || ++errors > MAX_ERRORS) fatal = e;
                         out.videos = [];
                         out.failed = true;
+                    } finally {
+                        active--;
                     }
-                    await sleep(PAUSE);
                 }
                 scan.done++;
             }

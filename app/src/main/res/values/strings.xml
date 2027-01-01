@@ -308,7 +308,6 @@
     <string name="work_failed">Some couldn’t be requested, they are tried again later</string>
     <string name="library_key_refused">TMDB refused the key</string>
     <string name="library_nothing">Nothing matches. Change the filters under “Sort”.</string>
-    <string name="my_list">My List</string>
     <string name="menu_favorites">My favorites</string>
     <string name="menu_recent">Continue watching</string>
     <string name="menu_computer">Computer</string>
@@ -316,7 +315,7 @@
     <string name="menu_move_hint">OK drop  •  ▲ ▼ move  •  Back cancel</string>
     <string name="menu_move_hint_top">OK drop  •  ◀ ▶ move  •  Back cancel</string>
     <string name="source_online">Online</string>
-    <string name="favorites_empty">Nothing here yet. Hold OK on the cover of a movie or a series and choose “Add to My List”. Your folders will appear here too.</string>
+    <string name="favorites_empty">Nothing here yet. Hold OK on the cover of a movie or a series and choose “Add to favorites”. Your folders will appear here too.</string>
     <string name="favorites_folder_empty">There is nothing in this folder.</string>
     <string name="recent_empty">Nothing here yet. What you watch will appear here: movies, series and videos from the computer.</string>
     <string name="recent_remove">Remove from Continue watching</string>
@@ -361,14 +360,12 @@
     <string name="user_folder_has_title">✓  %s</string>
     <string name="user_folder_added">Added to “%s”</string>
     <string name="user_folder_removed">Removed from “%s”</string>
-    <string name="my_list_add">Add to My List</string>
-    <string name="my_list_remove">Remove from My List</string>
-    <string name="my_list_empty">Nothing here yet. Hold OK on a cover to add the title to My List.</string>
+    <string name="favorites_add">Add to favorites</string>
+    <string name="favorites_remove">Remove from favorites</string>
     <string name="sort">Sort</string>
     <string name="sort_title">Sort and filter</string>
     <string name="order">Order</string>
     <string name="order_added">Recently added</string>
-    <string name="order_watched">Recently watched</string>
     <string name="order_rating">Best IMDb rating</string>
     <string name="order_year">Newest (year)</string>
     <string name="order_name">Alphabetical</string>
@@ -625,12 +622,23 @@
     <string name="cda_video_add">Add</string>
     <string name="cda_share_choose">Choose what to get</string>
     <string name="cda_share_count_chosen">Chosen videos: %1$d</string>
-    <string name="cda_choice_folder">Whole folder: %1$s (%2$d)</string>
+    <string name="cda_choice_folder">%1$s (%2$d)</string>
+    <string name="cda_choice_folder_part">%1$s (chosen: %2$d of %3$d)</string>
+    <string name="cda_choice_series">Series: %1$s (folders: %2$d, videos: %3$d)</string>
+    <string name="cda_choice_series_part">Series: %1$s (folders: %2$d, chosen videos: %3$d of %4$d)</string>
+    <string name="cda_choice_folders_hint">Hold a folder to see its files.</string>
+    <string name="cda_choice_files">Show files</string>
+    <string name="cda_choice_back">Back</string>
+    <string name="cda_merge">Make one series</string>
+    <string name="cda_merge_split">Separate the folders</string>
+    <string name="cda_merge_name">Name of the series</string>
+    <string name="cda_merge_similar">Also add similar folders from this link (%1$d)</string>
+    <string name="cda_merge_season">Season %1$d:  %2$s</string>
+    <string name="cda_merge_hint">First check the folders of the same series, such as all of its seasons</string>
     <string name="cda_choice_summary">Only the checked ones will be added. Chosen: %1$d of %2$d</string>
     <string name="cda_choice_empty">Check at least one video</string>
     <string name="cda_choice_saved">Chosen videos: %1$d. They are in %2$s.</string>
     <string name="cda_choice_order_site">As in the link</string>
-    <string name="cda_choice_order_folders">By name, in folders</string>
     <string name="cda_choice_order_names">By name</string>
     <string name="cda_share_add">Add a folder or video from a link</string>
     <string name="cda_share_start">Get everything</string>
@@ -655,6 +663,7 @@
     <string name="cda_folders">Folders and choosing the list</string>
     <string name="cda_no_titles">There is nothing here yet. Log in to CDA or choose the list of videos.</string>
     <string name="cda_go_to_list">Go to its link</string>
+    <string name="cda_share_marked">This title is from here</string>
     <string name="cda_go_to_list_missing">This title isn\'t on any of your lists anymore</string>
     <string name="cda_hide">Hide</string>
     <string name="cda_hide_done">Hidden. To bring it back choose ⋮ → Choose what to show.</string>
@@ -714,7 +723,7 @@
     <string name="assistant_button_no_connection">The assistant button doesn’t work, USB debugging is off</string>
 
     <string name="sync_title">Synchronization</string>
-    <string name="sync_summary">The same progress, My List, folders, channels and CDA and Vider videos on the TV and phone</string>
+    <string name="sync_summary">The same progress, favorites, folders, channels and CDA and Vider videos on the TV and phone</string>
     <string name="sync_sign_in">Sign in</string>
     <string name="sync_sign_in_summary">If you already have an account on another device</string>
     <string name="sync_sign_up">Create account</string>
@@ -740,7 +749,7 @@
     <string name="sync_error_connect">No connection to the server.</string>
     <string name="sync_error_server">The server has refused this (%s).</string>
     <string name="sync_other_title">Another user</string>
-    <string name="sync_other_message">What was watched on this device, My List, the folders, CDA videos and choices of channels belong to the user \"%1$s\". What should happen to it?\n\nReplace: this device will only have what belongs to \"%2$s\".\nAdd: it\'s added to the account \"%2$s\".</string>
+    <string name="sync_other_message">What was watched on this device, the favorites, the folders, CDA videos and choices of channels belong to the user \"%1$s\". What should happen to it?\n\nReplace: this device will only have what belongs to \"%2$s\".\nAdd: it\'s added to the account \"%2$s\".</string>
     <string name="sync_other_replace">Replace</string>
     <string name="sync_other_keep">Add</string>
 
@@ -758,8 +767,8 @@
     <string name="phone_back">Back</string>
     <string name="tv_previous_channel">Previous channel</string>
     <string name="tv_next_channel">Next channel</string>
-    <string name="phone_list">+  My List</string>
-    <string name="phone_listed">\u2713  On My List</string>
+    <string name="phone_list">+  Favorites</string>
+    <string name="phone_listed">\u2713  In favorites</string>
     <string name="refresh">Refresh</string>
     <string name="refresh_summary">Gets videos that were just added on your other device, with their covers and descriptions</string>
     <string name="refresh_lists">Looking for new videos…</string>

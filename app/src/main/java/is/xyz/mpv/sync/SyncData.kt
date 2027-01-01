@@ -33,7 +33,7 @@ import java.security.MessageDigest
  * - "vn:", "vh:" and "vl:": the same as "n:", "h:" and "l:" for Vider. Up to version 0.40 the app would have taken
  *   them for removed.
  * - "vd:": a folder of the user with titles from Vider, like "d:"
- * - "m:", where it is and an ID: a title on My List, see [MyList.exportAll]
+ * - "m:", where it is and an ID: a title in the favorites, see [MyList.exportAll]
  * - "o:", a [TitleSource] and a name: folders and orders, see [XtreamAccountStore.exportChoices]
  * - "p:" and an ID: a cover that the user has chosen, see [CustomCovers.exportAll]
  */
@@ -111,7 +111,7 @@ object SyncData {
     /**
      * What it means that something isn't there anymore. Progress is gone if a video was left right after
      * its start, folders and names if the user has deleted them. The others are only removed to save space,
-     * or together with a list of channels. My List says by itself what was removed.
+     * or together with a list of channels. The favorites say by themselves what was removed.
      * @param items everything there is, see [load]
      */
     fun getRemoved(key: String, items: Map<String, String>) = when {

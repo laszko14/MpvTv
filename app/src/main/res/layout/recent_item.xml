@@ -19,23 +19,6 @@
         android:duplicateParentState="true"
         android:padding="6dp">
 
-        <!-- only in the new look, which has no names below the covers -->
-        <TextView
-            android:id="@+id/placeholder"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_cover"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="bottom|center_horizontal"
-            android:importantForAccessibility="no"
-            android:maxLines="3"
-            android:paddingHorizontal="8dp"
-            android:paddingBottom="36dp"
-            android:textColor="#FFFFFF"
-            android:textSize="11.5sp"
-            android:visibility="gone" />
-
         <!-- shown behind the picture -->
         <ImageView
             android:id="@+id/icon"
@@ -62,12 +45,19 @@
             android:id="@+id/done"
             android:layout_width="23dp"
             android:layout_height="23dp"
-            android:layout_gravity="end"
+            android:layout_gravity="start"
             android:layout_margin="6dp"
             android:contentDescription="@string/watch_done"
             android:visibility="gone"
             app:srcCompat="@drawable/ic_watched"
             tools:visibility="visible" />
+
+        <!-- only in the new look, which has no names below the covers -->
+        <TextView
+            android:id="@+id/label"
+            style="@style/CoverLabel"
+            android:visibility="gone"
+            tools:text="Movie" />
 
         <ProgressBar
             android:id="@+id/progress"

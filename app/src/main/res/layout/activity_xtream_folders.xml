@@ -54,6 +54,14 @@
                 android:text="@string/sort"
                 android:visibility="gone" />
 
+            <!-- only for folders from a link -->
+            <TextView
+                android:id="@+id/mergeBtn"
+                style="@style/TileButton"
+                android:drawableStart="@drawable/ic_main_series"
+                android:text="@string/cda_merge"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/allBtn"
                 style="@style/TileButton"

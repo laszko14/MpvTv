@@ -41,11 +41,15 @@ data class CdaVideo(val url: CdaUrl, val title: String, val duration: Long, val 
  * @param count how many videos the site says there are, -1 if unknown,
  * [CHOSEN] if only some of them are wanted
  * @param isSeries whether the user has said that this is a series, otherwise [CdaCatalog] finds out
+ * @param series name of the series that the user has made of this folder and maybe others, then
+ * [isSeries] is true. Empty if it's called like the folder.
  */
 data class CdaFolder(val name: String, val videos: List<CdaVideo>, val key: String = "", val count: Int = -1,
-    val isSeries: Boolean = false) {
+    val isSeries: Boolean = false, val series: String = "") {
     /** Whether it belongs to somebody else, see [CdaShare] */
     val isForeign get() = key.startsWith(CdaShare.FOREIGN)
+    /** Whether it's a series because the whole link is one */
+    val isMarked get() = isSeries && series.isEmpty()
     /** What the folder is called on the site, others can have the same */
     val title get() = if (isForeign) CdaShare.getTitle(name) else name
 
