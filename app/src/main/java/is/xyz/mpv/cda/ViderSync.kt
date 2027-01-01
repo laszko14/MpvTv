@@ -110,10 +110,7 @@ object ViderSync : VideoSync {
                         // what is there can be watched while it waits for the rest
                         if (!choose)
                             handler.post { if (!isCancelled) save(share, part) }
-                    }, ::askCode, { folder ->
-                        ViderAccountStore.logIn(context)
-                        ViderClient.getPage(folder)
-                    })
+                    }, ::askCode, { folder -> ViderAccountStore.getPage(context, folder) })
                     this.reader = reader
                     val result = try {
                         if (isCancelled)
@@ -268,6 +265,11 @@ object ViderSync : VideoSync {
         private fun finish() {
             if (session === this)
                 session = null
+            // otherwise nobody would know why it asks for codes
+            ViderClient.problem?.let {
+                if (!isCancelled)
+                    Toast.makeText(context, context.getString(R.string.vider_account_unused, it), Toast.LENGTH_LONG).show()
+            }
             onChange?.invoke()
         }
     }

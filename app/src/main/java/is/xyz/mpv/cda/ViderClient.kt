@@ -3,6 +3,7 @@ package `is`.xyz.mpv.cda
 import android.os.SystemClock
 import android.util.Base64
 import `is`.xyz.mpv.xtream.TitleName
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -31,6 +32,9 @@ internal class ViderPage(val path: List<String>, val folders: List<Folder>, val 
  */
 internal object ViderClient {
     const val SITE = "https://vider.info"
+    /** Who is logged in is always sent there, with an address that logs in on this one, too */
+    private const val ACCOUNT_SITE = "https://vider.pl"
+    private val SITES = arrayOf(SITE, ACCOUNT_SITE)
 
     /** The server says that there is no such page. */
     class MissingException : IOException("no such page")
@@ -54,19 +58,24 @@ internal object ViderClient {
 
     /** Cookies, by them the site knows who is logged in or has entered the code. Only needed for as long as the app runs. */
     internal class Jar {
-        private val cookies = mutableMapOf<String, String>()
+        private val sites = SITES.associateWith { mutableMapOf<String, String>() }
 
         @get:Synchronized
-        val names get() = cookies.keys.joinToString()
+        val names get() = sites.entries.joinToString("; ") { (site, cookies) -> "$site ${cookies.keys.joinToString()}" }
 
         @Synchronized
-        fun clear() = cookies.clear()
+        fun clear(site: String) = sites.getValue(site).clear()
 
         @Synchronized
-        override fun toString() = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+        fun clear() = sites.values.forEach { it.clear() }
+
+        /** @return the header for an address of the site */
+        @Synchronized
+        fun format(site: String) = sites.getValue(site).entries.joinToString("; ") { "${it.key}=${it.value}" }
 
         @Synchronized
-        fun save(connection: HttpURLConnection) {
+        fun save(site: String, connection: HttpURLConnection) {
+            val cookies = sites.getValue(site)
             // it sends the same ones several times, the last one counts. The clock of a TV can be wrong.
             val now = parseDate(connection.getHeaderField("Date").orEmpty()) ?: System.currentTimeMillis()
             for (i in generateSequence(0) { it + 1 }.takeWhile { connection.getHeaderField(it) != null }) {
@@ -84,8 +93,15 @@ internal object ViderClient {
         }
     }
 
+    /** Whether the cookies for [SITE] are from somebody who is logged in */
+    @Volatile
+    private var wasAccepted = false
+
     private val guest = Jar()
     private val account = Jar()
+
+    /** The site doesn't know anymore who is logged in. */
+    class SessionException : IOException("logged out")
 
     private const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
@@ -120,8 +136,89 @@ internal object ViderClient {
 
     fun getAddress(folder: String) = "$SITE/dir/+d$folder"
 
-    /** Blocks. Any failure is an [IOException]. */
-    fun getPage(folder: String): ViderPage = parsePage(request(getAddress(folder), { ITEM in it }) { ITEM_START in it })
+    /**
+     * Blocks. Any failure is an [IOException], a [SessionException] if it's necessary to log in again.
+     * With an account this is read in another way, see [ViderTree]. If that fails it works like without one.
+     */
+    fun getPage(folder: String): ViderPage {
+        if (!isLoggedIn || problem != null)
+            return getGuestPage(folder)
+        val error = try {
+            return getAccountPage(folder)
+        } catch (e: IOException) {
+            if (e is LimitException || e is SessionException || Thread.currentThread().isInterrupted)
+                throw e
+            e
+        }
+        val page = getGuestPage(folder)
+        // so it was because of the account
+        problem = (error as? AnswerException)?.details ?: error.javaClass.simpleName
+        return page
+    }
+
+    private fun getGuestPage(folder: String) =
+        parsePage(retry { readPage(getAddress(folder), guest) { ITEM_START in it } })
+
+    /** Those that were read since the user has started something */
+    private val trees = mutableListOf<ViderTree>()
+
+    private fun getAccountPage(folder: String): ViderPage {
+        val tree = synchronized(trees) { trees.find { folder in it } } ?: getTree(folder)
+        val videos = if (tree.countFiles(folder) == 0) emptyList() else {
+            val data = requestData("directory/directory_data/get/${encode(tree.user)}/$folder", "files") {
+                it.optJSONObject("data")?.takeIf { data -> data.has("data") }
+            }
+            ViderTree.parseVideos(data.opt("data"))
+        }
+        return tree.createPage(folder, videos)
+    }
+
+    private fun getTree(folder: String): ViderTree {
+        // the address of the folder doesn't say whose it is
+        val user = requestData("people/get_container_dir/$folder", "person") {
+            it.optJSONObject("people_data")?.optString("userLogin")?.ifEmpty { null }
+        }
+        val tree = ViderTree(user, requestData("directory/directory_data/get_tree/${encode(user)}", "tree") { it.optJSONObject("data") })
+        if (folder !in tree)
+            throw AnswerException(if (tree.isEmpty) "tree: empty" else "tree: no such folder")
+        synchronized(trees) { trees += tree }
+        return tree
+    }
+
+    private fun describe(json: JSONObject): String = json.keys().asSequence().take(8).joinToString { name ->
+        when (val value = json.opt(name)) {
+            is JSONObject -> name + value.keys().asSequence().take(8).joinToString(prefix = "{", postfix = "}")
+            is JSONArray -> "$name[${value.length()}]"
+            else -> name
+        }
+    }
+
+    private fun encode(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+
+    /**
+     * Blocks. Asks for what the scripts of the site need if somebody is logged in.
+     * @param name what it's called if something is wrong with it
+     * @param find takes what is needed from the answer, null if that isn't there
+     */
+    private fun <T : Any> requestData(path: String, name: String, find: (JSONObject) -> T?): T = retry {
+        open("$ACCOUNT_SITE/$path", referrer = "$ACCOUNT_SITE/", isScript = true, jar = account) { connection ->
+            val text = readText(connection)
+            // the code can only be sent to a page
+            findLimit("$ACCOUNT_SITE/", text, account)?.let { throw it }
+            val type = "$name: ${connection.responseCode} ${connection.contentType.orEmpty().substringBefore(';')}"
+            val json = parseAnswer(text) ?: throw AnswerException("$type, ${text.length}")
+            val response = json.optJSONObject("response")
+            if (!isTrue(json.optString("success", "true"))) {
+                if ("zalogowan" in response?.optString("info").orEmpty()) {
+                    isLoggedIn = false
+                    throw SessionException()
+                }
+                throw AnswerException("$type, success=false")
+            }
+            // only the names, what is in there is nobody's business
+            response?.let(find) ?: throw AnswerException("$type, " + describe(response ?: json))
+        }
+    }
 
     /** Blocks, see [VideoSite.getVideo] */
     fun getVideo(url: CdaUrl): CdaVideo {
@@ -150,10 +247,15 @@ internal object ViderClient {
 
     /** The ID is the number of the file with other characters for the digits. */
     internal fun createAddress(id: String): String? {
-        val number = id.map { DIGITS.indexOf(it) }
-        return if (number.isEmpty() || -1 in number) null
-            else "https://stream.vider.info/video/${number.joinToString("")}/v.mp4?uid=0"
+        val number = decodeId(id)
+        return if (number.isEmpty()) null else "https://stream.vider.info/video/$number/v.mp4?uid=0"
     }
+
+    /** @return the number of a folder or file, empty if this can't be an ID */
+    fun decodeId(id: String) = id.map { DIGITS.indexOf(it) }.let { if (-1 in it) "" else it.joinToString("") }
+
+    /** Opposite of [decodeId] */
+    fun encodeId(number: String) = if (number.all { it in '0'..'9' }) number.map { DIGITS[it - '0'] }.joinToString("") else ""
 
     /** Blocks. The address redirects to the file, which is done here because that often fails, too. */
     private fun findFile(address: String): String = retry {
@@ -189,7 +291,10 @@ internal object ViderClient {
         return address
     }
 
-    private fun isSite(address: String) = Regex("https://([a-z0-9-]+\\.)*vider\\.info/\\S+").matches(address)
+    private fun isSite(address: String) = Regex("https://([a-z0-9-]+\\.)*vider\\.(info|pl)/\\S+").matches(address)
+
+    /** @return null if it's an address of something else, like a file */
+    private fun findSite(address: String) = SITES.find { address.startsWith("$it/") }
 
     // Folders
 
@@ -228,14 +333,14 @@ internal object ViderClient {
         0
     }
 
-    private fun unescape(text: String) = ENTITY.replace(text) { match ->
+    internal fun unescape(text: String) = ENTITY.replace(text) { match ->
         val (number, hex, name) = match.destructured
         val code = number.toIntOrNull() ?: hex.toIntOrNull(16)
         if (code != null && Character.isValidCodePoint(code)) String(Character.toChars(code)) else ENTITIES[name] ?: match.value
     }
 
     /** What is after the number of an episode would be taken for its title. For movies [TitleName] takes care of it. */
-    private fun cleanTitle(title: String) =
+    internal fun cleanTitle(title: String) =
         if (CdaTitle.parseEpisode(title) == null) title else title.replace(LANGUAGE, "").ifEmpty { title }
 
     /**
@@ -277,39 +382,52 @@ internal object ViderClient {
      * if the account is the reason, a [LimitException] if it wants a code before.
      */
     fun logIn(user: CdaAccount) {
-        // the cookies stay, the site could know by them that a code was entered
+        // who is logged in already gets sent away from this site. Without that the cookies stay, it could
+        // know by them that a code was entered.
+        if (wasAccepted)
+            account.clear(SITE)
+        wasAccepted = false
         val form = JSONObject().put("email_login", user.user).put("password_login", user.password)
             .put("remember_login", 1).put("provider_login", "")
-        open("$SITE/account/signin_set", form.toString(), isJson = true, jar = account) { connection ->
+        open("$SITE/account/signin_set", form.toString(), isScript = true, jar = account) { connection ->
             val text = readText(connection)
             // the code can only be sent to a page
             findLimit("$SITE/", text, account)?.let { throw it }
             checkAnswer(text, "${connection.responseCode} ${connection.contentType.orEmpty().substringBefore(';')}")
         }
-        // it can say that it worked and still forget it
-        isLoggedIn = true
+        wasAccepted = true
+        // this goes to the other site, which has to know it as well
+        isLoggedIn = false
         var address = "$SITE/"
         for (i in 1..MAX_REDIRECTS) {
             address = open(address, jar = account) { connection ->
-                updateLogin(readText(connection))
+                val text = readText(connection)
+                // the address has the account in it
+                findLimit("${findSite(address)}/", text, account)?.let { throw it }
+                updateLogin(text)
                 if (connection.responseCode in 300..399) findTarget(connection) else ""
             }
-            if (!address.startsWith("$SITE/"))
+            if (findSite(address) == null)
                 break
         }
         if (!isLoggedIn)
             throw AnswerException("session: ${account.names}")
     }
 
+    private fun isTrue(value: String) = value.lowercase() in arrayOf("true", "1")
+
+    /** @return null if it's something else, like a page */
+    private fun parseAnswer(answer: String) = try {
+        // errors of the server can be in front of it
+        if ("<html" in answer) null else JSONObject(answer.substring(answer.indexOf('{').coerceAtLeast(0)))
+    } catch (_: JSONException) {
+        null
+    }
+
     /** @param type what to say about it if it isn't known */
     private fun checkAnswer(answer: String, type: String) {
-        val json = try {
-            // errors of the server can be in front of it
-            JSONObject(if ("<html" in answer) "" else answer.substring(answer.indexOf('{').coerceAtLeast(0)))
-        } catch (_: JSONException) {
-            throw AnswerException("login: $type, ${answer.length}")
-        }
-        if (json.optString("success").lowercase() in arrayOf("true", "1"))
+        val json = parseAnswer(answer) ?: throw AnswerException("login: $type, ${answer.length}")
+        if (isTrue(json.optString("success")))
             return
         val text = json.optJSONObject("response")?.optString("info").orEmpty()
         throw LoginException(unescape(text.replace(TAG, " ")).trim().take(MAX_MESSAGE))
@@ -331,33 +449,23 @@ internal object ViderClient {
     /** To be called when the user starts something new, then pages are tried with the account again. */
     fun resetProblem() {
         problem = null
+        synchronized(trees) { trees.clear() }
     }
 
     /**
-     * What those who are logged in get can be different. Without the account it works like for everybody else.
+     * A page for everybody. Who is logged in may get another one, then it's asked for without the account.
      * @param isValid whether the page is what it should be
-     * @param isComplete whether it also has everything that it should have, only asked for pages with the account
      */
-    private fun request(address: String, isComplete: (String) -> Boolean = { true }, isValid: (String) -> Boolean): String {
-        if (!isLoggedIn || problem != null)
-            return retry { readPage(address, guest, isValid) }
-        val error = try {
-            return retry { readPage(address, account) { isValid(it) && isComplete(it) } }
-        } catch (e: LimitException) {
-            throw e
-        } catch (e: IOException) {
-            if (Thread.currentThread().isInterrupted)
-                throw e
-            e
+    private fun request(address: String, isValid: (String) -> Boolean): String {
+        if (isLoggedIn) {
+            try {
+                return readPage(address, account, isValid)
+            } catch (e: IOException) {
+                if (e is LimitException || Thread.currentThread().isInterrupted)
+                    throw e
+            }
         }
-        val text = retry { readPage(address, guest, isValid) }
-        // so it was because of the account
-        problem = when (error) {
-            is AnswerException -> error.details
-            is MissingException -> "no list"
-            else -> error.javaClass.simpleName
-        }
-        return text
+        return retry { readPage(address, guest, isValid) }
     }
 
     /** Blocks. Goes where the site sends it to. */
@@ -383,7 +491,7 @@ internal object ViderClient {
             }
             if (page != null)
                 return page
-            if (!target.startsWith("$SITE/"))
+            if (findSite(target) == null)
                 throw AnswerException("page: redirect to ${target.substringAfter("://").substringBefore('/').take(50)}")
             next = target
         }
@@ -400,7 +508,7 @@ internal object ViderClient {
             return null
         // the logo is there too, the one with the code is right before the field
         val picture = PICTURE.findAll(html.substringBefore(CODE_FIELD)).lastOrNull()
-        return LimitException(address, picture?.let { SITE + unescape(it.groupValues[1]) }.orEmpty(), jar)
+        return LimitException(address, picture?.let { findSite(address) + unescape(it.groupValues[1]) }.orEmpty(), jar)
     }
 
     /** Blocks. @return the picture with the code */
@@ -443,7 +551,7 @@ internal object ViderClient {
             try {
                 return action()
             } catch (e: IOException) {
-                if (i == MAX_TRIES || e is MissingException || e is LimitException)
+                if (i == MAX_TRIES || e is MissingException || e is LimitException || e is SessionException)
                     throw e
             }
             try {
@@ -459,9 +567,9 @@ internal object ViderClient {
     /**
      * A connection that has worked is used again, so that not every page needs a new one.
      * @param form sent if not null
-     * @param isJson whether that is JSON, like what the scripts of the site send
+     * @param isScript whether it's what the scripts of the site ask for, then the form and the answer are JSON
      */
-    private fun <T> open(address: String, form: String? = null, referrer: String = "$SITE/", isJson: Boolean = false,
+    private fun <T> open(address: String, form: String? = null, referrer: String = "$SITE/", isScript: Boolean = false,
         jar: Jar = guest, action: (HttpURLConnection) -> T): T {
         val connection = URL(address).openConnection() as HttpURLConnection
         var isGood = false
@@ -473,22 +581,23 @@ internal object ViderClient {
                 setRequestProperty("User-Agent", USER_AGENT)
                 setRequestProperty("Referer", referrer)
                 // those of the files need none
-                if (address.startsWith("$SITE/")) {
-                    val text = jar.toString()
+                val site = findSite(address)
+                if (site != null) {
+                    val text = jar.format(site)
                     if (text.isNotEmpty())
                         setRequestProperty("Cookie", text)
                 }
+                if (isScript) {
+                    setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01")
+                    setRequestProperty("X-Requested-With", "XMLHttpRequest")
+                }
                 if (form != null) {
                     doOutput = true
-                    setRequestProperty("Content-Type", if (isJson) "application/json" else "application/x-www-form-urlencoded")
-                    if (isJson) {
-                        setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01")
-                        setRequestProperty("X-Requested-With", "XMLHttpRequest")
-                    }
+                    setRequestProperty("Content-Type", if (isScript) "application/json" else "application/x-www-form-urlencoded")
                     outputStream.use { it.write(form.toByteArray()) }
                 }
-                if (address.startsWith("$SITE/"))
-                    jar.save(this)
+                if (site != null)
+                    jar.save(site, this)
             }
             return action(connection).also { isGood = connection.responseCode == HttpURLConnection.HTTP_OK }
         } finally {

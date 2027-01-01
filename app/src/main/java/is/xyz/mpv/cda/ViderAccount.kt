@@ -81,6 +81,18 @@ object ViderAccountStore {
         }
     }
 
+    /** Blocks. Logs in before if necessary, also if the site has ended the session. See [ViderClient.getPage]. */
+    internal fun getPage(context: Context, folder: String): ViderPage {
+        while (true) {
+            logIn(context)
+            try {
+                return ViderClient.getPage(folder)
+            } catch (_: ViderClient.SessionException) {
+                // now it isn't logged in anymore, so this comes to an end when there were too many tries
+            }
+        }
+    }
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("vider", Context.MODE_PRIVATE)
 
