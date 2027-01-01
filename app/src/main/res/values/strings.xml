@@ -643,6 +643,41 @@
     <string name="cda_merge_season">Season %1$d:  %2$s</string>
     <string name="cda_merge_seasons">Seasons %1$s:  %2$s</string>
     <string name="cda_merge_hint">First check the folders of the same series, such as all of its seasons</string>
+    <string name="cda_fix">Correct episodes</string>
+    <string name="cda_fix_options">Change rules</string>
+    <string name="cda_fix_saved">Corrections saved</string>
+    <string name="cda_fix_hint">Choose an episode to correct it.</string>
+    <string name="cda_fix_season_count">Season %1$d: %2$d</string>
+    <string name="cda_fix_season_missing">Season %1$d: %2$d (missing %3$s)</string>
+    <string name="cda_fix_repeated_count">Repeated: %1$d</string>
+    <string name="cda_fix_unknown_count">Without a number: %1$d</string>
+    <string name="cda_fix_repeated">repeated</string>
+    <string name="cda_fix_copy">copy, shown only once</string>
+    <string name="cda_fix_unknown">no number</string>
+    <string name="cda_fix_all_folders">All folders</string>
+    <string name="cda_fix_reading">What the numbers mean</string>
+    <string name="cda_fix_reading_auto">Automatic</string>
+    <string name="cda_fix_reading_season_first">First is the season, last is the episode</string>
+    <string name="cda_fix_reading_episode_first">First is the episode, last is the season</string>
+    <string name="cda_fix_reading_only_last">Last is the episode, ignore the rest</string>
+    <string name="cda_fix_reading_only_first">First is the episode, ignore the rest</string>
+    <string name="cda_fix_reading_order">Count them in the order of their names</string>
+    <string name="cda_fix_season">Everything in one season</string>
+    <string name="cda_fix_season_auto">No, seasons from the names</string>
+    <string name="cda_fix_season_number">Number of the season (empty = from the names)</string>
+    <string name="cda_fix_replace">Replace text in the names</string>
+    <string name="cda_fix_replace_none">No change</string>
+    <string name="cda_fix_replace_value">“%1$s” with “%2$s”</string>
+    <string name="cda_fix_replace_find">Find</string>
+    <string name="cda_fix_replace_with">Replace with (empty = remove)</string>
+    <string name="cda_fix_reset">Undo all corrections</string>
+    <string name="cda_fix_episode_season">Season (0 = specials)</string>
+    <string name="cda_fix_episode_number">Episode</string>
+    <string name="cda_fix_episode_title">Title of the episode</string>
+    <string name="cda_fix_episode_count">How many episodes to number from here</string>
+    <string name="cda_fix_episode_reset">Undo</string>
+    <string name="cda_fix_leave">Save the corrections?</string>
+    <string name="cda_fix_discard">Don\'t save</string>
     <string name="cda_choice_summary">Only the checked ones will be added. Chosen: %1$d of %2$d</string>
     <string name="cda_choice_empty">Check at least one video</string>
     <string name="cda_choice_saved">Chosen videos: %1$d. They are in %2$s.</string>

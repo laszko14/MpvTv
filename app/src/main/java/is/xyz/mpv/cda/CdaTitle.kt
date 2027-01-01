@@ -37,6 +37,7 @@ internal object CdaTitle {
     /** "Name_1.05", or "Name_1.05_06" for two episodes. Alone it could be anything, see [getParser]. */
     private val DOTTED = Regex("(?<![\\p{L}\\p{N}.])(\\d{1,2})\\.(\\d{2})(?:[-_,–](\\d{2}))?(?![\\p{L}\\p{N}]|\\.\\d)")
     private const val MIN_DOTTED = 3
+    private const val MAX_SEASON = 40
 
     private const val YEAR = "(?:19|20)\\d{2}"
     private val YEAR_FIRST = Regex("^\\s*(?:[(\\[]($YEAR)[)\\]]\\s*[-–.:]?|($YEAR)\\s*[-–]\\s)\\s*(?=\\S)")
@@ -99,13 +100,46 @@ internal object CdaTitle {
             return known[text]
         }
         val count = titles.count { DOTTED.containsMatchIn(it) && parse(it) == null }
-        if (count < MIN_DOTTED || count < titles.size * 0.7)
-            return ::parse
+        if (count < MIN_DOTTED || count < titles.size * 0.7) {
+            val numbered = findSeasonsFirst(titles.filter { parse(it) == null }, titles.size) ?: return ::parse
+            return { text -> parse(text) ?: numbered[text] }
+        }
         return { text -> parse(text) ?: DOTTED.find(text)?.let { match ->
             val (season, number, last) = match.destructured
             createEpisode(text, match.range, season.toInt(), number.toInt(),
                 last.toIntOrNull()?.takeIf { it > number.toInt() } ?: number.toInt())
         } }
+    }
+
+    /**
+     * "2 Name 11" is the eleventh episode of the second season if there are more like that. Those of the first
+     * one can be without it: "Name 11".
+     * @param count how many titles there are in the folder
+     * @return null if most titles aren't like that
+     */
+    private fun findSeasonsFirst(titles: List<String>, count: Int): Map<String, Episode>? {
+        if (titles.size < count * 0.7 || titles.count { it.trimStart().firstOrNull()?.isDigit() == true } < MIN_DOTTED)
+            return null
+        class Numbers(val text: String, val season: Int?, val name: String, val number: Int)
+        val all = titles.mapNotNull { text ->
+            val (season, rest) = parseNumbered(text) ?: (null to text)
+            val (name, number) = parseNumberLast(rest) ?: return@mapNotNull null
+            Numbers(text, season, name.trim(' ', '.', '-', '–', ':', ',', '#'), number)
+        }
+        val found = all.groupBy { TitleName.normalize(it.name) }.values.maxByOrNull { it.size } ?: return null
+        val seasons = found.mapNotNull { it.season }.distinct()
+        if (found.size < count * 0.7 || seasons.isEmpty() || seasons.any { it !in 1..MAX_SEASON } ||
+            // otherwise it only counts the videos
+            seasons.size * 2 > found.count { it.season != null } ||
+            found.distinctBy { it.season to it.number }.size < found.size * 0.7)
+            return null
+        // the same number everywhere can be a part of the name: "4 Blocks 1"
+        val isName = seasons.size == 1 && found.all { it.season != null }
+        val first = if (1 in seasons) null else 1
+        return found.associate {
+            it.text to Episode(if (isName) null else it.season ?: first, it.number, it.number,
+                if (isName) "${it.season} ${it.name}" else it.name, "")
+        }
     }
 
     /** @return null if the title doesn't look like an episode */

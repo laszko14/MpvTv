@@ -13,7 +13,9 @@ import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.DialogCdaShareBinding
 import `is`.xyz.mpv.look.DialogMenu
+import `is`.xyz.mpv.xtream.TitleName
 import `is`.xyz.mpv.xtream.XtreamItem
+import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLoader
 
 /** Everything that the videos in the app are from: the list of the user and the links to folders of others and to single videos. */
@@ -109,10 +111,13 @@ object CdaShareDialog {
     private fun showMenu(activity: AppCompatActivity, share: CdaShare, name: String, folders: List<CdaFolder>) {
         val sync = share.site.sync
         val password = CdaShareStore.getPassword(activity, share)
-        val isSeries = folders.any { it.isMarked }
+        // the only folder can also have become one when its episodes were corrected
+        val isCorrected = folders.filter { it.videos.isNotEmpty() }.let { it.size == 1 && it[0].series.isNotEmpty() }
+        val isSeries = isCorrected || folders.any { it.isMarked }
         DialogMenu.showActions(activity, name, 0, listOfNotNull(
             (if (isChosen(folders)) R.string.cda_share_start else R.string.cda_refresh) to { sync.add(activity, share, password) },
             R.string.cda_share_choose to { sync.add(activity, share, password, choose = true) },
+            R.string.cda_fix to { chooseSeries(activity, share, name, folders) },
             if (share.site == VideoSite.CDA)
                 R.string.cda_share_password to { ask(activity, share.site, share, password, null) }
             else
@@ -126,7 +131,10 @@ object CdaShareDialog {
                     if (sync.isRunning) {
                         Toast.makeText(activity, R.string.cda_share_busy, Toast.LENGTH_LONG).show()
                     } else {
-                        share.site.list.saveShare(activity, share, folders, !isSeries)
+                        if (isCorrected)
+                            share.site.list.saveShare(activity, share, folders, false, emptyMap(), emptyMap())
+                        else
+                            share.site.list.saveShare(activity, share, folders, !isSeries)
                         sync.onChange?.invoke()
                         Toast.makeText(activity, if (isSeries) R.string.cda_share_series_off_done else
                             R.string.cda_share_series_on_done, Toast.LENGTH_LONG).show()
@@ -141,6 +149,44 @@ object CdaShareDialog {
                 }
             },
         ))
+    }
+
+    /** Asks of which folder or series in the share to correct the episodes. */
+    private fun chooseSeries(activity: AppCompatActivity, share: CdaShare, name: String, folders: List<CdaFolder>) {
+        val all = folders.filter { it.videos.isNotEmpty() }
+            .groupBy { folder -> if (folder.series.isEmpty()) folder.key to "" else "" to TitleName.normalize(folder.series) }.values.toList()
+        if (all.size == 1) {
+            fixEpisodes(activity, share, all[0])
+            return
+        }
+        DialogMenu.show(activity, name, 0, all.map { list ->
+            val isSeries = list[0].series.isNotEmpty()
+            DialogMenu.Item((if (isSeries) list[0].series else list[0].title) + "\n" + getCount(activity, list),
+                if (isSeries) R.drawable.ic_main_series else R.drawable.ic_dialog_folder) { fixEpisodes(activity, share, list) }
+        })
+    }
+
+    /** @param folders of one series, or a single one */
+    private fun fixEpisodes(activity: AppCompatActivity, share: CdaShare, folders: List<CdaFolder>) {
+        val site = share.site
+        val context = activity.applicationContext
+        // with another name it would be another series, without the cover and the name that the user has chosen
+        XtreamLoader(activity).load({
+            val catalog = CdaCatalog.load(context, site)
+            folders.flatMap { it.videos }.mapNotNull { catalog.getItem(it.url) }.filter { it.kind == XtreamKind.SERIES }
+                .groupingBy { it.name }.eachCount().maxByOrNull { it.value }?.key
+        }) { result ->
+            val name = folders[0].series.ifEmpty { result.getOrNull() ?: CdaCatalog.findSeriesName(folders[0].title) }
+            site.sync.onOpenScreen?.invoke()
+            EpisodeFixActivity.start(activity, folders, name) { newName, fixes ->
+                // it can have been updated in the meantime
+                val all = site.list.loadAll(context).filter { CdaShare.of(it) == share }
+                site.list.saveShare(context, share, all, null,
+                    all.associate { it.key to it.series } + folders.associate { it.key to newName },
+                    all.associate { it.key to it.fixes } + fixes)
+                Toast.makeText(context, R.string.cda_fix_saved, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun confirm(activity: AppCompatActivity, site: VideoSite, name: String, folders: List<CdaFolder>, remove: () -> Unit) {

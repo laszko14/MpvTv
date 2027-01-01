@@ -249,6 +249,12 @@
             android:exported="false" />
 
         <activity
+            android:name=".cda.EpisodeFixActivity"
+            android:configChanges="orientation|screenSize"
+            android:theme="@style/FilePickerTheme"
+            android:exported="false" />
+
+        <activity
             android:name=".xtream.HiddenTitlesActivity"
             android:configChanges="orientation|screenSize"
             android:theme="@style/FilePickerTheme"

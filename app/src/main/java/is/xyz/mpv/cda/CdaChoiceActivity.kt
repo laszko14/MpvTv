@@ -43,6 +43,12 @@ class CdaChoiceActivity : AppCompatActivity() {
         var locked: Set<String>, val isSeries: Boolean?) {
         /** What the user has entered here, by the key of the folder */
         val passwords = mutableMapOf<String, String>()
+        /** Names of series by the keys of their folders */
+        val series = mutableMapOf<String, String>()
+        /** By the key of the folder, only for those in [series] */
+        val fixes = mutableMapOf<String, EpisodeFixes>()
+        /** What was corrected and has to be shown yet, a key from [series] */
+        var changed: String? = null
     }
 
     /**
@@ -70,8 +76,7 @@ class CdaChoiceActivity : AppCompatActivity() {
     private val hasFolders by lazy { folders.size + question.folders.count(::isLocked) > 1 }
     /** The files of each folder by its key */
     private var files = emptyMap<String, List<Row>>()
-    /** Names of series by the keys of their folders */
-    private val series = mutableMapOf<String, String>()
+    private val series get() = question.series
     private var order = Order.SITE
     /** The row with the folders whose files are shown, null if it's the list of folders */
     private var opened: Row? = null
@@ -130,7 +135,8 @@ class CdaChoiceActivity : AppCompatActivity() {
             field.setHint(R.string.user_folder_search)
             sortBtn.isVisible = true
             sortBtn.setOnClickListener { chooseOrder() }
-            mergeBtn.setOnClickListener { merge(null) }
+            mergeBtn.isVisible = true
+            mergeBtn.setOnClickListener { if (hasFolders && opened == null) merge(null) else fix(opened?.folders ?: folders) }
             doneBtn.isSelected = true
             doneBtn.setOnClickListener { if (opened != null) closeFolder() else save() }
             allBtn.setOnClickListener {
@@ -146,7 +152,7 @@ class CdaChoiceActivity : AppCompatActivity() {
                 true
             }
             // there is no room for it next to the others on a phone
-            if (hasFolders && PhoneLook.isActive(this@CdaChoiceActivity)) {
+            if (PhoneLook.isActive(this@CdaChoiceActivity)) {
                 buttons.removeView(mergeBtn)
                 root.addView(mergeBtn, root.indexOfChild(field), LinearLayout.LayoutParams(mergeBtn.layoutParams).apply {
                     marginStart = Utils.convertDp(this@CdaChoiceActivity, 3f)
@@ -157,12 +163,18 @@ class CdaChoiceActivity : AppCompatActivity() {
         // what was added before
         val old = question.share.site.list.loadAll(this).filter { CdaShare.of(it) == question.share }
         checked = old.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
-        old.filter { it.series.isNotEmpty() }.associateTo(series) { it.key to it.series }
+        // unless this is shown again
+        if (series.isEmpty()) {
+            old.filter { it.series.isNotEmpty() }.associateTo(series) { it.key to it.series }
+            old.filter { it.series.isNotEmpty() }.associateTo(question.fixes) { it.key to it.fixes }
+        }
         showLevel()
     }
 
     override fun onResume() {
         super.onResume()
+        if (!isFinishing)
+            showFixed()
         if (!isFinishing && question.share.site == VideoSite.CDA)
             CdaSync.onChange = syncObserver
     }
@@ -208,7 +220,7 @@ class CdaChoiceActivity : AppCompatActivity() {
         backCallback.isEnabled = row != null
         with (binding) {
             title.text = row?.name ?: CdaShareDialog.describe(this@CdaChoiceActivity, question.share, question.folders)
-            mergeBtn.isVisible = hasFolders && row == null
+            mergeBtn.setText(if (hasFolders && row == null) R.string.cda_merge else R.string.cda_fix)
             doneBtn.setText(if (row != null) R.string.cda_choice_back else R.string.xtream_folders_done)
         }
         showRows()
@@ -297,11 +309,15 @@ class CdaChoiceActivity : AppCompatActivity() {
             askPassword(row.folders[0])
             return
         }
-        val actions = mutableListOf<Pair<Int, () -> Unit>>(R.string.cda_choice_files to { openFolder(row) })
+        val actions = mutableListOf<Pair<Int, () -> Unit>>(R.string.cda_choice_files to { openFolder(row) },
+            R.string.cda_fix to { fix(row.folders) })
         if (row.id.startsWith(SERIES)) {
             actions.add(R.string.cda_rename_series to { askSeries(row.folders, row.name) })
             actions.add(R.string.cda_merge_split to {
-                row.folders.forEach { series -= it.key }
+                row.folders.forEach {
+                    series -= it.key
+                    question.fixes -= it.key
+                }
                 showLevel(row.folders[0].key)
             })
         } else {
@@ -311,6 +327,39 @@ class CdaChoiceActivity : AppCompatActivity() {
         row.folders.find { it.key in question.locked }?.let { actions.add(R.string.cda_unlock to { askPassword(it) }) }
         DialogMenu.showActions(this, row.name, 0, actions)
     }
+
+    /** @param all folders of one series */
+    private fun fix(all: List<CdaFolder>) {
+        // it's still locked
+        if (all.isEmpty())
+            return
+        // only these count, unless the user has just opened it
+        val chosen = all.map { folder -> folder.copy(videos = folder.videos.filter { it.url in checked }) }.filter { it.videos.isNotEmpty() }
+        val question = question
+        // this screen can be another one when it's done
+        EpisodeFixActivity.start(this, withFixes(chosen.ifEmpty { all }),
+            series[all[0].key] ?: CdaCatalog.findSeriesName(all[0].title)) { name, fixes ->
+            all.forEach { question.series[it.key] = name }
+            question.fixes += fixes
+            question.changed = all[0].key
+        }
+    }
+
+    /** Shows what has come from [fix]. */
+    private fun showFixed() {
+        val key = question.changed ?: return
+        question.changed = null
+        val fixed = folders.filter { series[it.key] == series[key] }
+        val videos = fixed.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
+        if (videos.none { it in checked })
+            checked = checked + videos
+        if (opened != null)
+            opened = createFolders().find { row -> row.folders.any { it.key == key } }
+        showLevel(SERIES + TitleName.normalize(series.getValue(key)))
+    }
+
+    private fun withFixes(list: List<CdaFolder>) =
+        list.map { it.copy(fixes = question.fixes[it.key] ?: EpisodeFixes.NONE) }
 
     // Passwords
 
@@ -418,7 +467,7 @@ class CdaChoiceActivity : AppCompatActivity() {
         fun getFolders() = if (dialogBinding.similar.isChecked) chosen + similar else chosen
         fun showSeasons() {
             val name = dialogBinding.name.text.toString().trim()
-            dialogBinding.seasons.text = CdaCatalog.listSeasons(getFolders(), name).sortedBy { it.second.firstOrNull() }
+            dialogBinding.seasons.text = CdaCatalog.listSeasons(withFixes(getFolders()), name).sortedBy { it.second.firstOrNull() }
                 .joinToString("\n") { (folder, seasons) -> when (seasons.size) {
                     0 -> folder.title
                     1 -> getString(R.string.cda_merge_season, seasons[0], folder.title)
@@ -506,7 +555,7 @@ class CdaChoiceActivity : AppCompatActivity() {
         CdaShareStore.setPassword(this, share, question.password)
         if (question.passwords.isNotEmpty())
             CdaShareStore.setFolderPasswords(this, share, CdaShareStore.getFolderPasswords(this, share) + question.passwords)
-        share.site.list.saveShare(this, share, folders, question.isSeries, series)
+        share.site.list.saveShare(this, share, folders, question.isSeries, series, question.fixes)
         Toast.makeText(applicationContext, getString(R.string.cda_choice_saved, CdaShareDialog.countVideos(folders), getString(share.site.title)),
             Toast.LENGTH_LONG).show()
         finish()

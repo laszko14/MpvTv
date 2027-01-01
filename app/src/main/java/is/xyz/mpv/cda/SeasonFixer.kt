@@ -11,7 +11,7 @@ internal object SeasonFixer {
     private const val MIN_HUNDREDS = 3
     private const val MAX_EPISODES = 40
     /** In ms, copies of the same video have almost the same duration */
-    private const val SAME_DURATION = 3000L
+    const val SAME_DURATION = 3000L
 
     /** Episodes that belong together */
     private class Cluster(val folder: String, val episodes: List<CdaCatalog.Episode>)
