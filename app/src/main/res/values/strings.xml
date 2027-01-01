@@ -577,6 +577,16 @@
     <string name="vider_code_enter">Enter the code from the picture</string>
     <string name="vider_error_connection">No connection to Vider, or the site answers with errors. Try again later. The old list stays.</string>
     <string name="vider_error_empty">There are no videos in this folder.</string>
+    <string name="vider_account">Vider account</string>
+    <string name="vider_account_summary">User name and password from vider.info, so that it asks for the code from a picture less often</string>
+    <string name="vider_account_user_hint">User name or e-mail</string>
+    <string name="vider_account_message">The account is optional. With it Vider may ask for the code from a picture less often.</string>
+    <string name="vider_account_log_in">Log in</string>
+    <string name="vider_account_logging_in">Logging in to Vider…</string>
+    <string name="vider_account_done">Logged in to Vider. The account is saved.</string>
+    <string name="vider_account_wrong">Vider doesn\'t accept this user name or password.</string>
+    <string name="vider_account_failed">Could not log in, Vider doesn\'t answer as it should. Try again in a moment.</string>
+    <string name="vider_account_code">Vider wants the code from the picture before you can log in.</string>
     <string name="video_sync_cancel">Stop the update</string>
     <string name="shown_list">List</string>
     <string name="shown_list_name">List: %1$s</string>
@@ -743,4 +753,16 @@
     <string name="tv_next_channel">Next channel</string>
     <string name="phone_list">+  My List</string>
     <string name="phone_listed">\u2713  On My List</string>
+    <string name="refresh">Refresh</string>
+    <string name="refresh_summary">Gets videos that were just added on your other device, with their covers and descriptions</string>
+    <string name="refresh_lists">Looking for new videos…</string>
+    <string name="refresh_details">Getting covers and descriptions: %1$d of %2$d</string>
+    <string name="refresh_hide">Continue in the background</string>
+    <string name="refresh_added">New titles: %d</string>
+    <string name="refresh_nothing">There are no new videos.</string>
+    <string name="refresh_found">Covers and descriptions found: %1$d of %2$d</string>
+    <string name="refresh_failed">Some couldn’t be requested. Check the internet connection and try again.</string>
+    <string name="refresh_signed_out">To see what was added on another device, sign in on both of them: Settings → Synchronization.</string>
+    <string name="refresh_offline">The other device couldn’t be checked. Check the internet connection and try again.</string>
+    <string name="refresh_expired">To see what was added on another device, sign in again: Settings → Synchronization.</string>
 </resources>

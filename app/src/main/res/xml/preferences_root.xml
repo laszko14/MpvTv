@@ -2,6 +2,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <Preference
+        app:icon="@drawable/ic_settings_refresh"
+        app:key="refresh"
+        app:summary="@string/refresh_summary"
+        app:title="@string/refresh" />
+    <Preference
         app:icon="@drawable/ic_settings_files"
         app:key="open_files"
         app:summary="@string/main_files_summary"

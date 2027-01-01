@@ -3,6 +3,7 @@ package `is`.xyz.mpv
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
+import `is`.xyz.mpv.sync.NewTitles
 import `is`.xyz.mpv.sync.ProgressSync
 
 class MainActivity : AppCompatActivity(R.layout.activity_main) {
@@ -22,9 +23,14 @@ class MainActivity : AppCompatActivity(R.layout.activity_main) {
         }
     }
 
+    /** For what was added on other devices, also if its section is never opened here */
+    private val onSynced = { NewTitles.start(this) }
+
     override fun onResume() {
         super.onResume()
+        ProgressSync.addListener(onSynced)
         ProgressSync.setOpen(this, true)
+        NewTitles.start(this)
     }
 
     /** To be called before another screen of the app is opened from a dialog. */
@@ -35,6 +41,7 @@ class MainActivity : AppCompatActivity(R.layout.activity_main) {
 
     override fun onPause() {
         ProgressSync.setOpen(this, false)
+        ProgressSync.removeListener(onSynced)
         super.onPause()
     }
 

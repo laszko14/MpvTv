@@ -35,6 +35,11 @@ class TitleStore private constructor(context: Context) :
     private val infos = ConcurrentHashMap<String, TitleInfo>()
     private var loaded = false
 
+    /** Increases when something new is known */
+    @Volatile
+    var version = 0
+        private set
+
     override fun onConfigure(db: SQLiteDatabase) {
         db.enableWriteAheadLogging()
     }
@@ -105,6 +110,7 @@ class TitleStore private constructor(context: Context) :
         }
         writableDatabase.insertWithOnConflict("titles", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         infos[item.key] = info
+        synchronized(infos) { version++ }
     }
 
     fun saveBackdrop(item: XtreamItem, path: String) {
@@ -136,6 +142,7 @@ class TitleStore private constructor(context: Context) :
                 infos[key] = info.copy(rating = rating, votes = votes, rated = true)
             }
         }
+        synchronized(infos) { version++ }
     }
 
     companion object {

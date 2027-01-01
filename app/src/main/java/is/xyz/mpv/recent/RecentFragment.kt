@@ -1,6 +1,8 @@
 package `is`.xyz.mpv.recent
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +22,8 @@ import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbCover
 import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.MyList
+import `is`.xyz.mpv.xtream.TitleIndexer
+import `is`.xyz.mpv.xtream.TitleStore
 import `is`.xyz.mpv.xtream.UserFolderDialogs
 import `is`.xyz.mpv.xtream.XtreamLoader
 import `is`.xyz.mpv.xtream.XtreamPlayer
@@ -46,6 +50,20 @@ class RecentFragment : Fragment() {
     var focusWhenLoaded = true
 
     private val onSynced = ::load
+
+    private val handler = Handler(Looper.getMainLooper())
+    /** [TitleStore.version] that is shown */
+    private var shownVersion = 0
+    private val updateRunnable = object : Runnable {
+        override fun run() {
+            // for the covers that were just found
+            val version = TitleStore.get(requireContext()).version
+            if (version != shownVersion)
+                adapter.updateState()
+            shownVersion = version
+            handler.postDelayed(this, UPDATE_INTERVAL)
+        }
+    }
 
     private val host get() = requireParentFragment() as Host
 
@@ -74,10 +92,12 @@ class RecentFragment : Fragment() {
         // something may have been watched
         load()
         ProgressSync.addListener(onSynced)
+        handler.postDelayed(updateRunnable, UPDATE_INTERVAL)
     }
 
     override fun onPause() {
         ProgressSync.removeListener(onSynced)
+        handler.removeCallbacks(updateRunnable)
         super.onPause()
     }
 
@@ -101,6 +121,7 @@ class RecentFragment : Fragment() {
         if (isFirst && focusWhenLoaded && host.canTakeFocus())
             takeFocus()
         loadCovers(items)
+        TitleIndexer.start(requireContext(), items.filterIsInstance<RecentItem.Title>().map { it.item }, isUrgent = true)
     }
 
     /** Pictures from the folders on the computer, or from those above them. The one in the cloud isn't asked. */
@@ -169,5 +190,9 @@ class RecentFragment : Fragment() {
             }
             show()
         }
+    }
+
+    companion object {
+        private const val UPDATE_INTERVAL = 2000L
     }
 }

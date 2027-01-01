@@ -75,7 +75,6 @@ class CdaFragment : Fragment() {
             // not on the phone, whose layout has the same IDs
             view.findViewWithTag<TextView>("siteTitle")?.setText(site.title)
             sharedBtn.setText(if (site == VideoSite.CDA) R.string.cda_shared else R.string.vider_shared)
-            accountBtn.isVisible = site == VideoSite.CDA
             chooseBtn.isVisible = site == VideoSite.CDA
             listBtn.setOnClickListener {
                 ShownLists.showDialog(requireContext(), site) {
@@ -92,7 +91,9 @@ class CdaFragment : Fragment() {
                 CdaShareDialog.show(requireActivity() as AppCompatActivity, site)
             }
             accountBtn.setOnClickListener {
-                CdaAccountDialog.show(requireContext()) {
+                if (site == VideoSite.VIDER)
+                    ViderAccountDialog.show(requireActivity() as AppCompatActivity)
+                else CdaAccountDialog.show(requireContext()) {
                     activity?.let { CdaSync.start(it as AppCompatActivity) }
                 }
             }
@@ -158,7 +159,11 @@ class CdaFragment : Fragment() {
         val shown = ShownLists.getName(context, site)
         binding.listBtn.text = if (shown == null) getString(R.string.shown_list) else getString(R.string.shown_list_name, shown)
         binding.listBtn.isSelected = shown != null
-        binding.accountBtn.setText(if (hasAccount) R.string.cda_account else R.string.cda_login)
+        binding.accountBtn.setText(when {
+            site == VideoSite.VIDER -> R.string.vider_account
+            hasAccount -> R.string.cda_account
+            else -> R.string.cda_login
+        })
         binding.refreshBtn.setText(when {
             site.sync.isRunning -> R.string.video_sync_cancel
             site == VideoSite.VIDER -> R.string.vider_sync

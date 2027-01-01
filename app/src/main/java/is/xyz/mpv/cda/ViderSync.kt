@@ -50,6 +50,7 @@ object ViderSync : VideoSync {
 
     private fun start(new: Session) {
         session = new
+        ViderAccountStore.resetLogins()
         new.start()
         onChange?.invoke()
     }
@@ -109,7 +110,10 @@ object ViderSync : VideoSync {
                         // what is there can be watched while it waits for the rest
                         if (!choose)
                             handler.post { if (!isCancelled) save(share, part) }
-                    }, ::askCode)
+                    }, ::askCode, { folder ->
+                        ViderAccountStore.logIn(context)
+                        ViderClient.getPage(folder)
+                    })
                     this.reader = reader
                     val result = try {
                         if (isCancelled)

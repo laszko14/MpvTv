@@ -32,9 +32,16 @@ object TitleIndexer {
 
     // everything below is guarded by the lock on this object
     private val queue = LinkedHashMap<String, XtreamItem>()
+    /** Those that are looked up right now */
+    private val current = HashSet<String>()
     private var working = 0
     private var total = 0
     private var errors = 0
+
+    /** Whether some titles have to be tried again, most likely there was no connection */
+    @Volatile
+    var hasFailed = false
+        private set
 
     val isRunning get() = synchronized(this) { working > 0 }
 
@@ -44,8 +51,16 @@ object TitleIndexer {
             if (working > 0 && queue.isNotEmpty()) (total - queue.size) to total else null
         }
 
-    /** Looks up those titles that aren't known. [TitleStore.load] must have been called. */
-    fun start(context: Context, items: List<XtreamItem>) {
+    /** How many of the titles are still to be looked up */
+    fun countPending(items: List<XtreamItem>) = synchronized(this) {
+        items.count { it.key in queue || it.key in current }
+    }
+
+    /**
+     * Looks up those titles that aren't known. [TitleStore.load] must have been called.
+     * @param isUrgent whether they come before all others, because the user is looking at them
+     */
+    fun start(context: Context, items: List<XtreamItem>, isUrgent: Boolean = false) {
         if (!TmdbClient.isAvailable || keyRefused)
             return
         val appContext = context.applicationContext
@@ -56,10 +71,17 @@ object TitleIndexer {
             info == null || now - info.checked > (if (info.tmdbId <= 0L) RETRY_AFTER else REFRESH_AFTER)
         }.sortedByDescending { it.added }
         synchronized(this) {
+            val others = if (isUrgent && missing.isNotEmpty()) LinkedHashMap(queue) else emptyMap()
+            if (others.isNotEmpty())
+                queue.clear()
             for (item in missing)
-                if (queue.put(item.key, item) == null)
+                if (item.key !in current && queue.put(item.key, item) == null && item.key !in others)
                     total++
+            for ((key, item) in others)
+                if (key !in queue)
+                    queue[key] = item
             errors = 0
+            hasFailed = false
             if (working > 0 || (queue.isEmpty() && !needsRatings(appContext, store)))
                 return
             total = queue.size
@@ -170,6 +192,7 @@ object TitleIndexer {
         if (errors >= MAX_ERRORS || keyRefused)
             queue.clear()
         val key = queue.keys.firstOrNull() ?: return null
+        current += key
         queue.remove(key)
     }
 
@@ -207,11 +230,14 @@ object TitleIndexer {
             } catch (e: IOException) {
                 // tried again when the list is opened the next time
                 Log.w(TAG, "Failed to look up a title: ${e.javaClass.simpleName}")
+                hasFailed = true
                 synchronized(this) { errors++ }
             } catch (e: SQLException) {
                 // no space left
                 Log.w(TAG, "Failed to save a title", e)
                 synchronized(this) { errors++ }
+            } finally {
+                synchronized(this) { current -= item.key }
             }
         }
     }

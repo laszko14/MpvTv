@@ -3,6 +3,8 @@ package `is`.xyz.mpv.cda
 import android.os.SystemClock
 import android.util.Base64
 import `is`.xyz.mpv.xtream.TitleName
+import org.json.JSONException
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -40,6 +42,12 @@ internal object ViderClient {
      */
     class LimitException(val page: String = "", val picture: String = "") : IOException("the site asks for a code")
 
+    /**
+     * The site doesn't accept the account.
+     * @param text what it says about that, can be empty
+     */
+    class LoginException(val text: String) : IOException("not logged in")
+
     private const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
     private const val TIMEOUT = 15_000
@@ -50,6 +58,9 @@ internal object ViderClient {
     private const val MAX_TITLE = 1000
     private const val MAX_PICTURE = 2_000_000
     private val PICTURE = Regex("<img\\s+src=\"(/streaming/[^\"]{1,200})\"")
+    private val LOGGED_OUT = Regex("<head[^>]* data-logged=\"0?\"")
+    private val TAG = Regex("<[^>]*>")
+    private const val MAX_MESSAGE = 200
     private const val CODE_FIELD = "name=\"captcha\""
     // there is nothing in the address that says for how long it works
     private const val LIFETIME = 12 * 3600_000L
@@ -203,16 +214,74 @@ internal object ViderClient {
 
     // Requests
 
+    /** What the site has said about it on the last page */
+    @Volatile
+    var isLoggedIn = false
+        private set
+
+    private fun readText(connection: HttpURLConnection): String {
+        val stream = if (connection.responseCode >= 400) connection.errorStream else connection.inputStream
+        return stream?.use { it.bufferedReader().readText() }.orEmpty()
+    }
+
+    /** Every page says at its beginning whether somebody is logged in, also those with an error. */
+    private fun updateLogin(html: String) {
+        if ("data-logged=" in html)
+            isLoggedIn = !isLoggedOut(html)
+    }
+
+    internal fun isLoggedOut(html: String) = LOGGED_OUT.containsMatchIn(html)
+
+    /**
+     * Blocks. Does what the button on the site does. Any failure is an [IOException], a [LoginException]
+     * if the account is the reason, a [LimitException] if it wants a code before.
+     */
+    fun logIn(account: CdaAccount) {
+        // the cookies stay, the site could know by them that a code was entered
+        val form = JSONObject().put("email_login", account.user).put("password_login", account.password)
+            .put("remember_login", 1).put("provider_login", "")
+        val answer = open("$SITE/account/signin_set", form.toString(), isJson = true) { connection ->
+            val text = readText(connection)
+            // the code can only be sent to a page
+            findLimit("$SITE/", text)?.let { throw it }
+            if (connection.responseCode != HttpURLConnection.HTTP_OK)
+                throw IOException("server answered ${connection.responseCode}")
+            text
+        }
+        checkAnswer(answer)
+        // it can say that it worked and still forget it
+        open("$SITE/") { updateLogin(readText(it)) }
+        if (!isLoggedIn)
+            throw IOException("the session wasn't kept")
+    }
+
+    internal fun checkAnswer(answer: String) {
+        val json = try {
+            JSONObject(answer)
+        } catch (e: JSONException) {
+            throw IOException("unknown answer", e)
+        }
+        if (json.optString("success").lowercase() in arrayOf("true", "1"))
+            return
+        val text = json.optJSONObject("response")?.optString("info").orEmpty()
+        throw LoginException(unescape(text.replace(TAG, " ")).trim().take(MAX_MESSAGE))
+    }
+
+    fun endSession() {
+        synchronized(cookies) { cookies.clear() }
+        isLoggedIn = false
+    }
+
     /** @param isValid whether the page is what it should be */
     private fun request(address: String, isValid: (String) -> Boolean): String = retry {
         open(address) { connection ->
             val code = connection.responseCode
+            val text = readText(connection)
+            updateLogin(text)
             if (code == HttpURLConnection.HTTP_NOT_FOUND)
-                throw findLimit(address, connection.errorStream?.use { it.bufferedReader().readText() }.orEmpty())
-                    ?: MissingException()
+                throw findLimit(address, text) ?: MissingException()
             if (code != HttpURLConnection.HTTP_OK)
                 throw IOException("server answered $code")
-            val text = connection.inputStream.use { it.bufferedReader().readText() }
             if (!isValid(text))
                 throw MissingException()
             text
@@ -295,8 +364,10 @@ internal object ViderClient {
     /**
      * A connection that has worked is used again, so that not every page needs a new one.
      * @param form sent if not null
+     * @param isJson whether that is JSON, like what the scripts of the site send
      */
-    private fun <T> open(address: String, form: String? = null, referrer: String = "$SITE/", action: (HttpURLConnection) -> T): T {
+    private fun <T> open(address: String, form: String? = null, referrer: String = "$SITE/", isJson: Boolean = false,
+        action: (HttpURLConnection) -> T): T {
         val connection = URL(address).openConnection() as HttpURLConnection
         var isGood = false
         try {
@@ -314,7 +385,11 @@ internal object ViderClient {
                 }
                 if (form != null) {
                     doOutput = true
-                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    setRequestProperty("Content-Type", if (isJson) "application/json" else "application/x-www-form-urlencoded")
+                    if (isJson) {
+                        setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01")
+                        setRequestProperty("X-Requested-With", "XMLHttpRequest")
+                    }
                     outputStream.use { it.write(form.toByteArray()) }
                 }
                 if (address.startsWith("$SITE/"))

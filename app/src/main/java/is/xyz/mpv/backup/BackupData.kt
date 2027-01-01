@@ -48,7 +48,7 @@ object BackupData {
         "cda" to "password",
         "cda_library" to null,
         "cda_shared" to "passwords",
-        "vider" to null,
+        "vider" to "password",
         "vider_library" to null,
     )
 
