@@ -48,6 +48,9 @@ internal object ViderClient {
      */
     class LoginException(val text: String) : IOException("not logged in")
 
+    /** @param details what was wrong with the answer, for the user to pass on. Nothing from the account is in there. */
+    class AnswerException(val details: String) : IOException(details)
+
     private const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
     private const val TIMEOUT = 15_000
@@ -61,6 +64,7 @@ internal object ViderClient {
     private val LOGGED_OUT = Regex("<head[^>]* data-logged=\"0?\"")
     private val TAG = Regex("<[^>]*>")
     private const val MAX_MESSAGE = 200
+    private const val MAX_REDIRECTS = 3
     private const val CODE_FIELD = "name=\"captcha\""
     // there is nothing in the address that says for how long it works
     private const val LIFETIME = 12 * 3600_000L
@@ -240,26 +244,37 @@ internal object ViderClient {
         // the cookies stay, the site could know by them that a code was entered
         val form = JSONObject().put("email_login", account.user).put("password_login", account.password)
             .put("remember_login", 1).put("provider_login", "")
-        val answer = open("$SITE/account/signin_set", form.toString(), isJson = true) { connection ->
+        open("$SITE/account/signin_set", form.toString(), isJson = true) { connection ->
             val text = readText(connection)
             // the code can only be sent to a page
             findLimit("$SITE/", text)?.let { throw it }
-            if (connection.responseCode != HttpURLConnection.HTTP_OK)
-                throw IOException("server answered ${connection.responseCode}")
-            text
+            checkAnswer(text, "${connection.responseCode} ${connection.contentType.orEmpty().substringBefore(';')}")
         }
-        checkAnswer(answer)
         // it can say that it worked and still forget it
-        open("$SITE/") { updateLogin(readText(it)) }
+        isLoggedIn = true
+        var address = "$SITE/"
+        for (i in 1..MAX_REDIRECTS) {
+            address = open(address) { connection ->
+                updateLogin(readText(connection))
+                if (connection.responseCode in 300..399)
+                    URL(URL(address), connection.getHeaderField("Location").orEmpty()).toString()
+                else
+                    ""
+            }
+            if (!address.startsWith("$SITE/"))
+                break
+        }
         if (!isLoggedIn)
-            throw IOException("the session wasn't kept")
+            throw AnswerException("session: " + synchronized(cookies) { cookies.keys.joinToString() })
     }
 
-    internal fun checkAnswer(answer: String) {
+    /** @param type what to say about it if it isn't known */
+    private fun checkAnswer(answer: String, type: String) {
         val json = try {
-            JSONObject(answer)
-        } catch (e: JSONException) {
-            throw IOException("unknown answer", e)
+            // errors of the server can be in front of it
+            JSONObject(if ("<html" in answer) "" else answer.substring(answer.indexOf('{').coerceAtLeast(0)))
+        } catch (_: JSONException) {
+            throw AnswerException("login: $type, ${answer.length}")
         }
         if (json.optString("success").lowercase() in arrayOf("true", "1"))
             return
@@ -330,17 +345,26 @@ internal object ViderClient {
     private val cookies = mutableMapOf<String, String>()
 
     private fun saveCookies(connection: HttpURLConnection) = synchronized(cookies) {
-        // it sends the same ones several times, the last one counts
+        // it sends the same ones several times, the last one counts. The clock of a TV can be wrong.
+        val now = parseDate(connection.getHeaderField("Date").orEmpty()) ?: System.currentTimeMillis()
         for (i in generateSequence(0) { it + 1 }.takeWhile { connection.getHeaderField(it) != null }) {
             if (!connection.getHeaderFieldKey(i).equals("Set-Cookie", true))
                 continue
             val parts = connection.getHeaderField(i).split(';')
             val name = parts[0].substringBefore('=').trim()
-            if (parts.any { it.trim().equals("Max-Age=0", true) })
+            // some of its servers only send the date
+            val expires = parts.map { it.trim() }.find { it.startsWith("expires=", true) }?.let { parseDate(it.substringAfter('=')) }
+            if (parts.any { it.trim().equals("Max-Age=0", true) } || (expires != null && expires <= now))
                 cookies -= name
             else
                 cookies[name] = parts[0].substringAfter('=', "").trim()
         }
+    }
+
+    private fun parseDate(text: String): Long? = try {
+        SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).parse(text.replace('-', ' '))?.time
+    } catch (_: ParseException) {
+        null
     }
 
     private fun <T> retry(action: () -> T): T {

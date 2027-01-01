@@ -143,7 +143,11 @@ object ViderAccountDialog {
                     }
                     is ViderClient.LoginException -> show(activity, account,
                         error.text.ifEmpty { activity.getString(R.string.vider_account_wrong) })
-                    else -> show(activity, account, activity.getString(R.string.vider_account_failed))
+                    // what it was can't be found out without the account
+                    is ViderClient.AnswerException -> show(activity, account,
+                        activity.getString(R.string.vider_account_failed) + "\n(" + error.details + ")")
+                    else -> show(activity, account, activity.getString(R.string.vider_account_failed) +
+                        "\n(" + error.javaClass.simpleName + ")")
                 }
             }
         }
