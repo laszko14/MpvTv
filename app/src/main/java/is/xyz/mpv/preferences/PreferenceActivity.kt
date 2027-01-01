@@ -1,5 +1,6 @@
 package `is`.xyz.mpv.preferences
 
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
@@ -118,6 +119,12 @@ class PreferenceActivity : AppCompatActivity(),
     class SettingsFragment : PreferenceFragmentCompat() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.preferences_root, rootKey)
+            findPreference<Preference>("open_files")?.setOnPreferenceClickListener {
+                // the main screen has the picker and plays what was chosen
+                requireActivity().setResult(RESULT_OK, Intent().putExtra(EXTRA_OPEN_FILES, true))
+                requireActivity().finish()
+                true
+            }
         }
     }
 
@@ -219,5 +226,10 @@ class PreferenceActivity : AppCompatActivity(),
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.pref_advanced, rootKey)
         }
+    }
+
+    companion object {
+        /** In the result: whether the user wants to open a file on the device */
+        const val EXTRA_OPEN_FILES = "open_files"
     }
 }

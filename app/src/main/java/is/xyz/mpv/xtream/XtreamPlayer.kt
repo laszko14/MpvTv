@@ -7,7 +7,6 @@ import androidx.appcompat.app.AlertDialog
 import `is`.xyz.mpv.MPVActivity
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
-import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.cda.CdaUrl
 import `is`.xyz.mpv.cover.CoverDialog
 
@@ -28,9 +27,9 @@ object XtreamPlayer {
 
     /** Only movies can be played themselves, series consist of episodes. */
     fun getUrl(item: XtreamItem) = when (item.kind) {
-        XtreamKind.MOVIES -> when (item.source) {
-            TitleSource.ACCOUNT -> XtreamUrl.create("movie", item.id, item.extension)?.toString()
-            TitleSource.CDA -> CdaUrl(item.id.removePrefix(CdaCatalog.ID_PREFIX)).toString()
+        XtreamKind.MOVIES -> item.source.site.let { site ->
+            if (site == null) XtreamUrl.create("movie", item.id, item.extension)?.toString()
+                else CdaUrl(item.id.removePrefix(site.itemPrefix), site).toString()
         }
         XtreamKind.SERIES -> null
     }

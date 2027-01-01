@@ -1,0 +1,223 @@
+package `is`.xyz.mpv.cda
+
+import android.os.SystemClock
+import android.util.Base64
+import `is`.xyz.mpv.xtream.TitleName
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.experimental.xor
+
+/**
+ * Page of a folder on vider.info
+ * @param path the folders that it's in and its own name at the end, the first one is named like the person
+ */
+internal class ViderPage(val path: List<String>, val folders: List<Folder>, val videos: List<CdaVideo>) {
+    /** @param videos how many files are in it, without those in other folders. -1 if unknown, like [folders]. */
+    class Folder(val id: String, val name: String, val folders: Int, val videos: Int)
+}
+
+/**
+ * Reads the pages of vider.info, which needs no account. Some of its servers often claim that a page
+ * doesn't exist, so nothing is believed before it was asked for several times.
+ */
+internal object ViderClient {
+    const val SITE = "https://vider.info"
+
+    /** The server says that there is no such page. */
+    class MissingException : IOException("no such page")
+
+    private const val USER_AGENT =
+        "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+    private const val TIMEOUT = 15_000
+    private const val MAX_TRIES = 8
+    private const val MAX_WAIT = 2000L
+    private const val MAX_TITLE = 1000
+    // there is nothing in the address that says for how long it works
+    private const val LIFETIME = 12 * 3600_000L
+
+    private val PATH = Regex("underLogoHeaderText['\"]>\\s*<a [^>]*><span itemprop=\"name\">([^<]*)</span>")
+    private const val ITEM = "<p class=\"title\">"
+    private val ITEM_LINK = Regex("^\\s*<a href=\"/(dir/\\+d|vid/\\+f)([0-9a-z]{1,20})\"[^>]*>([^<]*)</a>")
+    private val COUNTS = Regex("Katalogów:\\s*(\\d+)\\s*/\\s*Plików:\\s*(\\d+)")
+    private val DURATION = Regex("class=\"duration\">\\s*(?:(\\d+):)?(\\d+):(\\d+)\\s*<")
+    private val TIME = Regex("<time\\s+datetime=\"(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)")
+    private val ENTITY = Regex("&(?:#(\\d{1,7})|#x([0-9a-fA-F]{1,6})|([a-z]+));")
+    private val ENTITIES = mapOf("quot" to "\"", "apos" to "'", "lt" to "<", "gt" to ">", "amp" to "&", "nbsp" to " ")
+
+    private val LANGUAGE = Regex("(?:[\\s,._-]+(?:lektor|dubbing)(?:\\s+(?:pl|ivo))?)+\\s*$", RegexOption.IGNORE_CASE)
+    private val YEARS = Regex("\\(((?:19|20)\\d\\d)\\s*[-–]\\s*(?:(?:19|20)\\d\\d)?\\s*\\)")
+    private val SEASON = Regex("(?:sezon|season|seria|series|s)[\\s.]*(\\d{1,2})(?!\\d).*", RegexOption.IGNORE_CASE)
+
+    fun getAddress(folder: String) = "$SITE/dir/+d$folder"
+
+    /** Blocks. Any failure is an [IOException]. */
+    fun getPage(folder: String): ViderPage = parsePage(request(getAddress(folder)) { ITEM_START in it })
+
+    /** Blocks, see [VideoSite.getVideo] */
+    fun getVideo(url: CdaUrl): CdaVideo {
+        val page = getPlayerPage(url)
+        val title = unescape(findValue(page, "file-name")).trim()
+        if (title.isEmpty())
+            throw IOException("no title")
+        return CdaVideo(url, cleanTitle(title.take(MAX_TITLE)),
+            (findValue(page, "duration").toLongOrNull() ?: 0).coerceIn(0, 1_000_000) * 1000)
+    }
+
+    /** Blocks. The address redirects to the file, which is done here because that often fails, too. */
+    fun requestLink(url: CdaUrl): CdaLink {
+        val address = decodeAddress(findValue(getPlayerPage(url), "video-url"))
+        val file = retry {
+            open(address) { connection ->
+                when (connection.responseCode) {
+                    in 300..399 -> URL(URL(address), connection.getHeaderField("Location").orEmpty()).toString()
+                    HttpURLConnection.HTTP_OK, HttpURLConnection.HTTP_PARTIAL -> address
+                    else -> throw IOException("server answered ${connection.responseCode}")
+                }
+            }
+        }
+        if (!isSite(file))
+            throw IOException("no address for this video")
+        return CdaLink(file, SystemClock.elapsedRealtime() + LIFETIME, "$SITE/")
+    }
+
+    private fun getPlayerPage(url: CdaUrl) = request("$SITE/embed/video/${url.id}") { "data-video-url=" in it }
+
+    private fun findValue(page: String, name: String) =
+        page.substringAfter("data-$name=\"", "").substringBefore('"')
+
+    /** The player on the page does the same: the text is reversed, and there are five letters around the address. */
+    internal fun decodeAddress(text: String): String {
+        val bytes = try {
+            Base64.decode(text.reversed(), Base64.DEFAULT)
+        } catch (_: IllegalArgumentException) {
+            throw IOException("unknown address")
+        }
+        val address = String(ByteArray(bytes.size) { bytes[it] xor 7 }).drop(5).dropLast(5)
+        if (!isSite(address))
+            throw IOException("unknown address")
+        return address
+    }
+
+    private fun isSite(address: String) = Regex("https://([a-z0-9-]+\\.)*vider\\.info/\\S+").matches(address)
+
+    // Folders
+
+    /** Ends the head of every page of a folder, also an empty one. The one that says that there is none doesn't have it. */
+    private const val ITEM_START = "underLogoHeaderText"
+
+    internal fun parsePage(html: String): ViderPage {
+        val path = PATH.findAll(html).map { unescape(it.groupValues[1]).trim() }.toList()
+        val folders = mutableListOf<ViderPage.Folder>()
+        val videos = mutableListOf<CdaVideo>()
+        for (text in html.split(ITEM).drop(1)) {
+            val (type, id, title) = (ITEM_LINK.find(text) ?: continue).destructured
+            val name = unescape(title).trim().take(MAX_TITLE).ifEmpty { id }
+            if (type == "dir/+d") {
+                val counts = COUNTS.find(text)?.groupValues
+                folders.add(ViderPage.Folder(id, name, counts?.get(1)?.toIntOrNull() ?: -1, counts?.get(2)?.toIntOrNull() ?: -1))
+            } else {
+                videos.add(CdaVideo(CdaUrl(id, VideoSite.VIDER), cleanTitle(name),
+                    DURATION.find(text)?.let(::parseDuration) ?: 0, TIME.find(text)?.let { parseTime(it.groupValues[1]) } ?: 0))
+            }
+        }
+        return ViderPage(path, folders.distinctBy { it.id }, videos.distinctBy { it.url })
+    }
+
+    private fun parseDuration(match: MatchResult): Long {
+        val (hours, minutes, seconds) = match.groupValues.drop(1).map { it.toLongOrNull() ?: 0 }
+        return (hours * 3600 + minutes * 60 + seconds) * 1000
+    }
+
+    /** @return in seconds */
+    private fun parseTime(text: String) = try {
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        (format.parse(text)?.time ?: 0) / 1000
+    } catch (_: ParseException) {
+        0
+    }
+
+    private fun unescape(text: String) = ENTITY.replace(text) { match ->
+        val (number, hex, name) = match.destructured
+        val code = number.toIntOrNull() ?: hex.toIntOrNull(16)
+        if (code != null && Character.isValidCodePoint(code)) String(Character.toChars(code)) else ENTITIES[name] ?: match.value
+    }
+
+    /** What is after the number of an episode would be taken for its title. For movies [TitleName] takes care of it. */
+    private fun cleanTitle(title: String) =
+        if (CdaTitle.parseEpisode(title) == null) title else title.replace(LANGUAGE, "").ifEmpty { title }
+
+    /**
+     * What to call a folder. Those with a season are in one with the name of the series.
+     * @param path see [ViderPage.path]
+     */
+    fun createName(path: List<String>): String {
+        val name = path.lastOrNull().orEmpty()
+        val season = SEASON.matchEntire(name) ?: return cleanName(name)
+        val series = path.drop(1).dropLast(1).lastOrNull { SEASON.matchEntire(it) == null } ?: return name
+        return "${cleanName(series)} Sezon ${season.groupValues[1]}"
+    }
+
+    /** The year in which a series has begun is enough to find it. */
+    private fun cleanName(name: String) = name.replace(LANGUAGE, "").replace(YEARS, "($1)").trim().ifEmpty { name }
+
+    // Requests
+
+    /** @param isValid whether the page is what it should be */
+    private fun request(address: String, isValid: (String) -> Boolean): String = retry {
+        open(address) { connection ->
+            val code = connection.responseCode
+            if (code == HttpURLConnection.HTTP_NOT_FOUND)
+                throw MissingException()
+            if (code != HttpURLConnection.HTTP_OK)
+                throw IOException("server answered $code")
+            val text = connection.inputStream.use { it.bufferedReader().readText() }
+            if (!isValid(text))
+                throw MissingException()
+            text
+        }
+    }
+
+    private fun <T> retry(action: () -> T): T {
+        for (i in 1..MAX_TRIES) {
+            try {
+                return action()
+            } catch (e: IOException) {
+                if (i == MAX_TRIES)
+                    throw e
+            }
+            try {
+                Thread.sleep((i * 300L).coerceAtMost(MAX_WAIT))
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IOException("cancelled", e)
+            }
+        }
+        throw IOException()
+    }
+
+    /** A connection that has worked is used again, so that not every page needs a new one. */
+    private fun <T> open(address: String, action: (HttpURLConnection) -> T): T {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        var isGood = false
+        try {
+            with (connection) {
+                connectTimeout = TIMEOUT
+                readTimeout = TIMEOUT
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Referer", "$SITE/")
+            }
+            return action(connection).also { isGood = connection.responseCode == HttpURLConnection.HTTP_OK }
+        } finally {
+            // the next try should have the chance to reach another server
+            if (!isGood)
+                connection.disconnect()
+        }
+    }
+}

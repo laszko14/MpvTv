@@ -153,8 +153,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
     private fun load() {
         showState(loading = true)
         loader.load({
-            if (item.source == TitleSource.CDA)
-                return@load CdaCatalog.load(this).getSeries(this, item)
+            item.source.site?.let { return@load CdaCatalog.load(this, it).getSeries(this, item) }
             val account = XtreamAccountStore.load(this)
                 ?: throw XtreamException(XtreamException.Reason.LOGIN)
             XtreamClient.getSeries(account, item.id)
@@ -230,7 +229,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
     }
 
     private fun isSpecials(season: XtreamSeason) =
-        item.source == TitleSource.CDA && season.number == CdaCatalog.SPECIALS.toString()
+        item.source.site != null && season.number == CdaCatalog.SPECIALS.toString()
 
     private fun playerTitle(episode: XtreamEpisode): String {
         val container = seasons.first { episode in it.episodes }

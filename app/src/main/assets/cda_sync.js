@@ -8,6 +8,9 @@
     const TREE = '#navigation_foldery';
     const PAGE_SIZE = 36;
     const WORKERS = 2;
+    /** Requests at the same time, the site takes about two seconds for each */
+    const MAX_REQUESTS = 4;
+    const MAX_PAGES = 1400;
     const PAUSE = 150;
     const MAX_ERRORS = 5;
 
@@ -22,11 +25,24 @@
     let sent = false;
     let guest = false;
     let scan = null;
+    let requests = 0;
+    const waiting = [];
 
     // ---------- pages ----------
 
     /** @param form what to send, if anything */
     async function getDoc(url, form) {
+        while (requests >= MAX_REQUESTS) await new Promise(resolve => waiting.push(resolve));
+        requests++;
+        try {
+            return await request(url, form);
+        } finally {
+            requests--;
+            waiting.shift()?.();
+        }
+    }
+
+    async function request(url, form) {
         let error;
         for (const wait of [0, 2000, 6000]) {
             if (wait) await sleep(wait);
@@ -39,8 +55,8 @@
                     if (!guest && passwordField(doc)) throw Object.assign(new Error('login'), { fatal: true });
                     return doc;
                 }
-                error = new Error('http ' + answer.status);
-                if (answer.status === 404) break;
+                error = Object.assign(new Error('http ' + answer.status), { missing: answer.status === 404 });
+                if (error.missing) break;
             } catch (e) {
                 if (e.fatal) throw e;
                 error = e;
@@ -128,6 +144,64 @@
     }
 
     /**
+     * Reads the other pages of a folder, several at the same time. There can be hundreds.
+     * @param first the first page
+     * @return null if the addresses of the pages aren't numbered in the usual way
+     */
+    async function readPages(first, url) {
+        const links = doc => [...doc.querySelectorAll('.pagination a')];
+        const link = links(first).find(a => clean(a.textContent) === '2')?.getAttribute('href');
+        const address = link && new URL(link, url);
+        if (!address || address.origin !== location.origin || !/\/2\/?$/.test(address.pathname)) return null;
+        const addressOf = page => address.origin + address.pathname.replace(/\/2\/?$/, '/' + page);
+        const getLast = doc => Math.max(1, ...links(doc).map(a => clean(a.textContent)).filter(text => /^\d{1,5}$/.test(text)).map(Number));
+
+        const pages = new Map();
+        const tried = new Set([1]);
+        let last = Math.min(getLast(first), MAX_PAGES);
+        let missing = Infinity;
+        let complete = true;
+        const guess = { pages: last };
+        scan.guesses.push(guess);
+
+        async function load(page) {
+            if (tried.has(page)) return;
+            tried.add(page);
+            await sleep(PAUSE);
+            try {
+                const doc = await getDoc(addressOf(page));
+                const active = clean(doc.querySelector('.pagination .active')?.textContent);
+                if (active !== String(page)) {
+                    missing = Math.min(missing, page);
+                    return;
+                }
+                const videos = readVideos(doc);
+                pages.set(page, videos);
+                last = Math.min(Math.max(last, getLast(doc)), MAX_PAGES);
+                scan.pages++;
+                scan.videos += videos.size;
+            } catch (e) {
+                if (e.fatal) throw e;
+                if (e.missing) missing = Math.min(missing, page); else complete = false;
+            }
+            guess.pages = Math.max(guess.pages, last);
+        }
+
+        // Each page has links only to the closest ones. Looks for the end, just to tell how much there is
+        for (let round = 0; last > 7 && round < 5 && last + 1 < missing && !(pages.has(last)); round++) {
+            const step = (missing - last) / MAX_REQUESTS;
+            const probes = [0, 1, 2, 3].map(i => missing === Infinity ? last * 3 ** i : last + Math.floor(step * i));
+            await Promise.all(probes.filter(page => page <= MAX_PAGES).map(load));
+        }
+        // the end moves while this goes on if it was not found
+        let next = 2;
+        const work = async () => { while (next <= last) await load(next++); };
+        while (next <= last) await Promise.all(Array.from({ length: MAX_REQUESTS }, work));
+        for (let page = 2; page <= last; page++) if (!pages.has(page)) complete = false;
+        return { pages: [...pages.keys()].sort((a, b) => a - b).map(page => pages.get(page)), complete };
+    }
+
+    /**
      * @param password empty if there is none
      * @param keepOrder whether the videos should be in the order of the site instead of by name
      */
@@ -136,6 +210,7 @@
         const collect = doc => {
             const before = videos.size;
             for (const [id, video] of readVideos(doc)) if (!videos.has(id)) videos.set(id, video);
+            scan.videos += videos.size - before;
             return videos.size - before;
         };
         let url = folder.url;
@@ -147,7 +222,14 @@
         let added = collect(doc);
         const visited = new Set([url]);
         let complete = !locked && (added > 0 || folder.count <= 0);
-        for (let page = 1; added && page < 500; page++) {
+        const enough = folder.count > 0 && videos.size >= folder.count;
+        const others = added && !enough ? await readPages(doc, url) : null;
+        if (others) {
+            for (const page of others.pages)
+                for (const [id, video] of page) if (!videos.has(id)) videos.set(id, video);
+            complete = complete && others.complete;
+        }
+        for (let page = 1; !others && added && page < MAX_PAGES; page++) {
             // no need to look for more if there are as many as there should be
             if (folder.count > 0 && videos.size >= folder.count) break;
             const { urls, expected } = nextPages(doc, folder.url, url, page, added >= PAGE_SIZE);
@@ -272,11 +354,13 @@
         reset() { sent = false; },
         scan(known, share) {
             if (scan && !scan.result) return;
-            scan = { done: 0, total: 0, pages: 0, error: '', result: null };
+            scan = { done: 0, total: 0, pages: 0, videos: 0, guesses: [], error: '', result: null };
             runScan(known, share).then(result => { scan.result = result; }, e => { scan.error = clean(e.message) || 'error'; });
         },
         progress() {
-            return JSON.stringify(scan);
+            // the first page of each folder isn't counted in pages
+            return scan && JSON.stringify({ ...scan, guesses: undefined,
+                allPages: scan.guesses.reduce((sum, guess) => sum + guess.pages - 1, 0) });
         },
     };
 })();

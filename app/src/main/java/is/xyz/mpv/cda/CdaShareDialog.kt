@@ -1,7 +1,10 @@
 package `is`.xyz.mpv.cda
 
+import android.content.Context
 import android.view.LayoutInflater
+import android.view.inputmethod.EditorInfo
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -12,10 +15,12 @@ import `is`.xyz.mpv.xtream.XtreamLoader
 
 /** Everything that the videos in the app are from: the list of the user and the links to folders of others and to single videos. */
 object CdaShareDialog {
-    fun show(activity: AppCompatActivity) {
-        val actions = mutableListOf<Pair<String, () -> Unit>>(activity.getString(R.string.cda_share_add) to { add(activity) })
-        val (foreign, own) = CdaList.loadAll(activity).partition { it.isForeign }
-        if (own.isNotEmpty() || CdaAccountStore.exists(activity)) {
+    fun show(activity: AppCompatActivity, site: VideoSite) {
+        val actions = mutableListOf<Pair<String, () -> Unit>>(activity.getString(R.string.cda_share_add) to { add(activity, site) })
+        if (site.sync.isRunning)
+            actions.add(activity.getString(R.string.video_sync_cancel) to { site.sync.cancel() })
+        val (foreign, own) = site.list.loadAll(activity).partition { it.isForeign }
+        if (site == VideoSite.CDA && (own.isNotEmpty() || CdaAccountStore.exists(activity))) {
             val user = CdaAccountStore.loadUser(activity)
             val name = if (user.isEmpty()) activity.getString(R.string.cda_own_list) else
                 activity.getString(R.string.cda_own_account, user)
@@ -27,18 +32,30 @@ object CdaShareDialog {
             val name = describe(activity, share, folders)
             actions.add(addCount(activity, name, folders) to { showMenu(activity, share, name, folders) })
         }
-        for (video in CdaList.loadVideos(activity))
+        for (video in site.list.loadVideos(activity))
             actions.add(video.title + "\n" + activity.getString(R.string.cda_video) to { confirmVideo(activity, video) })
         with (AlertDialog.Builder(activity)) {
-            setTitle(R.string.cda_shared)
+            setTitle(getLinksName(site))
             setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
             show()
         }
     }
 
-    fun describe(activity: AppCompatActivity, share: CdaShare, folders: List<CdaFolder>) =
-        if (share.isAll) activity.getString(R.string.cda_share_all, share.user) else
-            folders.find { it.key == share.prefix + share.folder }?.name ?: CdaShare.createName(share.folder, share.user)
+    /** What the list of the links is called */
+    @StringRes
+    fun getLinksName(site: VideoSite) = if (site == VideoSite.CDA) R.string.cda_shared else R.string.vider_shared
+
+    /** @param folders those that belong to the share */
+    fun describe(context: Context, share: CdaShare, folders: List<CdaFolder>): String {
+        if (share.isAll)
+            return context.getString(R.string.cda_share_all, share.user)
+        val name = folders.find { it.key == share.prefix + share.folder }?.name
+            ?: return CdaShare.createName(share.folder, folders.firstOrNull()?.let { CdaShare.getUser(it.name) } ?: share.user)
+        val title = CdaShare.getTitle(name)
+        // on Vider the main folder is called like the person
+        return if (share.site == VideoSite.VIDER && name.startsWith(CdaShare.createName(title, title)))
+            context.getString(R.string.cda_share_all, title) else name
+    }
 
     fun countVideos(folders: List<CdaFolder>) = folders.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }.size
 
@@ -54,7 +71,7 @@ object CdaShareDialog {
             actions.add(R.string.cda_sync to { CdaSync.start(activity) })
         actions.add(R.string.cda_account to { CdaAccountDialog.show(activity) { CdaSync.start(activity) } })
         actions.add(R.string.cda_share_remove to {
-            confirm(activity, name, folders) {
+            confirm(activity, VideoSite.CDA, name, folders) {
                 CdaAccountStore.remove(activity)
                 CdaList.save(activity, emptyList(), "")
                 CdaSync.onChange?.invoke()
@@ -63,20 +80,41 @@ object CdaShareDialog {
         showActions(activity, name, actions)
     }
 
-    private fun showMenu(activity: AppCompatActivity, share: CdaShare, name: String, folders: List<CdaFolder>) = showActions(activity, name, listOf(
-        (if (isChosen(folders)) R.string.cda_share_start else R.string.cda_refresh) to { CdaSync.add(activity, share, CdaShareStore.getPassword(activity, share)) },
-        R.string.cda_share_choose to {
-            CdaSync.add(activity, share, CdaShareStore.getPassword(activity, share), choose = true)
-        },
-        R.string.cda_share_password to { ask(activity, share, CdaShareStore.getPassword(activity, share), null) },
-        R.string.cda_share_remove to {
-            confirm(activity, name, folders) {
-                CdaShareStore.setPassword(activity, share, "")
-                CdaList.saveShare(activity, share, emptyList())
-                CdaSync.onChange?.invoke()
-            }
-        },
-    ))
+    private fun showMenu(activity: AppCompatActivity, share: CdaShare, name: String, folders: List<CdaFolder>) {
+        val sync = share.site.sync
+        val password = CdaShareStore.getPassword(activity, share)
+        val isSeries = folders.any { it.isSeries }
+        showActions(activity, name, listOfNotNull(
+            (if (isChosen(folders)) R.string.cda_share_start else R.string.cda_refresh) to { sync.add(activity, share, password) },
+            R.string.cda_share_choose to { sync.add(activity, share, password, choose = true) },
+            if (share.site == VideoSite.CDA)
+                R.string.cda_share_password to { ask(activity, share.site, share, password, null) }
+            else
+                null,
+            // everything of a person isn't one series
+            if (share.isAll)
+                null
+            else
+                (if (isSeries) R.string.cda_share_series_off else R.string.cda_share_series_on) to {
+                    // what is being read right now would be saved without it
+                    if (sync.isRunning) {
+                        Toast.makeText(activity, R.string.cda_share_busy, Toast.LENGTH_LONG).show()
+                    } else {
+                        share.site.list.saveShare(activity, share, folders, !isSeries)
+                        sync.onChange?.invoke()
+                        Toast.makeText(activity, if (isSeries) R.string.cda_share_series_off_done else
+                            R.string.cda_share_series_on_done, Toast.LENGTH_LONG).show()
+                    }
+                },
+            R.string.cda_share_remove to {
+                confirm(activity, share.site, name, folders) {
+                    CdaShareStore.setPassword(activity, share, "")
+                    share.site.list.saveShare(activity, share, emptyList())
+                    sync.onChange?.invoke()
+                }
+            },
+        ))
+    }
 
     private fun showActions(activity: AppCompatActivity, name: String, actions: List<Pair<Int, () -> Unit>>) {
         with (AlertDialog.Builder(activity)) {
@@ -86,15 +124,15 @@ object CdaShareDialog {
         }
     }
 
-    private fun confirm(activity: AppCompatActivity, name: String, folders: List<CdaFolder>, remove: () -> Unit) {
+    private fun confirm(activity: AppCompatActivity, site: VideoSite, name: String, folders: List<CdaFolder>, remove: () -> Unit) {
         // what is being read right now would be added again
-        if (CdaSync.isRunning) {
+        if (site.sync.isRunning) {
             Toast.makeText(activity, R.string.cda_share_busy, Toast.LENGTH_LONG).show()
             return
         }
         with (AlertDialog.Builder(activity)) {
             setTitle(name)
-            setMessage(activity.getString(R.string.cda_share_remove_message, countVideos(folders)))
+            setMessage(activity.getString(R.string.cda_share_remove_message, countVideos(folders), activity.getString(site.title)))
             setPositiveButton(R.string.cda_share_remove) { _, _ -> remove() }
             setNegativeButton(R.string.dialog_cancel, null)
             show()
@@ -103,10 +141,11 @@ object CdaShareDialog {
 
     private fun confirmVideo(activity: AppCompatActivity, video: CdaVideo) = with (AlertDialog.Builder(activity)) {
         setTitle(video.title)
-        setMessage(R.string.cda_video_remove_message)
+        setMessage(activity.getString(R.string.cda_video_remove_message, activity.getString(video.url.site.title)))
         setPositiveButton(R.string.cda_video_remove) { _, _ ->
-            CdaList.saveVideos(activity, CdaList.loadVideos(activity).filter { it.url != video.url })
-            CdaSync.onChange?.invoke()
+            val site = video.url.site
+            site.list.saveVideos(activity, site.list.loadVideos(activity).filter { it.url != video.url })
+            site.sync.onChange?.invoke()
         }
         setNegativeButton(R.string.dialog_cancel, null)
         show()
@@ -115,20 +154,21 @@ object CdaShareDialog {
     /** The page says what it's called. */
     private fun addVideo(activity: AppCompatActivity, url: CdaUrl) {
         val context = activity.applicationContext
+        val list = url.site.list
         fun tell(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 
-        CdaList.loadVideos(context).find { it.url == url }?.let {
+        list.loadVideos(context).find { it.url == url }?.let {
             tell(context.getString(R.string.cda_video_known, it.title))
             return
         }
         tell(context.getString(R.string.cda_video_loading))
-        XtreamLoader(activity).load({ CdaClient.getVideo(url) }) { result ->
+        XtreamLoader(activity).load({ url.site.getVideo(url) }) { result ->
             result.onSuccess { video ->
-                CdaList.saveVideos(context, CdaList.loadVideos(context).filter { it.url != url } + video)
-                CdaSync.onChange?.invoke()
+                list.saveVideos(context, list.loadVideos(context).filter { it.url != url } + video)
+                url.site.sync.onChange?.invoke()
                 tell(context.getString(R.string.cda_video_added, video.title))
             }
-            result.onFailure { tell(context.getString(R.string.cda_video_error)) }
+            result.onFailure { tell(context.getString(if (url.site == VideoSite.CDA) R.string.cda_video_error else R.string.vider_video_error)) }
         }
     }
 
@@ -136,28 +176,39 @@ object CdaShareDialog {
     private fun <T> findLink(text: CharSequence, parse: (String) -> T?): T? =
         text.split(Regex("\\s+")).firstNotNullOfOrNull(parse)
 
-    private fun add(activity: AppCompatActivity) = ask(activity, null, "", null)
+    private fun add(activity: AppCompatActivity, site: VideoSite) = ask(activity, site, null, "", null)
 
     /**
      * @param share null to ask for a link
      * @param error what was wrong the last time
+     * @param isSeries whether it's marked as a series
      */
-    fun ask(activity: AppCompatActivity, share: CdaShare?, password: String, error: String?) {
+    fun ask(activity: AppCompatActivity, site: VideoSite, share: CdaShare?, password: String, error: String?,
+        isSeries: Boolean = false) {
         val builder = AlertDialog.Builder(activity)
         val binding = DialogCdaShareBinding.inflate(LayoutInflater.from(builder.context))
         binding.error.isVisible = error != null
         binding.error.text = error
         if (share != null)
-            binding.link.setText("https://www.cda.pl${share.path}")
+            binding.link.setText(share.address)
         binding.password.setText(password)
+        binding.series.isChecked = isSeries
+        if (site == VideoSite.VIDER) {
+            binding.link.setHint(R.string.vider_share_link_hint)
+            binding.passwordLabel.isVisible = false
+            binding.password.isVisible = false
+            binding.link.imeOptions = EditorInfo.IME_ACTION_DONE
+        }
         builder.setTitle(R.string.cda_share_add)
         builder.setView(binding.root)
         fun add(choose: Boolean) {
-            val video = findLink(binding.link.text, CdaUrl::parsePage)
+            val video = findLink(binding.link.text) { CdaUrl.parsePage(it, site) }
             if (video != null)
                 addVideo(activity, video)
-            else findLink(binding.link.text, CdaShare::parse)?.let {
-                CdaSync.add(activity, it, binding.password.text.toString().trim(), choose)
+            else findLink(binding.link.text) { CdaShare.parse(it, site) }?.let {
+                val mark = binding.series.isChecked && binding.series.isVisible
+                // if it was marked before then only the menu of the link takes that back
+                site.sync.add(activity, it, binding.password.text.toString().trim(), choose, if (mark) true else null)
             }
         }
         builder.setPositiveButton(R.string.cda_share_start) { _, _ -> add(choose = false) }
@@ -165,8 +216,10 @@ object CdaShareDialog {
         builder.setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
         val dialog = builder.create()
         fun validate() {
-            val isVideo = findLink(binding.link.text, CdaUrl::parsePage) != null
-            val isShare = findLink(binding.link.text, CdaShare::parse) != null
+            val isVideo = findLink(binding.link.text) { CdaUrl.parsePage(it, site) } != null
+            val found = findLink(binding.link.text) { CdaShare.parse(it, site) }
+            val isShare = found != null
+            binding.series.isVisible = !isVideo && found?.isAll != true
             with (dialog.getButton(AlertDialog.BUTTON_POSITIVE)) {
                 isEnabled = isVideo || isShare
                 setText(if (isVideo) R.string.cda_video_add else R.string.cda_share_start)

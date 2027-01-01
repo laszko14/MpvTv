@@ -13,6 +13,7 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
+import `is`.xyz.mpv.cda.ShownLists
 import `is`.xyz.mpv.databinding.ActivityXtreamSearchBinding
 import `is`.xyz.mpv.look.PhoneLook
 import java.io.IOException
@@ -56,6 +57,9 @@ class XtreamSearchActivity : AppCompatActivity() {
                 shelfList.post { shelfList.requestFocus() }
                 true
             }
+            source.site?.let { ShownLists.getName(this@XtreamSearchActivity, it) }?.let {
+                field.hint = getString(R.string.shown_list_search, it)
+            }
             field.requestFocus()
             progress.isVisible = true
         }
@@ -93,7 +97,7 @@ class XtreamSearchActivity : AppCompatActivity() {
         val found = mutableMapOf<XtreamKind, XtreamLibrary>()
         for (kind in XtreamKind.entries) {
             try {
-                found[kind] = XtreamLibrary.load(this, source, kind)
+                found[kind] = XtreamLibrary.load(this, source, kind, list = source.site?.let { ShownLists.get(this, it) })
             } catch (e: IOException) {
                 failure = e
             }

@@ -1,38 +1,48 @@
 package `is`.xyz.mpv.cda
 
 /**
- * Identifies a video on cda.pl. The address of the file itself expires after some hours, so this is
- * what is saved, given to the player and what the watch progress is saved under.
+ * Identifies a video on a [VideoSite]. The address of the file itself can expire after some hours, so this
+ * is what is saved, given to the player and what the watch progress is saved under.
  */
-data class CdaUrl(val id: String) {
-    val page get() = "https://www.cda.pl/video/$id"
+data class CdaUrl(val id: String, val site: VideoSite = VideoSite.CDA) {
+    val page get() = if (site == VideoSite.CDA) "https://www.cda.pl/video/$id" else "${ViderClient.SITE}/vid/+f$id"
 
-    override fun toString() = "$PREFIX$id"
+    override fun toString() = "${site.urlPrefix}$id"
 
     companion object {
-        const val PREFIX = "cda://"
         private const val ID = "([0-9a-z]{1,20})"
-        private val REGEX = Regex("$PREFIX$ID")
+        private val REGEX = Regex("(cda|vider)://$ID")
         private val PAGE_REGEX = Regex("(?:https?://)?(?:(?:www\\.|m\\.)?cda\\.pl/video|ebd\\.cda\\.pl/\\d+x\\d+)/$ID(?:[/?#].*)?")
 
+        // the "f" says that it's a file, the player has the address without it
+        private val VIDER_REGEX = Regex("(?:https?://)?(?:www\\.)?vider\\.(?:info|pl)/(?:vid/\\+f|embed/video/)$ID(?:[/?#].*)?")
+
         /** Other apps can start the player too, so this accepts nothing but well-formed ones. */
-        fun parse(text: String) = REGEX.matchEntire(text)?.let { CdaUrl(it.groupValues[1]) }
+        fun parse(text: String) = REGEX.matchEntire(text)?.let { match ->
+            CdaUrl(match.groupValues[2], VideoSite.entries.first { it.id == match.groupValues[1] })
+        }
 
         /** @param text address of the page with the video */
-        fun parsePage(text: String) = PAGE_REGEX.matchEntire(text)?.let { CdaUrl(it.groupValues[1]) }
+        fun parsePage(text: String, site: VideoSite = VideoSite.CDA) =
+            (if (site == VideoSite.CDA) PAGE_REGEX else VIDER_REGEX).matchEntire(text)?.let { CdaUrl(it.groupValues[1], site) }
     }
 }
 
-/** @param duration in ms, 0 if unknown */
-data class CdaVideo(val url: CdaUrl, val title: String, val duration: Long)
+/**
+ * @param duration in ms, 0 if unknown
+ * @param added when it was uploaded, 0 if unknown. On CDA the ID says what is newer.
+ */
+data class CdaVideo(val url: CdaUrl, val title: String, val duration: Long, val added: Long = 0)
 
 /**
  * @param name unique
  * @param key identifies the folder on the site, empty if the list is from a file
  * @param count how many videos the site says there are, -1 if unknown,
  * [CHOSEN] if only some of them are wanted
+ * @param isSeries whether the user has said that this is a series, otherwise [CdaCatalog] finds out
  */
-data class CdaFolder(val name: String, val videos: List<CdaVideo>, val key: String = "", val count: Int = -1) {
+data class CdaFolder(val name: String, val videos: List<CdaVideo>, val key: String = "", val count: Int = -1,
+    val isSeries: Boolean = false) {
     /** Whether it belongs to somebody else, see [CdaShare] */
     val isForeign get() = key.startsWith(CdaShare.FOREIGN)
     /** What the folder is called on the site, others can have the same */

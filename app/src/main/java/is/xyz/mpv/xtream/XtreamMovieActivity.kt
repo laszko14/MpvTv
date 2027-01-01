@@ -101,8 +101,9 @@ class XtreamMovieActivity : AppCompatActivity() {
         val details = TitleIndexer.getDetails(this, item)
         if (details != null && details.plot.isNotEmpty())
             return details to null
-        if (item.source == TitleSource.CDA)
-            return details to XtreamMovieInfo("", "", "", "", CdaCatalog.load(this).getDuration(item), 0)
+        item.source.site?.let {
+            return details to XtreamMovieInfo("", "", "", "", CdaCatalog.load(this, it).getDuration(item), 0)
+        }
         val provided = try {
             XtreamAccountStore.load(this)?.let { XtreamClient.getMovieInfo(it, item.id) }
         } catch (_: IOException) {

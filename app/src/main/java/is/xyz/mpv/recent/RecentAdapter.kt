@@ -76,7 +76,7 @@ class RecentAdapter(
             when (item) {
                 is RecentItem.Title -> {
                     name.text = item.item.name
-                    source.setText(if (item.item.source == TitleSource.CDA) R.string.cda_title else R.string.source_online)
+                    source.setText(item.item.source.label)
                     details.setText(if (item.item.kind == XtreamKind.MOVIES) R.string.recent_movie
                         else R.string.recent_series)
                 }

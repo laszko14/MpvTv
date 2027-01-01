@@ -42,6 +42,7 @@ internal object CdaTitle {
     private val SPECIAL = Regex("[\\s.,-]*\\bodc\\.?\\s*sp(?:ec\\w*)?\\.?\\s*$", RegexOption.IGNORE_CASE)
     private val EXTENSION = Regex("\\.(?:mkv|mp4|avi|ts)$", RegexOption.IGNORE_CASE)
     private val NUMBERED = Regex("^\\s*(\\d{1,3})(?!\\d)\\s*[.)–-]?\\s*(\\S.*)$")
+    private val NUMBER_LAST = Regex("(.*\\p{L}.*?)[\\s.,:#–-]+(?!$YEAR$)(\\d{1,4})")
     private val SPACED_DOTS = Regex("(?:[^\\s.]+\\.\\s+){2,}[^\\s.]+\\.?")
 
     fun parseMovie(text: String): Movie {
@@ -91,6 +92,10 @@ internal object CdaTitle {
     /** @return the number that the title begins with and what follows it */
     fun parseNumbered(text: String): Pair<Int, String>? =
         NUMBERED.matchEntire(text)?.let { it.groupValues[1].toInt() to it.groupValues[2] }
+
+    /** @return what comes before the number that the title ends with, like "Name 012", and that number */
+    fun parseNumberLast(text: String): Pair<String, Int>? =
+        NUMBER_LAST.matchEntire(EXTENSION.replace(text.trim(), ""))?.let { it.groupValues[1] to it.groupValues[2].toInt() }
 
     fun hasYear(text: String) = ANY_YEAR.containsMatchIn(text)
 

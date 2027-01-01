@@ -38,6 +38,10 @@ enum class MainSection(val group: MenuGroup, @param:StringRes val label: Int = 0
     CDA(MenuGroup.CDA),
     CDA_MOVIES(MenuGroup.CDA, R.string.xtream_movies, R.drawable.ic_main_movies),
     CDA_SERIES(MenuGroup.CDA, R.string.xtream_series, R.drawable.ic_main_series),
+    /** Like [CDA] */
+    VIDER(MenuGroup.VIDER),
+    VIDER_MOVIES(MenuGroup.VIDER, R.string.xtream_movies, R.drawable.ic_main_movies),
+    VIDER_SERIES(MenuGroup.VIDER, R.string.xtream_series, R.drawable.ic_main_series),
 }
 
 /** Items of the main menu. The user can move them, so their names are saved. */
@@ -47,7 +51,7 @@ enum class MenuGroup(@param:StringRes val label: Int, @param:DrawableRes val ico
     COMPUTER(R.string.menu_computer, R.drawable.ic_main_computer),
     ONLINE(R.string.menu_online, R.drawable.ic_main_online),
     CDA(R.string.cda_title, R.drawable.ic_main_cda),
-    FILES(R.string.main_files, R.drawable.ic_main_files);
+    VIDER(R.string.vider_title, R.drawable.ic_main_vider);
 
     /** What it unfolds to, empty if it opens something itself */
     val children get() = MainSection.entries.filter { it.group == this && it.label != 0 }
@@ -545,7 +549,9 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         fun loadOrder(context: Context): List<MenuGroup> {
             val names = PreferenceManager.getDefaultSharedPreferences(context)
                 .getString(PREF_ORDER, "")!!.split(',')
-            val saved = names.mapNotNull { name -> MenuGroup.entries.find { it.name == name } }.distinct()
+            // up to version 0.40 there were files of the device, now they are in the settings
+            val saved = names.map { if (it == "FILES") MenuGroup.VIDER.name else it }
+                .mapNotNull { name -> MenuGroup.entries.find { it.name == name } }.distinct()
             return saved + (MenuGroup.entries - saved.toSet())
         }
 

@@ -5,8 +5,7 @@ import androidx.annotation.StringRes
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
-import `is`.xyz.mpv.cda.CdaList
-import `is`.xyz.mpv.cda.CdaUrl
+import `is`.xyz.mpv.cda.ShownLists
 
 enum class TitleOrder(@param:StringRes val label: Int) {
     /** Only for My List */
@@ -87,7 +86,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, private
         val byKey by lazy { items.asReversed().associateBy(::getStableKey) }
         return titles.map { title ->
             // the same ID can be another title at another provider
-            itemsById[title.id]?.takeIf { source == TitleSource.CDA || getStableKey(it) == title.key } ?: byKey[title.key]
+            itemsById[title.id]?.takeIf { source.site != null || getStableKey(it) == title.key } ?: byKey[title.key]
         }
     }
 
@@ -154,10 +153,10 @@ class XtreamLibrary private constructor(private val source: TitleSource, private
     }
 
     private val moviePrefix
-        get() = if (source == TitleSource.CDA) CdaUrl.PREFIX else XtreamUrl.MOVIE_PREFIX
+        get() = source.site?.urlPrefix ?: XtreamUrl.MOVIE_PREFIX
 
     private fun getMovieId(url: String) =
-        if (source == TitleSource.CDA) CdaCatalog.getId(url) else XtreamUrl.parse(url)?.id
+        if (source.site != null) CdaCatalog.getId(url) else XtreamUrl.parse(url)?.id
 
     /** The folder isn't checked here. */
     private fun matches(item: XtreamItem, filter: TitleFilter) =
@@ -220,9 +219,11 @@ class XtreamLibrary private constructor(private val source: TitleSource, private
         /**
          * Blocks.
          * @param refresh ask the provider even for folders that are remembered from before
+         * @param list the only one to take titles from, see [ShownLists.get]. null for all
          */
-        fun load(context: Context, source: TitleSource, kind: XtreamKind, refresh: Boolean = false): XtreamLibrary {
-            val (folders, all) = loadFolders(context, source, kind, refresh)
+        fun load(context: Context, source: TitleSource, kind: XtreamKind, refresh: Boolean = false,
+            list: String? = null): XtreamLibrary {
+            val (folders, all) = loadFolders(context, source, kind, refresh, list)
             val store = TitleStore.get(context)
             store.load()
             val changes = TitleChanges.load(context, source, kind)
@@ -243,16 +244,18 @@ class XtreamLibrary private constructor(private val source: TitleSource, private
 
         /** Blocks. Also those that are hidden, each as its [XtreamItem.original] */
         fun loadAllItems(context: Context, source: TitleSource, kind: XtreamKind) =
-            loadFolders(context, source, kind, false).second.values.flatMap { it.items }.distinctBy { it.id }
+            loadFolders(context, source, kind, false, null).second.values.flatMap { it.items }.distinctBy { it.id }
 
         /** @return the folders, and what is in them by their ID */
         private fun loadFolders(context: Context, source: TitleSource, kind: XtreamKind,
-            refresh: Boolean): Pair<List<XtreamCategory>, Map<String, XtreamItemCache.Entry>> {
-            if (source == TitleSource.CDA) {
+            refresh: Boolean, list: String?): Pair<List<XtreamCategory>, Map<String, XtreamItemCache.Entry>> {
+            if (source.site != null) {
                 // read the file again
                 if (refresh)
-                    CdaList.getFile(context)?.let { CdaList.read(context, it) }
-                val items = CdaCatalog.load(context).getItems(kind)
+                    source.site.list.getFile(context)?.let { source.site.list.read(context, it) }
+                val catalog = CdaCatalog.load(context, source.site)
+                val items = if (list == null) catalog.getItems(kind) else
+                    catalog.getItems(kind, ShownLists.select(context, source.site, list))
                 return items.keys.map { XtreamCategory(it, it) } to items.mapValues { XtreamItemCache.Entry(it.value, 0) }
             }
             val generation = XtreamItemCache.generation

@@ -7,14 +7,19 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * Folders of somebody else on cda.pl, which the user has added with a link.
- * @param folder its number with everything inside, or [MAIN] for all that this person has
+ * Folders of somebody else, which the user has added with a link.
+ * @param user always empty on Vider, where the link doesn't tell
+ * @param folder its number with everything inside, or [MAIN] for all that this person has.
+ * On Vider that is just another folder.
  */
-data class CdaShare(val user: String, val folder: String) {
-    val isAll get() = folder == MAIN
+data class CdaShare(val user: String, val folder: String, val site: VideoSite = VideoSite.CDA) {
+    val isAll get() = site == VideoSite.CDA && folder == MAIN
     /** What [CdaFolder.key] of its folders starts with */
     val prefix get() = "$FOREIGN$user/$folder/"
+    /** Of its page on CDA */
     val path get() = "/$user/" + if (isAll) "folder-glowny" else "folder/$folder"
+    /** The link */
+    val address get() = if (site == VideoSite.CDA) "https://www.cda.pl$path" else ViderClient.getAddress(folder)
 
     companion object {
         const val MAIN = "main"
@@ -29,11 +34,15 @@ data class CdaShare(val user: String, val folder: String) {
         private val LINK = Regex("(?:https?://)?(?:www\\.|m\\.)?cda\\.pl/$USER(?:/folder(?:/(\\d{1,15})|-glowny))?(?:[/?#].*)?",
             RegexOption.IGNORE_CASE)
         private val KEY = Regex("$FOREIGN$USER/($MAIN|\\d{1,15})/.+")
+        private val VIDER_LINK = Regex("(?:https?://)?(?:www\\.)?vider\\.(?:info|pl)/dir/\\+d([0-9a-z]{1,20})(?:[/?#].*)?")
+        private val VIDER_KEY = Regex("$FOREIGN/([0-9a-z]{1,20})/.+")
         /** Other pages that look like the one of a person */
         private val PAGES = setOf("video", "login", "premium", "info", "rejestracja", "przypomnij-haslo", "ranking", "folder")
 
         /** @param text as pasted by the user, a link to a person means everything. null if it's something else. */
-        fun parse(text: String): CdaShare? {
+        fun parse(text: String, site: VideoSite = VideoSite.CDA): CdaShare? {
+            if (site == VideoSite.VIDER)
+                return VIDER_LINK.matchEntire(text.trim())?.let { CdaShare("", it.groupValues[1], site) }
             val (user, folder) = (LINK.matchEntire(text.trim()) ?: return null).destructured
             // a folder whose number can't be read
             if (user.lowercase() in PAGES || (folder.isEmpty() && "/folder/" in text))
@@ -43,18 +52,19 @@ data class CdaShare(val user: String, val folder: String) {
 
         /** @return null for folders of the user and [VIDEOS] */
         fun of(folder: CdaFolder) = KEY.matchEntire(folder.key)?.let { CdaShare(it.groupValues[1], it.groupValues[2]) }
+            ?: VIDER_KEY.matchEntire(folder.key)?.let { CdaShare("", it.groupValues[1], VideoSite.VIDER) }
 
         fun createName(title: String, user: String) = "$title$SEPARATOR$user"
 
         /** Opposite of [createName] */
         fun getTitle(name: String) = name.substringBeforeLast(SEPARATOR)
 
-        /** Those of which the user wants everything. The others don't change by themselves. */
-        fun listComplete(context: Context): List<CdaShare> = CdaList.loadAll(context)
-            .filter { it.count != CdaFolder.CHOSEN }.mapNotNull(::of).distinct()
+        /** The person in a name from [createName], empty if there is none */
+        fun getUser(name: String) = name.substringAfterLast(SEPARATOR, "")
 
-        /** Everything that was added, also on other devices */
-        fun list(context: Context): List<CdaShare> = CdaList.loadAll(context).mapNotNull(::of).distinct()
+        /** Those of which the user wants everything. The others don't change by themselves. */
+        fun listComplete(context: Context, site: VideoSite = VideoSite.CDA): List<CdaShare> = site.list.loadAll(context)
+            .filter { it.count != CdaFolder.CHOSEN }.mapNotNull(::of).distinct()
     }
 }
 

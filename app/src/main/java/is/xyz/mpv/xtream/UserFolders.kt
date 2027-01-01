@@ -14,7 +14,7 @@ data class TitlePlace(val source: TitleSource, val kind: XtreamKind) {
     constructor(item: XtreamItem) : this(item.source, item.kind)
 
     fun getName(context: Context): String = context.getString(R.string.title_place,
-        context.getString(if (source == TitleSource.CDA) R.string.cda_title else R.string.source_online),
+        context.getString(source.label),
         context.getString(if (kind == XtreamKind.MOVIES) R.string.xtream_movies else R.string.xtream_series))
 
     companion object {
@@ -58,6 +58,7 @@ object UserFolders {
 
     private val TitlePlace.id get() = "$source:$kind"
     private val TITLE_PLACES = TitlePlace.entries.map { it.id }
+    private val VIDER_PLACES = TitlePlace.entries.filter { it.source == TitleSource.VIDER }.map { it.id }
 
     /** In the order that the user has chosen, new ones come last. */
     @Synchronized
@@ -209,7 +210,10 @@ object UserFolders {
     private const val ALL = "ALL"
 
     /** For [ProgressSync]: each folder by where it is and its ID, and the order of those in the same place */
-    fun exportAll(context: Context) = export(context, TITLE_PLACES)
+    fun exportAll(context: Context) = export(context, TITLE_PLACES - VIDER_PLACES)
+
+    /** Same for what versions up to 0.40 don't know */
+    fun exportVider(context: Context) = export(context, VIDER_PLACES)
 
     /** Same for what versions up to 0.39 don't know: videos on computers, and the order of all folders */
     fun exportCommon(context: Context): Map<String, String> {
@@ -230,10 +234,10 @@ object UserFolders {
         return values
     }
 
-    /** What it means that something isn't in [exportAll] or [exportCommon] anymore */
+    /** What it means that something isn't in [exportAll], [exportVider] or [exportCommon] anymore */
     fun getRemoved(key: String) = if (key.endsWith(":$ORDER")) null else "null"
 
-    /** Opposite of [exportAll] and [exportCommon] for some folders, the others stay as they are */
+    /** Opposite of [exportAll], [exportVider] and [exportCommon] for some folders, the others stay as they are */
     @Synchronized
     fun importAll(context: Context, values: Map<String, String>) {
         for (place in TITLE_PLACES + COMPUTER) {

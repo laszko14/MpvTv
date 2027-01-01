@@ -546,12 +546,45 @@
 
     <!-- Videos from cda.pl -->
     <string name="cda_title" translatable="false">CDA</string>
+    <string name="vider_title" translatable="false">Vider</string>
+    <string name="vider_movies">Movies from Vider</string>
+    <string name="vider_series">Series from Vider</string>
+    <string name="vider_shared">My Vider links</string>
+    <string name="vider_folders">Folders and links</string>
+    <string name="vider_sync">Update Vider</string>
+    <string name="vider_connecting">Connecting to Vider…</string>
+    <string name="vider_no_changes">Nothing has changed on Vider.</string>
+    <string name="vider_done">List from Vider updated. New: %1$d, removed: %2$d</string>
+    <string name="vider_no_list">Add a link to a folder or video from vider.info, or to everything a person has there. No account is needed.</string>
+    <string name="vider_share_link_hint">vider.info/dir/+abcde</string>
+    <string name="vider_rename_reset">Name from Vider</string>
+    <string name="vider_error_play">This video couldn’t be played. It may not be on Vider anymore, or there is no connection.</string>
+    <string name="vider_video_error">This video couldn’t be added. It may be gone, or Vider doesn’t answer. Try again in a moment.</string>
+    <string name="vider_error_missing">Vider says that there is no such folder. Check the link and try again in a moment, this site sometimes says so by mistake.</string>
+    <string name="vider_error_connection">No connection to Vider, or the site answers with errors. Try again later. The old list stays.</string>
+    <string name="vider_error_empty">There are no videos in this folder.</string>
+    <string name="video_sync_cancel">Stop the update</string>
+    <string name="shown_list">List</string>
+    <string name="shown_list_name">List: %1$s</string>
+    <string name="shown_list_title">Which list to show</string>
+    <string name="shown_list_all">All lists</string>
+    <string name="shown_list_choose">Choose another list</string>
+    <string name="shown_list_empty">There is nothing of this kind in the chosen list.</string>
+    <string name="shown_list_search">Search in: %1$s</string>
+    <string name="main_files_summary">Play a file from this device</string>
+    <string name="cda_sync_pages">Reading the list: page %1$d of %2$d, videos: %3$d</string>
+    <string name="cda_sync_stopped">Reading the list was stopped, because the screen was left. Start it again and stay on this screen.</string>
+    <string name="cda_share_series">This is a series: put all of it in Series, under the name of the folder</string>
+    <string name="cda_share_series_on">Show as a series</string>
+    <string name="cda_share_series_off">Not a series, recognize by titles</string>
+    <string name="cda_share_series_on_done">Everything from this folder is in Series now</string>
+    <string name="cda_share_series_off_done">The titles say again what is a movie and what is a series</string>
     <string name="cda_no_list">Your folders from CDA will be here. Log in to your account, or choose the .m3u8 file with the list of videos that was made on the phone. It has to contain the addresses of the pages, not the temporary links to files.</string>
     <string name="cda_shared">My CDA links</string>
     <string name="cda_own_list">My videos</string>
     <string name="cda_own_account">My account: %1$s</string>
     <string name="cda_share_count">Videos: %1$d</string>
-    <string name="cda_share_remove_message">Its movies and series (%1$d videos) will no longer be shown in the app. Nothing is deleted on CDA.</string>
+    <string name="cda_share_remove_message">Its movies and series (%1$d videos) will no longer be shown in the app. Nothing is deleted on %2$s.</string>
     <string name="cda_videos">Single videos</string>
     <string name="cda_video">Single video</string>
     <string name="cda_video_loading">Reading the page of the video…</string>
@@ -559,15 +592,15 @@
     <string name="cda_video_known">Already added: %1$s</string>
     <string name="cda_video_error">This video couldn’t be added. It may be gone, private or paid (CDA Premium).</string>
     <string name="cda_video_remove">Remove</string>
-    <string name="cda_video_remove_message">The video will no longer be shown in the app. Nothing is deleted on CDA.</string>
+    <string name="cda_video_remove_message">The video will no longer be shown in the app. Nothing is deleted on %1$s.</string>
     <string name="cda_video_add">Add</string>
     <string name="cda_share_choose">Choose what to get</string>
     <string name="cda_share_count_chosen">Chosen videos: %1$d</string>
     <string name="cda_choice_folder">Whole folder: %1$s (%2$d)</string>
     <string name="cda_choice_summary">Only the checked ones will be added. Chosen: %1$d of %2$d</string>
     <string name="cda_choice_empty">Check at least one video</string>
-    <string name="cda_choice_saved">Chosen videos: %1$d. They are in CDA.</string>
-    <string name="cda_choice_order_site">As on CDA</string>
+    <string name="cda_choice_saved">Chosen videos: %1$d. They are in %2$s.</string>
+    <string name="cda_choice_order_site">As in the link</string>
     <string name="cda_choice_order_folders">By name, in folders</string>
     <string name="cda_choice_order_names">By name</string>
     <string name="cda_share_add">Add a folder or video from a link</string>
@@ -617,7 +650,7 @@
     <string name="cda_login">Log in to CDA</string>
     <string name="cda_sync">Update CDA</string>
     <string name="cda_sync_connecting">Connecting to CDA…</string>
-    <string name="cda_sync_folders">Updating the list: %1$d of %2$d folders</string>
+    <string name="cda_sync_folders">Updating the list: %1$d of %2$d folders, videos: %3$d</string>
     <string name="cda_sync_done">List from CDA updated. New: %1$d, removed: %2$d</string>
     <string name="cda_sync_no_changes">Nothing has changed on CDA.</string>
     <string name="cda_sync_show">Show CDA page</string>
@@ -650,7 +683,7 @@
     <string name="assistant_button_no_connection">The assistant button doesn’t work, USB debugging is off</string>
 
     <string name="sync_title">Synchronization</string>
-    <string name="sync_summary">The same progress, My List, folders, channels and CDA videos on the TV and phone</string>
+    <string name="sync_summary">The same progress, My List, folders, channels and CDA and Vider videos on the TV and phone</string>
     <string name="sync_sign_in">Sign in</string>
     <string name="sync_sign_in_summary">If you already have an account on another device</string>
     <string name="sync_sign_up">Create account</string>

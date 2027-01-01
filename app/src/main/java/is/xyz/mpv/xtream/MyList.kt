@@ -125,7 +125,7 @@ object MyList {
         for (source in TitleSource.entries) {
             for (kind in XtreamKind.entries) {
                 for (item in list(context, source, kind)) {
-                    val cover = item.cover?.takeIf { source == TitleSource.CDA || login.none(it::contains) }
+                    val cover = item.cover?.takeIf { source.site != null || login.none(it::contains) }
                     values[getTimeKey(item)] = JSONArray().put(item.name).put(cover.orEmpty()).put(item.extension)
                         .put(item.year).put(item.added).put(item.genres).put(item.tmdbId).put(item.otherName)
                         .toString() + ";" + getTime(times, item)

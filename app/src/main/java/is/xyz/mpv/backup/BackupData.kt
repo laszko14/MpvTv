@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import `is`.xyz.mpv.SecretStore
+import `is`.xyz.mpv.cda.ViderList
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.sync.ProgressSync
@@ -47,10 +48,12 @@ object BackupData {
         "cda" to "password",
         "cda_library" to null,
         "cda_shared" to "passwords",
+        "vider" to null,
+        "vider_library" to null,
     )
 
     /** Those that older backups don't have */
-    private val NEW_PREFS = setOf("cda", "cda_library", "cda_shared")
+    private val NEW_PREFS = setOf("cda", "cda_library", "cda_shared", "vider", "vider_library")
 
     private val CONFIG_FILES = listOf("mpv.conf", "input.conf")
 
@@ -105,7 +108,7 @@ object BackupData {
                 throw IOException("unknown format")
             val allPrefs = json.getJSONObject("prefs")
             prefs = PREFS.mapValues { (name, secret) ->
-                // backups from before 0.21, 0.22 and 0.40 don't have these
+                // backups from before 0.21, 0.22, 0.40 and 0.41 don't have these
                 val values = if (name in NEW_PREFS && !allPrefs.has(name)) JSONObject()
                     else allPrefs.getJSONObject(name)
                 values.keys().asSequence().associateWith { key ->
@@ -153,6 +156,7 @@ object BackupData {
         forgetChannels(context)
         MyList.reload()
         CdaList.reload()
+        ViderList.reload()
         XtreamClient.clearCache()
         XtreamItemCache.clear(context)
         SmbAccountStore.applyAll(context)

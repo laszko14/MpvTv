@@ -44,18 +44,14 @@ class HiddenTitlesActivity : AppCompatActivity() {
         titleAdapter = FolderAdapter(::changeName) { title ->
             setChecked(if (title.id in checked) checked - title.id else checked + title.id)
         }
-        val isMovies = kind == XtreamKind.MOVIES
         with (binding) {
-            title.setText(when (source) {
-                TitleSource.CDA -> if (isMovies) R.string.cda_movies else R.string.cda_series
-                TitleSource.ACCOUNT -> if (isMovies) R.string.xtream_movies else R.string.xtream_series
-            })
+            title.setText(source.getTitle(kind))
             list.layoutManager = FocusGridLayoutManager(this@HiddenTitlesActivity, TITLES_PER_ROW,
                 minWidth = PhoneLook.getItemWidth(this@HiddenTitlesActivity, R.dimen.phone_row_width))
             list.setHasFixedSize(true)
             list.adapter = titleAdapter
             // providers have thousands of titles, nobody wants to hide them all by mistake
-            allBtn.isVisible = source == TitleSource.CDA
+            allBtn.isVisible = source.site != null
             doneBtn.isSelected = true
             doneBtn.setOnClickListener { finish() }
             allBtn.setOnClickListener {

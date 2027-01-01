@@ -1,5 +1,6 @@
 package `is`.xyz.mpv
 
+import `is`.xyz.mpv.cda.VideoSite
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.look.SectionSwitch
@@ -13,7 +14,6 @@ import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import `is`.xyz.mpv.tv.TvFragment
 import `is`.xyz.mpv.cda.CdaFragment
-import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.xtream.FavoritesFragment
 import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.XtreamKind
@@ -51,6 +51,7 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         get() = childFragmentManager.findFragmentById(R.id.smbContainer) as SmbHomeFragment
 
     private lateinit var filePickerLauncher: ActivityResultLauncher<Intent>
+    private lateinit var settingsLauncher: ActivityResultLauncher<Intent>
     private lateinit var playerLauncher: ActivityResultLauncher<Intent>
 
     private var returningFromPlayer = false
@@ -123,6 +124,10 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
                 }
             }
         }
+        settingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (it.data?.getBooleanExtra(PreferenceActivity.EXTRA_OPEN_FILES, false) == true)
+                openPicker("file")
+        }
         playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             // we don't care about the result but remember that we've been here
             returningFromPlayer = true
@@ -191,7 +196,7 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
 
     override fun openSettings() {
         openedOwnScreen = true
-        startActivity(Intent(context, PreferenceActivity::class.java))
+        settingsLauncher.launch(Intent(context, PreferenceActivity::class.java))
     }
 
     /** On a phone each section has a header, which shows what is next to it in the menu. */
@@ -235,24 +240,27 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
             }
             MainSection.CLOUD -> openCloud()
             MainSection.TV -> openTv()
-            MainSection.CDA -> openCda()
-            MainSection.MOVIES, MainSection.SERIES, MainSection.CDA_MOVIES, MainSection.CDA_SERIES ->
+            MainSection.CDA -> openVideoFolders(VideoSite.CDA)
+            MainSection.VIDER -> openVideoFolders(VideoSite.VIDER)
+            MainSection.MOVIES, MainSection.SERIES, MainSection.CDA_MOVIES, MainSection.CDA_SERIES,
+            MainSection.VIDER_MOVIES, MainSection.VIDER_SERIES ->
                 openLibrary(section)
         }
     }
 
-    override fun onGroupClick(group: MenuGroup) {
-        if (group == MenuGroup.FILES)
-            openPicker("file")
-        else
-            onSectionClick(MainSection.entries.first { it.group == group })
-    }
+    override fun onGroupClick(group: MenuGroup) =
+        onSectionClick(MainSection.entries.first { it.group == group })
 
     override fun onUnfold(group: MenuGroup): Boolean {
         // the list has to be chosen first
-        if (group != MenuGroup.CDA || CdaList.getSource(requireContext()) != null)
+        val site = when (group) {
+            MenuGroup.CDA -> VideoSite.CDA
+            MenuGroup.VIDER -> VideoSite.VIDER
+            else -> return false
+        }
+        if (site.list.getSource(requireContext()) != null)
             return false
-        openCda()
+        openVideoFolders(site)
         return true
     }
 
@@ -280,10 +288,14 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         tv?.setActive(new == MainSection.TV)
     }
 
-    /** @param new one of the four with movies or series */
+    /** @param new one of those with movies or series */
     private fun openLibrary(new: MainSection) {
-        val source = if (new in CDA_SECTIONS) TitleSource.CDA else TitleSource.ACCOUNT
-        val kind = if (new == MainSection.MOVIES || new == MainSection.CDA_MOVIES) XtreamKind.MOVIES else XtreamKind.SERIES
+        val source = when (new.group) {
+            MenuGroup.CDA -> TitleSource.CDA
+            MenuGroup.VIDER -> TitleSource.VIDER
+            else -> TitleSource.ACCOUNT
+        }
+        val kind = if (new in MOVIE_SECTIONS) XtreamKind.MOVIES else XtreamKind.SERIES
         showSection(new)
         val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? XtreamLibraryFragment
         if (current != null && current.kind == kind && current.source == source) {
@@ -336,15 +348,15 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         }
     }
 
-    private fun openCda() {
-        showSection(MainSection.CDA)
+    private fun openVideoFolders(site: VideoSite) {
+        showSection(if (site == VideoSite.CDA) MainSection.CDA else MainSection.VIDER)
         val current = childFragmentManager.findFragmentById(R.id.libraryContainer) as? CdaFragment
-        if (current != null) {
+        if (current != null && current.site == site) {
             current.takeFocus()
             return
         }
         childFragmentManager.beginTransaction()
-            .replace(R.id.libraryContainer, CdaFragment())
+            .replace(R.id.libraryContainer, CdaFragment.newInstance(site))
             .commitNow()
     }
 
@@ -404,10 +416,10 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
 
     override fun openXtreamLogin() = openLibrary(MainSection.MOVIES)
 
-    override fun openCdaFolders() {
+    override fun openFolders(site: VideoSite) {
         // what has the focus is about to disappear
         menu.focusSection()
-        openCda()
+        openVideoFolders(site)
     }
 
     /** Called when the back key is held. */
@@ -580,7 +592,7 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         /** Shown when the app is opened, the back key leads there from the others */
         private val START = MainSection.RECENT
 
-        private val CDA_SECTIONS = setOf(MainSection.CDA, MainSection.CDA_MOVIES, MainSection.CDA_SERIES)
+        private val MOVIE_SECTIONS = setOf(MainSection.MOVIES, MainSection.CDA_MOVIES, MainSection.VIDER_MOVIES)
 
         // list of debug or testing activities that can be launched
         private val DEBUG_ACTIVITIES = arrayOf(

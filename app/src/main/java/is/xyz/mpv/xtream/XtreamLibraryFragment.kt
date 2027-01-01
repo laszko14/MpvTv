@@ -30,6 +30,9 @@ import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.cda.CdaShare
 import `is`.xyz.mpv.cda.CdaShareDialog
 import `is`.xyz.mpv.cda.CdaSync
+import `is`.xyz.mpv.cda.ShownLists
+import `is`.xyz.mpv.cda.VideoSite
+import `is`.xyz.mpv.cda.ViderSync
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
@@ -47,7 +50,7 @@ class XtreamLibraryFragment : Fragment() {
         /** Whether the focus may be moved here, that is the user isn't doing something else */
         fun canTakeFocus(): Boolean
         /** Shows the folders of CDA, where the list can also be chosen. */
-        fun openCdaFolders()
+        fun openFolders(site: VideoSite)
         /** Opens the settings of the app. */
         fun openSettings()
     }
@@ -87,7 +90,9 @@ class XtreamLibraryFragment : Fragment() {
     val kind by lazy { XtreamKind.valueOf(requireArguments().getString("kind")!!) }
     val source by lazy { TitleSource.valueOf(requireArguments().getString("source")!!) }
     private val place by lazy { TitlePlace(source, kind) }
-    private val isCda get() = source == TitleSource.CDA
+    /** Where the videos are, null for the account */
+    private val site get() = source.site
+    private val isCda get() = site != null
     private val isPhone by lazy { PhoneLook.isActive(requireContext()) }
     private lateinit var tabAdapter: ChipAdapter
     private lateinit var folderAdapter: ChipAdapter
@@ -104,6 +109,8 @@ class XtreamLibraryFragment : Fragment() {
     private var library: XtreamLibrary? = null
     /** What the library was made of, see [showCdaSync] */
     private var cdaFolders: List<CdaFolder>? = null
+    /** The only list that is shown, see [ShownLists.get] */
+    private var shownList: String? = null
     private var tabs = listOf<Tab>(Tab.Start)
     /** Those in the row below the others */
     private var folderTabs = emptyList<Tab>()
@@ -163,11 +170,7 @@ class XtreamLibraryFragment : Fragment() {
         folderVideos = FolderVideos(this, setOf(SmbComputer.HOME), ::updateItems, ::showPosition)
         shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl, isNew)
         with (binding) {
-            title.setText(when {
-                isCda -> if (kind == XtreamKind.MOVIES) R.string.cda_movies else R.string.cda_series
-                kind == XtreamKind.MOVIES -> R.string.xtream_movies
-                else -> R.string.xtream_series
-            })
+            title.setText(source.getTitle(kind))
             // in the new look the buttons are next to them
             tabList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL,
                 stopAtEnd = !isNew)
@@ -189,12 +192,14 @@ class XtreamLibraryFragment : Fragment() {
             }
             searchBtn.setOnClickListener { startScreen(XtreamSearchActivity.createIntent(requireContext(), source)) }
             sortBtn.setOnClickListener { showSortDialog() }
+            listBtn.setOnClickListener { chooseList() }
             moreBtn.setOnClickListener { showMenu() }
             retryBtn.setOnClickListener {
                 when {
+                    shownList != null && this@XtreamLibraryFragment.library?.items?.isEmpty() == true -> chooseList()
                     isAllHidden() -> chooseTitles()
                     // there is nothing on the list
-                    isCda && this@XtreamLibraryFragment.library != null -> host.openCdaFolders()
+                    isCda && this@XtreamLibraryFragment.library != null -> host.openFolders(site!!)
                     !isCda && folders.isNullOrEmpty() -> chooseFolders()
                     else -> loadLibrary()
                 }
@@ -241,9 +246,9 @@ class XtreamLibraryFragment : Fragment() {
         refreshOutdated()
         handler.post(updateRunnable)
         ProgressSync.addListener(onSynced)
-        if (isCda) {
-            CdaSync.onChange = ::showCdaSync
-            CdaSync.onOpenScreen = host::onOpenScreen
+        site?.let {
+            it.sync.onChange = ::showCdaSync
+            it.sync.onOpenScreen = host::onOpenScreen
             showCdaSync()
         }
         // titles can also be hidden and renamed on other screens
@@ -262,9 +267,9 @@ class XtreamLibraryFragment : Fragment() {
     override fun onPause() {
         handler.removeCallbacks(updateRunnable)
         ProgressSync.removeListener(onSynced)
-        if (isCda) {
-            CdaSync.onChange = null
-            CdaSync.onOpenScreen = null
+        site?.let {
+            it.sync.onChange = null
+            it.sync.onOpenScreen = null
         }
         super.onPause()
     }
@@ -417,18 +422,43 @@ class XtreamLibraryFragment : Fragment() {
         }
     }
 
+    private fun showViderMenu() {
+        val context = requireContext()
+        val activity = requireActivity() as AppCompatActivity
+        val actions = mutableListOf<Pair<Int, () -> Unit>>()
+        if (ViderSync.isRunning)
+            actions.add(R.string.video_sync_cancel to ViderSync::cancel)
+        else if (CdaShare.listComplete(context, VideoSite.VIDER).isNotEmpty())
+            actions.add(R.string.vider_sync to { ViderSync.start(activity) })
+        actions.add(R.string.vider_shared to { CdaShareDialog.show(activity, VideoSite.VIDER) })
+        if (hasTitles())
+            actions.add(R.string.user_folder_new to { createFolder() })
+        actions.add(R.string.cda_choose_titles to ::chooseTitles)
+        actions.add(R.string.vider_folders to { host.openFolders(VideoSite.VIDER) })
+        if (isPhone)
+            actions.add(R.string.action_settings to host::openSettings)
+        showActions(null, actions)
+    }
+
+    /** Lets the user see only what is from one link. */
+    private fun chooseList() {
+        ShownLists.showDialog(requireContext(), site ?: return, ::loadLibrary)
+    }
+
     private fun showCdaMenu() {
         val context = requireContext()
         val hasAccount = CdaAccountStore.exists(context)
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
-        if (hasAccount)
+        if (CdaSync.isRunning)
+            actions.add(R.string.video_sync_cancel to CdaSync::cancel)
+        else if (hasAccount)
             actions.add(R.string.cda_sync to { CdaSync.start(requireActivity() as AppCompatActivity) })
         else if (CdaList.getFile(context) != null)
             actions.add(R.string.cda_refresh to { loadLibrary(refresh = true) })
         else if (CdaShare.listComplete(context).isNotEmpty())
             actions.add(R.string.cda_refresh to { CdaSync.start(requireActivity() as AppCompatActivity) })
         actions.add(R.string.cda_shared to {
-            CdaShareDialog.show(requireActivity() as AppCompatActivity)
+            CdaShareDialog.show(requireActivity() as AppCompatActivity, VideoSite.CDA)
         })
         actions.add((if (hasAccount) R.string.cda_account else R.string.cda_login) to {
             CdaAccountDialog.show(context) {
@@ -438,7 +468,7 @@ class XtreamLibraryFragment : Fragment() {
         if (hasTitles())
             actions.add(R.string.user_folder_new to { createFolder() })
         actions.add(R.string.cda_choose_titles to ::chooseTitles)
-        actions.add(R.string.cda_folders to { host.openCdaFolders() })
+        actions.add(R.string.cda_folders to { host.openFolders(VideoSite.CDA) })
         if (isPhone)
             actions.add(R.string.action_settings to host::openSettings)
         showActions(null, actions)
@@ -462,10 +492,11 @@ class XtreamLibraryFragment : Fragment() {
 
     /** Shows how the update is going and what it has changed. */
     private fun showCdaSync() {
+        val site = site ?: return
         updateSummary()
         // still loading
         val old = cdaFolders ?: return
-        val current = CdaList.load(requireContext())
+        val current = site.list.load(requireContext())
         if (current === old)
             return
         cdaFolders = current
@@ -477,9 +508,10 @@ class XtreamLibraryFragment : Fragment() {
     }
 
     private fun showMenu() {
-        if (isCda) {
-            showCdaMenu()
-            return
+        when (site) {
+            VideoSite.CDA -> return showCdaMenu()
+            VideoSite.VIDER -> return showViderMenu()
+            null -> {}
         }
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
         if (hasTitles())
@@ -557,8 +589,9 @@ class XtreamLibraryFragment : Fragment() {
     private fun chooseFolders() = startScreen(XtreamFoldersActivity.createIntent(requireContext(), kind))
 
     private fun updateFolders() {
-        if (isCda) {
-            if (library == null)
+        site?.let {
+            // another one can have been chosen where the folders are
+            if (library == null || shownList != ShownLists.get(requireContext(), it))
                 loadLibrary()
             return
         }
@@ -589,13 +622,17 @@ class XtreamLibraryFragment : Fragment() {
         showState(State.LOADING)
         updateSummary()
         cdaFolders = null
+        val videos = site?.list
         loader.load({
-            val list = if (isCda && !refresh) CdaList.load(context) else null
-            val new = XtreamLibrary.load(context, source, kind, refresh)
-            new to if (isCda) list ?: CdaList.load(context) else null
+            val list = if (refresh) null else videos?.load(context)
+            val shown = site?.let { ShownLists.get(context, it) }
+            Triple(XtreamLibrary.load(context, source, kind, refresh, shown), list ?: videos?.load(context), shown)
         }) { result ->
-            result.onSuccess { (new, folders) ->
+            result.onSuccess { (new, folders, shown) ->
                 library = new
+                shownList = shown
+                if (isCda && new.folders.none { it.id == filter.folder })
+                    filter = filter.copy(folder = null)
                 cdaFolders = folders
                 // it can have changed again by now
                 handler.post {
@@ -609,10 +646,13 @@ class XtreamLibraryFragment : Fragment() {
                 if (new.items.isEmpty()) {
                     hideTabs()
                     coverAdapter.set(emptyList())
-                    if (isAllHidden())
+                    if (shown != null)
+                        showMessage(getString(R.string.shown_list_empty), R.string.shown_list_choose)
+                    else if (isAllHidden())
                         showMessage(getString(R.string.cda_all_hidden), R.string.cda_choose_titles)
                     else if (isCda)
-                        showMessage(getString(R.string.cda_no_titles), R.string.cda_folders)
+                        showMessage(getString(if (site == VideoSite.CDA) R.string.cda_no_titles else R.string.vider_no_list),
+                            if (site == VideoSite.CDA) R.string.cda_folders else R.string.vider_folders)
                     else
                         showMessage(getString(R.string.xtream_empty_folder))
                     return@onSuccess
@@ -652,10 +692,13 @@ class XtreamLibraryFragment : Fragment() {
     private fun refreshLibrary(readAgain: Boolean, updateTab: Boolean = false) {
         val context = requireContext().applicationContext
         refreshing = true
-        refresher.load({ XtreamLibrary.load(context, source, kind, readAgain) }) { result ->
+        refresher.load({
+            val shown = site?.let { ShownLists.get(context, it) }
+            XtreamLibrary.load(context, source, kind, readAgain, shown) to shown
+        }) { result ->
             refreshing = false
             // if it fails the old list is still good, the next try is when this is opened again
-            val new = result.getOrNull() ?: return@load
+            val (new, shown) = result.getOrNull() ?: return@load
             // this can have replaced a refresh that was meant to do it
             val updateAll = updateTab || new.changes != library?.changes
             if (new.items.isEmpty()) {
@@ -665,6 +708,7 @@ class XtreamLibraryFragment : Fragment() {
                 return@load
             }
             library = new
+            shownList = shown
             if (isCda && new.folders.none { it.id == filter.folder })
                 filter = filter.copy(folder = null)
             TitleIndexer.start(context, new.items)
@@ -902,7 +946,10 @@ class XtreamLibraryFragment : Fragment() {
     private fun updateSummary() {
         val name = if (tab == Tab.Start) null else getName(tab)
         val progress = TitleIndexer.progress
-        val sync = if (isCda) CdaSync.status else null
+        val sync = site?.sync?.status
+        val list = site?.let { ShownLists.getName(requireContext(), it) }
+        /** The name of a tab, after that of the only list that is shown */
+        fun addList(text: String) = if (list == null) text else "$list · $text"
         with (binding) {
             summary.text = when {
                 sync != null -> sync
@@ -911,9 +958,9 @@ class XtreamLibraryFragment : Fragment() {
                 progress != null -> getString(R.string.library_indexing, progress.first, progress.second)
                 TitleIndexer.isRunning -> getString(R.string.library_ratings)
                 // the count is part of the position
-                name != null && position.isVisible -> name
-                name != null -> getString(R.string.library_count, name, getCoverCount())
-                else -> ""
+                name != null && position.isVisible -> addList(name)
+                name != null -> getString(R.string.library_count, addList(name), getCoverCount())
+                else -> list.orEmpty()
             }
             // otherwise it always takes the same space
             if (isPhone) {
@@ -921,6 +968,8 @@ class XtreamLibraryFragment : Fragment() {
                 postScrollPosition()
             }
             sortBtn.isSelected = filter != TitleFilter()
+            listBtn.isVisible = site?.let { ShownLists.hasSeveral(requireContext(), it) } == true
+            listBtn.isSelected = list != null
         }
     }
 
