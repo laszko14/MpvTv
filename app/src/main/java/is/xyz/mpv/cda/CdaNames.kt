@@ -2,6 +2,7 @@ package `is`.xyz.mpv.cda
 
 import android.content.Context
 import androidx.core.content.edit
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamKind
@@ -64,6 +65,7 @@ object CdaNames {
      * @param original the title as [CdaCatalog] has it
      * @param new made with [rename], or the original to forget the name
      */
+    @Synchronized
     fun save(context: Context, original: XtreamItem, new: XtreamItem) {
         val catalog = CdaCatalog.load(context)
         val others = load(context, original.kind).filterNot {
@@ -73,12 +75,50 @@ object CdaNames {
         }
         val names = if (new == original) others else
             others + Name(original.id, original.key, new.searchName.ifEmpty { new.name }, new.name, new.year)
+        save(context, original.kind, names)
+        ProgressSync.onChanged(context)
+    }
+
+    private fun save(context: Context, kind: XtreamKind, names: List<Name>) {
         val array = JSONArray()
         for (name in names)
             array.put(JSONObject().put("id", name.id).put("key", name.key).put("search", name.search)
                 .put("name", name.name).put("year", name.year))
-        prefs(context).edit { putString(getKey(original.kind), array.toString()) }
+        prefs(context).edit { putString(getKey(kind), array.toString()) }
     }
+
+    /** For [ProgressSync], by kind and ID */
+    fun exportAll(context: Context): Map<String, String> {
+        val values = HashMap<String, String>()
+        for (kind in XtreamKind.entries) {
+            for (name in load(context, kind))
+                values["$kind:${name.id}"] =
+                    JSONArray().put(name.key).put(name.search).put(name.name).put(name.year).toString()
+        }
+        return values
+    }
+
+    /** Opposite of [exportAll] for some names, "null" stands for those that were taken back */
+    @Synchronized
+    fun importAll(context: Context, values: Map<String, String>) {
+        for (kind in XtreamKind.entries) {
+            val changed = values.filterKeys { it.startsWith("$kind:") }.mapKeys { it.key.substringAfter(':') }
+            if (changed.isEmpty())
+                continue
+            val new = changed.mapNotNull { (id, value) ->
+                try {
+                    if (value == "null") null else
+                        with (JSONArray(value)) { Name(id, getString(0), getString(1), getString(2), getInt(3)) }
+                } catch (_: JSONException) {
+                    null
+                }
+            }
+            save(context, kind, load(context, kind).filter { it.id !in changed } + new)
+        }
+    }
+
+    @Synchronized
+    fun clear(context: Context) = prefs(context).edit { XtreamKind.entries.forEach { remove(getKey(it)) } }
 
     private fun getKey(kind: XtreamKind) = "names_$kind"
 

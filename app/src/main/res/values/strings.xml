@@ -594,7 +594,7 @@
     <string name="assistant_button_no_connection">The assistant button doesn’t work, USB debugging is off</string>
 
     <string name="sync_title">Synchronization</string>
-    <string name="sync_summary">The same progress and \"Continue watching\" on the TV and phone</string>
+    <string name="sync_summary">The same progress, folders and order of channels on the TV and phone</string>
     <string name="sync_sign_in">Sign in</string>
     <string name="sync_sign_in_summary">If you already have an account on another device</string>
     <string name="sync_sign_up">Create account</string>
@@ -620,7 +620,7 @@
     <string name="sync_error_connect">No connection to the server.</string>
     <string name="sync_error_server">The server has refused this (%s).</string>
     <string name="sync_other_title">Another user</string>
-    <string name="sync_other_message">What was watched on this device belongs to the user \"%1$s\". What should happen to it?\n\nReplace: this device will only show what \"%2$s\" has watched.\nAdd: it\'s added to the account \"%2$s\".</string>
+    <string name="sync_other_message">What was watched on this device, the folders, names of CDA titles and the order of channels belong to the user \"%1$s\". What should happen to it?\n\nReplace: this device will only have what belongs to \"%2$s\".\nAdd: it\'s added to the account \"%2$s\".</string>
     <string name="sync_other_replace">Replace</string>
     <string name="sync_other_keep">Add</string>
 

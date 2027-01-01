@@ -17,7 +17,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * Keeps what was watched the same on all devices where the user has signed in.
+ * Keeps what was watched, and the rest of [SyncData], the same on all devices where the user has signed in.
  *
  * The last state that this device and the server had in common is remembered. What differs from it was
  * changed here, so nothing needs to be told about changes. If both sides have changed the same thing,
@@ -31,6 +31,7 @@ object ProgressSync {
     private const val BASE_NAME = "sync_base"
     /** In [BASE_NAME], together with the items because they belong together */
     private const val CURSOR = "cursor"
+    private const val FORMAT = "format"
     // changes on the server that are made at the same time could become visible in another order
     private const val OVERLAP = 10_000L
     private const val BATCH = 400
@@ -221,30 +222,34 @@ object ProgressSync {
 
     private fun exchange(context: Context, session: SyncClient.Session) {
         val base = base(context)
-        val cursor = base.getLong(CURSOR, 0)
+        val cursor = if (base.getInt(FORMAT, 0) == SyncData.FORMAT) base.getLong(CURSOR, 0) else 0
         val remote = SyncClient.load(session, (cursor - OVERLAP).coerceAtLeast(0))
             .filter { SyncData.isKnown(it.key, it.value) }
 
         val known = HashMap<String, String>()
         for ((key, value) in base.all)
             (value as? String)?.let { known[key] = it }
+        // these are read from what is known already, as if they were new
+        val needed = SyncData.findNeeded(context, known + remote.associate { it.key to it.value })
+            .mapNotNull { key -> known.remove(key)?.let { key to it } }.toMap()
+        val news = needed + remote.associate { it.key to it.value }
 
         // nothing may be saved by others between comparing and replacing it
         val local = synchronized(WatchProgress) {
             synchronized(XtreamAccountStore) {
                 val items = SyncData.load(context)
                 val accepted = HashMap<String, String>()
-                for (item in remote) {
-                    val old = known[item.key]
-                    if (item.value == old)
+                for ((key, value) in news) {
+                    val old = known[key]
+                    if (value == old)
                         continue
-                    val mine = items[item.key] ?: SyncData.getRemoved(item.key)
-                    if (mine != item.value && !isNewer(mine, old, item.value))
-                        accepted[item.key] = item.value
+                    val mine = items[key] ?: SyncData.getRemoved(key)
+                    if (mine != value && !isNewer(mine, old, value))
+                        accepted[key] = value
                 }
                 if (accepted.isNotEmpty())
                     SyncData.save(context, accepted)
-                remote.forEach { known[it.key] = it.value }
+                known += news
                 if (accepted.isNotEmpty())
                     handler.post { listeners.forEach { it() } }
                 items + accepted
@@ -253,6 +258,7 @@ object ProgressSync {
         // needed even if sending fails now, or what was accepted would look like changes from here
         base.edit {
             remote.forEach { putString(it.key, it.value) }
+            putInt(FORMAT, SyncData.FORMAT)
             putLong(CURSOR, maxOf(cursor, remote.maxOfOrNull { it.changed } ?: 0))
         }
 

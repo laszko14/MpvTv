@@ -28,6 +28,24 @@ internal object TvOrder {
     }
 
     /**
+     * @param order new keys of channels
+     * @param old can have channels that this device doesn't show, those of groups that were only chosen elsewhere
+     * @return the new order with them, each comes after the one that it followed
+     */
+    fun addMissing(order: List<String>, old: List<String>): List<String> {
+        val known = order.toHashSet()
+        val followers = HashMap<String?, MutableList<String>>()
+        var last: String? = null
+        for (key in old) {
+            if (key in known)
+                last = key
+            else
+                followers.getOrPut(last) { mutableListOf() }.add(key)
+        }
+        return followers[null].orEmpty() + order.flatMap { listOf(it) + followers[it].orEmpty() }
+    }
+
+    /**
      * Applies a new order of some channels to all of them.
      * @param part takes the places that its members have in [all] now
      */
