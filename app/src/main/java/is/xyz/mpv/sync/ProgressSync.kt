@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.core.content.edit
 import `is`.xyz.mpv.SecretStore
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.xtream.TitleIndexer
 import `is`.xyz.mpv.xtream.XtreamAccountStore
 import java.io.IOException
 import java.security.MessageDigest
@@ -117,7 +118,9 @@ object ProgressSync {
         // what is changed from now on needs another run
         synchronized(executor) { pending = null }
         try {
-            run(context)
+            // there is a connection again
+            if (run(context) == Status.OK && isOpen && TitleIndexer.hasFailed)
+                NewTitles.start(context)
         } catch (e: RuntimeException) {
             Log.e(TAG, "sync failed", e)
         }

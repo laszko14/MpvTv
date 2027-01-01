@@ -561,6 +561,16 @@
     <string name="vider_code_enter">Wpisz kod z obrazka</string>
     <string name="vider_error_connection">Nie ma połączenia z Vider albo strona odpowiada błędami. Spróbuj później. Stary spis zostaje.</string>
     <string name="vider_error_empty">W tym folderze nie ma żadnych wideo.</string>
+    <string name="vider_account">Konto Vider</string>
+    <string name="vider_account_summary">Login i hasło z vider.info, żeby rzadziej prosił o kod z obrazka</string>
+    <string name="vider_account_user_hint">Login albo e-mail</string>
+    <string name="vider_account_message">Konto nie jest wymagane. Z nim Vider może rzadziej prosić o kod z obrazka.</string>
+    <string name="vider_account_log_in">Zaloguj</string>
+    <string name="vider_account_logging_in">Loguję do Vider…</string>
+    <string name="vider_account_done">Zalogowano do Vider. Konto jest zapisane.</string>
+    <string name="vider_account_wrong">Vider nie przyjął tego loginu albo hasła.</string>
+    <string name="vider_account_failed">Nie udało się zalogować, Vider nie odpowiada tak, jak powinien. Spróbuj za chwilę.</string>
+    <string name="vider_account_code">Vider chce kodu z obrazka, zanim pozwoli się zalogować.</string>
     <string name="video_sync_cancel">Przerwij aktualizację</string>
     <string name="shown_list">Lista</string>
     <string name="shown_list_name">Lista: %1$s</string>
@@ -727,4 +737,16 @@
     <string name="tv_next_channel">Następny kanał</string>
     <string name="phone_list">+  Moja Lista</string>
     <string name="phone_listed">\u2713  Na Mojej Liście</string>
+    <string name="refresh">Odśwież</string>
+    <string name="refresh_summary">Pobiera wideo dodane przed chwilą na drugim urządzeniu, razem z okładkami i opisami</string>
+    <string name="refresh_lists">Szukam nowych wideo…</string>
+    <string name="refresh_details">Pobieram okładki i opisy: %1$d z %2$d</string>
+    <string name="refresh_hide">Dokończ w tle</string>
+    <string name="refresh_added">Nowe tytuły: %d</string>
+    <string name="refresh_nothing">Nie ma nowych wideo.</string>
+    <string name="refresh_found">Znalezione okładki i opisy: %1$d z %2$d</string>
+    <string name="refresh_failed">Części danych nie udało się pobrać. Sprawdź internet i spróbuj ponownie.</string>
+    <string name="refresh_signed_out">Żeby widzieć to, co dodasz na drugim urządzeniu, zaloguj się na obu: Ustawienia → Synchronizacja.</string>
+    <string name="refresh_offline">Nie udało się sprawdzić drugiego urządzenia. Sprawdź internet i spróbuj ponownie.</string>
+    <string name="refresh_expired">Żeby widzieć to, co dodasz na drugim urządzeniu, zaloguj się ponownie: Ustawienia → Synchronizacja.</string>
 </resources>

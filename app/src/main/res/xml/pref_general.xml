@@ -19,6 +19,12 @@
         android:summary="@string/cda_account_summary"
         android:title="@string/cda_account" />
 
+    <Preference
+        android:key="vider_account"
+        app:iconSpaceReserved="false"
+        android:summary="@string/vider_account_summary"
+        android:title="@string/vider_account" />
+
     <SwitchPreferenceCompat
         android:defaultValue="false"
         app:iconSpaceReserved="false"

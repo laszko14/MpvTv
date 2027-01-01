@@ -180,7 +180,12 @@ object CdaShareDialog {
 
     /** @param isAnswered whether the user has just entered a code for it */
     private fun loadVideo(activity: AppCompatActivity, url: CdaUrl, isAnswered: Boolean, onDone: (Result<CdaVideo>) -> Unit) {
-        XtreamLoader(activity).load({ url.site.getVideo(url) }) { result ->
+        val context = activity.applicationContext
+        XtreamLoader(activity).load({
+            if (url.site == VideoSite.VIDER)
+                ViderAccountStore.logIn(context)
+            url.site.getVideo(url)
+        }) { result ->
             val limit = result.exceptionOrNull() as? ViderClient.LimitException
             if (limit == null) {
                 onDone(result)

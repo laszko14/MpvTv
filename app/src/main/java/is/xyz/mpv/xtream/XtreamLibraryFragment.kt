@@ -32,6 +32,7 @@ import `is`.xyz.mpv.cda.CdaShareDialog
 import `is`.xyz.mpv.cda.CdaSync
 import `is`.xyz.mpv.cda.ShownLists
 import `is`.xyz.mpv.cda.VideoSite
+import `is`.xyz.mpv.cda.ViderAccountDialog
 import `is`.xyz.mpv.cda.ViderSync
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 import `is`.xyz.mpv.look.AppLook
@@ -399,6 +400,7 @@ class XtreamLibraryFragment : Fragment() {
         else if (CdaShare.listComplete(context, VideoSite.VIDER).isNotEmpty())
             actions.add(R.string.vider_sync to { ViderSync.start(activity) })
         actions.add(R.string.vider_shared to { CdaShareDialog.show(activity, VideoSite.VIDER) })
+        actions.add(R.string.vider_account to { ViderAccountDialog.show(activity) })
         if (hasTitles())
             actions.add(R.string.user_folder_new to { createFolder() })
         actions.add(R.string.cda_choose_titles to ::chooseTitles)

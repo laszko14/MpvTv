@@ -23,6 +23,7 @@ import com.google.android.material.color.DynamicColors
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.capture.AssistantButton
 import `is`.xyz.mpv.cda.CdaAccountDialog
+import `is`.xyz.mpv.cda.ViderAccountDialog
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbSettingsDialog
 
@@ -119,6 +120,10 @@ class PreferenceActivity : AppCompatActivity(),
     class SettingsFragment : PreferenceFragmentCompat() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.preferences_root, rootKey)
+            findPreference<Preference>("refresh")?.setOnPreferenceClickListener {
+                RefreshDialog.show(requireActivity() as AppCompatActivity)
+                true
+            }
             findPreference<Preference>("open_files")?.setOnPreferenceClickListener {
                 // the main screen has the picker and plays what was chosen
                 requireActivity().setResult(RESULT_OK, Intent().putExtra(EXTRA_OPEN_FILES, true))
@@ -140,6 +145,10 @@ class PreferenceActivity : AppCompatActivity(),
             }
             findPreference<Preference>("smb_cloud_settings")?.setOnPreferenceClickListener {
                 SmbSettingsDialog.show(requireContext(), SmbComputer.CLOUD)
+                true
+            }
+            findPreference<Preference>("vider_account")?.setOnPreferenceClickListener {
+                ViderAccountDialog.show(requireActivity() as AppCompatActivity)
                 true
             }
             findPreference<Preference>("cda_account")?.setOnPreferenceClickListener {
