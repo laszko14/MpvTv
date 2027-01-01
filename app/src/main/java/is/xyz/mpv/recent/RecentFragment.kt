@@ -1,5 +1,6 @@
 package `is`.xyz.mpv.recent
 
+import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -109,7 +110,22 @@ class RecentFragment : Fragment() {
 
     private fun load() {
         val context = requireContext()
-        loader.load({ RecentHistory.load(context) }) { result -> result.onSuccess(::show) }
+        if (isLoaded) {
+            loadNew(context)
+            return
+        }
+        // the first time all lists have to be read, until then there is what was here before
+        loader.load({ RecentHistory.loadSaved(context) }) { result ->
+            result.onSuccess { if (it.isNotEmpty()) show(it) }
+            loadNew(context)
+        }
+    }
+
+    private fun loadNew(context: Context) = loader.load({ RecentHistory.load(context) }) { result ->
+        result.onSuccess {
+            show(it)
+            TitleIndexer.start(context, it.filterIsInstance<RecentItem.Title>().map { title -> title.item }, isUrgent = true)
+        }
     }
 
     private fun show(items: List<RecentItem>) {
@@ -127,7 +143,6 @@ class RecentFragment : Fragment() {
         if (isFirst && focusWhenLoaded && host.canTakeFocus())
             takeFocus()
         loadCovers(items)
-        TitleIndexer.start(requireContext(), items.filterIsInstance<RecentItem.Title>().map { it.item }, isUrgent = true)
     }
 
     /** Pictures from the folders on the computer, or from those above them. The one in the cloud isn't asked. */

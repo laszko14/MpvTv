@@ -120,7 +120,8 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
 
     private fun loadText(panel: TitlePanel, item: XtreamItem) = textLoader.load({
         val store = TitleStore.get(context)
-        store.load()
+        // all of them would take long after the start
+        store.load(listOf(item))
         store.getDetails(item)
     }) { result -> panel.show(createText(item, result.getOrNull())) }
 

@@ -9,6 +9,7 @@ import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamSeason
 import `is`.xyz.mpv.xtream.XtreamSeries
+import java.util.IdentityHashMap
 
 /**
  * Tells movies and series on the list from a [VideoSite] apart. There is nothing but the names of folders,
@@ -20,7 +21,10 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
      * @param number 0 if there is none
      */
     internal data class Episode(val season: Int?, val number: Int, val last: Int, val title: String,
-        val video: CdaVideo)
+        val video: CdaVideo) {
+        /** To compare it with many others */
+        val normalizedTitle by lazy(LazyThreadSafetyMode.NONE) { TitleName.normalize(title) }
+    }
 
     /**
      * Episodes from one folder
@@ -35,6 +39,8 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
     private val episodes = mutableMapOf<String, List<Episode>>()
     private val durations = mutableMapOf<String, Long>()
     private val itemsByVideo = mutableMapOf<CdaUrl, XtreamItem>()
+    /** By the videos of a folder, only needed while this is made */
+    private val parsers = IdentityHashMap<List<CdaVideo>, (String) -> CdaTitle.Episode?>()
     private val itemsById: Map<Pair<XtreamKind, String>, XtreamItem>
 
     /** Titles by the name of the folder. The same title can be in several of them. */
@@ -66,7 +72,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
     init {
         val parts = mutableListOf<Part>()
         val movieVideos = mutableListOf<Pair<String, CdaVideo>>()
-        val seriesFolders = folders.filter { it.isSeries || (it.key != CdaShare.VIDEOS && isSeries(it.videos)) }.mapTo(mutableSetOf()) { it.name }
+        val seriesFolders = folders.filter { it.isSeries || (it.key != CdaShare.VIDEOS && isSeries(it.videos, findParser(it.videos))) }.mapTo(mutableSetOf()) { it.name }
         // "Name 1" and "Name 2" are the same series, but "The 100" alone is a name
         val bases = folders.filter { it.name in seriesFolders }.map { it.title }.distinctBy { TitleName.normalize(it) }
             .groupingBy { TitleName.normalize(splitNumber(it).first) }.eachCount()
@@ -93,8 +99,11 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
         }
         addSeries(parts)
         addMovies(movieVideos)
+        parsers.clear()
         itemsById = (movies.values + series.values).flatten().associateBy { it.kind to it.id }
     }
+
+    private fun findParser(videos: List<CdaVideo>) = parsers.getOrPut(videos) { getParser(videos) }
 
     /** The user knows better: everything in it is an episode, and the series is called like the folder. */
     private fun addMarkedFolder(folder: CdaFolder, folders: List<CdaFolder>, parts: MutableList<Part>) {
@@ -113,7 +122,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
 
     private fun addSeriesFolder(folder: CdaFolder, folderName: String, number: Int?,
         parts: MutableList<Part>, movieVideos: MutableList<Pair<String, CdaVideo>>) {
-        val parse = getParser(folder.videos)
+        val parse = findParser(folder.videos)
         val names = folder.videos.mapNotNull { parse(it.title)?.before }
             .groupingBy { TitleName.normalize(CdaTitle.parseMovie(it).name) }.eachCount()
         val common = names.maxByOrNull { it.value }
@@ -161,7 +170,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
     /** What the title of each video says is all there is to go by. */
     private fun addMixedFolder(folder: CdaFolder, videos: List<CdaVideo>,
         parts: MutableList<Part>, movieVideos: MutableList<Pair<String, CdaVideo>>) {
-        val parse = getParser(videos)
+        val parse = findParser(videos)
         val found = LinkedHashMap<String, Pair<String, MutableList<Episode>>>()
         for (video in videos) {
             val episode = parse(video.title)
@@ -278,8 +287,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
         private fun splitNumber(name: String): Pair<String, Int?> =
             FOLDER_NUMBER.matchEntire(name)?.let { it.groupValues[1] to it.groupValues[2].toInt() } ?: (name to null)
 
-        private fun isSeries(videos: List<CdaVideo>): Boolean {
-            val parse = getParser(videos)
+        private fun isSeries(videos: List<CdaVideo>, parse: (String) -> CdaTitle.Episode?): Boolean {
             if (videos.count { parse(it.title) != null } * 2 >= videos.size)
                 return true
             // collections of movies are numbered too, but there are fewer and they have a year
@@ -444,21 +452,21 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
             if (a.number == null || b.number == null || a.number == b.number ||
                 a.episodes.any { it.season != null && it.season != SPECIALS })
                 return false
-            val titles = b.episodes.mapTo(mutableSetOf()) { TitleName.normalize(it.title) } - ""
+            val titles = b.episodes.mapTo(mutableSetOf()) { it.normalizedTitle } - ""
             val numbers = b.episodes.mapTo(mutableSetOf()) { it.number }
-            return a.episodes.count { TitleName.normalize(it.title) in titles } < a.episodes.size * 0.3 &&
+            return a.episodes.count { it.normalizedTitle in titles } < a.episodes.size * 0.3 &&
                     a.episodes.count { it.number in numbers } > a.episodes.size * 0.5
         }
 
         private fun isSame(a: Episode, b: Episode) = if (a.title.isEmpty() || b.title.isEmpty())
             a.number > 0 && a.number == b.number && (a.season ?: 1) == (b.season ?: 1)
         else
-            TitleName.normalize(a.title) == TitleName.normalize(b.title)
+            a.normalizedTitle == b.normalizedTitle
 
         /** The same title with a mistake or shortened */
         private fun isSimilar(a: Episode, b: Episode): Boolean {
-            val x = TitleName.normalize(a.title)
-            val y = TitleName.normalize(b.title)
+            val x = a.normalizedTitle
+            val y = b.normalizedTitle
             if (minOf(x.length, y.length) < MIN_SIMILAR ||
                 x.filter { it.isDigit() } != y.filter { it.isDigit() })
                 return false
