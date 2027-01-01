@@ -515,7 +515,8 @@ internal object Utils {
         data class Padding(val left: Int, val top: Int, val right: Int, val bottom: Int)
         var originalPadding: Padding? = null
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
-            val i = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val i = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout())
             // yes, really
             val orig = originalPadding
                 ?: Padding(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
@@ -528,6 +529,8 @@ internal object Utils {
             )
             insets
         }
+        // if the view comes later than the others
+        ViewCompat.requestApplyInsets(view)
     }
 
     private const val TAG = "mpv"

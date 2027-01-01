@@ -14,6 +14,7 @@ import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamSearchBinding
+import `is`.xyz.mpv.look.PhoneLook
 import java.io.IOException
 
 /** Searches the movies and series of all chosen folders, or those from CDA. */
@@ -34,6 +35,7 @@ class XtreamSearchActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityXtreamSearchBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        PhoneLook.reduceMargins(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
         shelfAdapter = ShelfAdapter({ startActivity(XtreamPlayer.createPageIntent(this, it)) },

@@ -35,6 +35,7 @@ class BackdropView(context: Context, attrs: AttributeSet?) : View(context, attrs
     }
 
     private val isNew = AppLook.isNew(context)
+    private val isPhone = PhoneLook.isActive(context)
     private val base = ContextCompat.getColor(context, R.color.new_background)
     private var colors = DEFAULT_COLORS
     /** The old look has its own background below this */
@@ -135,8 +136,9 @@ class BackdropView(context: Context, attrs: AttributeSet?) : View(context, attrs
             paint.alpha = (colorAlpha * 255).toInt()
             canvas.drawBitmap(small, null, area, paint)
         }
+        val size = if (isPhone && height > width) 1f else PICTURE_SIZE
         if (isNew)
-            area.set(width * (1 - PICTURE_SIZE), 0f, width.toFloat(), width * PICTURE_SIZE * 9 / 16)
+            area.set(width * (1 - size), 0f, width.toFloat(), width * size * 9 / 16)
         for (layer in layers) {
             if (layer.alpha == 0f)
                 continue
@@ -152,7 +154,7 @@ class BackdropView(context: Context, attrs: AttributeSet?) : View(context, attrs
     }
 
     companion object {
-        /** Part of the width that the picture takes in the new look */
+        /** Part of the width that the picture takes in the new look, on an upright phone it takes all of it */
         private const val PICTURE_SIZE = 0.6f
         private const val OLD_ALPHA = 0.4f
         private const val COLUMNS = 32

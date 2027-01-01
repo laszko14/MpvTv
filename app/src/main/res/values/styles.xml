@@ -40,6 +40,37 @@
         <item name="lookMenuTab">@style/NewMenuTab</item>
     </style>
 
+    <!-- applied over NewLook on a phone -->
+    <style name="PhoneLook" parent="">
+        <item name="lookTab">@style/PhoneChip</item>
+    </style>
+
+    <style name="PhoneChip" parent="TileButton">
+        <item name="android:layout_height">44dp</item>
+        <item name="android:background">@drawable/bg_phone_chip</item>
+        <item name="android:paddingHorizontal">17dp</item>
+        <item name="android:textColor">@color/phone_chip_text</item>
+    </style>
+
+    <!-- on the page of a movie or series -->
+    <style name="PhoneButton" parent="TileButton">
+        <item name="android:layout_height">42dp</item>
+        <item name="android:background">@drawable/bg_phone_button</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingHorizontal">14dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+    </style>
+
+    <style name="PhonePrimaryButton" parent="PhoneButton">
+        <item name="android:background">@drawable/bg_phone_button_primary</item>
+        <item name="android:textColor">@color/new_background</item>
+        <item name="drawableTint">@color/new_background</item>
+    </style>
+
+    <style name="PhoneIconButton" parent="NewIconButton">
+        <item name="android:layout_height">44dp</item>
+    </style>
+
     <style name="NewTab" parent="TileButton">
         <item name="android:background">@drawable/bg_new_tab</item>
         <item name="android:textColor">@color/new_tab_text</item>

@@ -13,6 +13,7 @@ import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
 import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbCover
@@ -48,7 +49,7 @@ class RecentFragment : Fragment() {
     private val host get() = requireParentFragment() as Host
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_collection, R.layout.fragment_collection_new), container, false)
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_collection, R.layout.fragment_collection_new, R.layout.fragment_collection_phone), container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentCollectionBinding.bind(view)
@@ -61,7 +62,8 @@ class RecentFragment : Fragment() {
             title.setText(R.string.menu_recent)
             message.setText(R.string.recent_empty)
             list.layoutManager = FocusGridLayoutManager(requireContext(), MainMenu.getCoversPerRow(requireContext()),
-                alignTop = AppLook.isNew(requireContext()))
+                alignTop = AppLook.isNew(requireContext()),
+                minWidth = PhoneLook.getItemWidth(requireContext(), R.dimen.phone_cover_width))
             list.adapter = adapter
         }
     }

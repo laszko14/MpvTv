@@ -14,7 +14,6 @@ import `is`.xyz.mpv.xtream.Genre
 import `is`.xyz.mpv.xtream.TitleDetails
 import `is`.xyz.mpv.xtream.TitleIndexer
 import `is`.xyz.mpv.xtream.TitleStore
-import `is`.xyz.mpv.xtream.TmdbClient
 import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamLibrary
 import `is`.xyz.mpv.xtream.XtreamLoader
@@ -126,7 +125,7 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
     }) { result -> panel.show(createText(item, result.getOrNull())) }
 
     /** Until the picture is there, so that the colors of another title don't stay for long. */
-    private fun loadCoverArt(item: XtreamItem) = coverLoader.load({ createCoverArt(item) }) { result ->
+    private fun loadCoverArt(item: XtreamItem) = coverLoader.load({ BackdropArt.fromTitleCover(context, item) }) { result ->
         if (isLoading)
             backdrop.show(result.getOrNull())
     }
@@ -138,7 +137,7 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
                     // asks for it if that wasn't done yet
                     val details = TitleIndexer.getDetails(context, subject.item)
                     // something else may have been focused since then, whose picture shouldn't have to wait
-                    details to if (hasBackdrop && current == subject) createArt(subject.item) else null
+                    details to if (hasBackdrop && current == subject) BackdropArt.fromTitle(context, subject.item) else null
                 }
                 is Subject.Other -> null to subject.cover?.takeIf { hasBackdrop }?.let {
                     BackdropArt.fromCover(context, it)
@@ -156,23 +155,6 @@ class Showcase(private val backdrop: BackdropView, owner: LifecycleOwner) {
             panel.show(createText(subject.item, details))
         if (hasBackdrop)
             backdrop.show(art)
-    }
-
-    private fun createArt(item: XtreamItem): BackdropView.Art? {
-        val picture = try {
-            TitleIndexer.getBackdrop(context, item)
-        } catch (_: IOException) {
-            ""
-        }
-        if (picture.isNotEmpty())
-            BackdropArt.fromPicture(context, TmdbClient.getBackdropUrl(picture))?.let { return it }
-        return createCoverArt(item)
-    }
-
-    private fun createCoverArt(item: XtreamItem): BackdropView.Art? {
-        val poster = TitleStore.get(context)[item]?.poster.orEmpty()
-        return item.cover?.let { BackdropArt.fromCover(context, it) }
-            ?: if (poster.isEmpty()) null else BackdropArt.fromCover(context, TmdbClient.getPosterUrl(poster))
     }
 
     private fun createText(item: XtreamItem, details: TitleDetails?): TitlePanel.Text {

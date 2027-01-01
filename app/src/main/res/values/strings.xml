@@ -623,4 +623,21 @@
     <string name="sync_other_message">What was watched on this device belongs to the user \"%1$s\". What should happen to it?\n\nReplace: this device will only show what \"%2$s\" has watched.\nAdd: it\'s added to the account \"%2$s\".</string>
     <string name="sync_other_replace">Replace</string>
     <string name="sync_other_keep">Add</string>
+
+    <!-- phone -->
+    <string name="phone_menu_favorites">Favorites</string>
+    <string name="phone_menu_recent">Continue</string>
+    <string name="phone_menu_online">Online</string>
+    <string name="tv_tap_channel">Tap a channel to turn it on</string>
+    <string name="phone_continue_episode">Episode %1$d</string>
+    <string name="phone_continue_season">%1$s, episode %2$d</string>
+    <string name="tv_until">until %s</string>
+    <string name="tv_lists">Channel lists</string>
+    <string name="tv_channel_list">List of channels</string>
+    <string name="tv_exit_fullscreen">Leave full screen</string>
+    <string name="phone_back">Back</string>
+    <string name="tv_previous_channel">Previous channel</string>
+    <string name="tv_next_channel">Next channel</string>
+    <string name="phone_list">+  My List</string>
+    <string name="phone_listed">\u2713  On My List</string>
 </resources>

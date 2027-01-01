@@ -32,6 +32,7 @@ import `is`.xyz.mpv.cda.CdaSync
 import `is`.xyz.mpv.cda.CdaTitlesActivity
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
 
 /**
  * Section of the main screen with the movies or series of the account, or the login form.
@@ -47,6 +48,8 @@ class XtreamLibraryFragment : Fragment() {
         fun canTakeFocus(): Boolean
         /** Shows the folders of CDA, where the list can also be chosen. */
         fun openCdaFolders()
+        /** Opens the settings of the app. */
+        fun openSettings()
     }
 
     private enum class State { LOGIN, LOADING, MESSAGE, CONTENT }
@@ -67,6 +70,7 @@ class XtreamLibraryFragment : Fragment() {
     val kind by lazy { XtreamKind.valueOf(requireArguments().getString("kind")!!) }
     val source by lazy { TitleSource.valueOf(requireArguments().getString("source")!!) }
     private val isCda get() = source == TitleSource.CDA
+    private val isPhone by lazy { PhoneLook.isActive(requireContext()) }
     private lateinit var tabAdapter: ChipAdapter
     private lateinit var folderAdapter: ChipAdapter
     private lateinit var coverAdapter: CoverAdapter
@@ -109,7 +113,8 @@ class XtreamLibraryFragment : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_xtream_library, R.layout.fragment_xtream_library_new), container, false)
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_xtream_library, R.layout.fragment_xtream_library_new,
+            R.layout.fragment_xtream_library_phone), container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentXtreamLibraryBinding.bind(view)
@@ -138,7 +143,8 @@ class XtreamLibraryFragment : Fragment() {
             shelfList.layoutManager = ShelfLayoutManager(requireContext())
             shelfList.adapter = shelfAdapter
             coverList.layoutManager = FocusGridLayoutManager(requireContext(),
-                MainMenu.getCoversPerRow(requireContext()), alignTop = isNew)
+                MainMenu.getCoversPerRow(requireContext()), alignTop = isNew,
+                minWidth = PhoneLook.getItemWidth(requireContext(), R.dimen.phone_cover_width))
             coverList.setHasFixedSize(true)
             coverList.adapter = coverAdapter
             searchBtn.setOnClickListener { startScreen(XtreamSearchActivity.createIntent(requireContext(), source)) }
@@ -236,6 +242,7 @@ class XtreamLibraryFragment : Fragment() {
             if (hadFocus && new != State.LOGIN)
                 searchBtn.requestFocus()
             loginForm.root.isVisible = new == State.LOGIN
+            root.findViewById<View>(R.id.phoneActions)?.isVisible = new != State.LOGIN
             progress.isVisible = new == State.LOADING
             message.isVisible = new == State.MESSAGE
             coverList.isVisible = new == State.CONTENT && tab != Tab.Start
@@ -340,6 +347,8 @@ class XtreamLibraryFragment : Fragment() {
             actions.add(R.string.user_folder_new to { createFolder() })
         actions.add(R.string.cda_choose_titles to ::chooseTitles)
         actions.add(R.string.cda_folders to { host.openCdaFolders() })
+        if (isPhone)
+            actions.add(R.string.action_settings to host::openSettings)
         showActions(null, actions)
     }
 
@@ -396,6 +405,9 @@ class XtreamLibraryFragment : Fragment() {
                 loadLibrary(refresh = true)
         })
         actions.add(R.string.xtream_change_account to ::showLogin)
+        // there the button for it isn't always seen
+        if (isPhone)
+            actions.add(R.string.action_settings to host::openSettings)
         showActions(null, actions)
     }
 
@@ -420,7 +432,10 @@ class XtreamLibraryFragment : Fragment() {
             UserFolders.save(context, source, kind, userFolders + folder)
             tab = Tab.OfFolder(folder.id)
             showTabs(keepFocus = true)
-            binding.folderList.scrollToPosition(folderTabs.lastIndex)
+            if (isPhone)
+                binding.tabList.scrollToPosition(tabs.indexOf(tab))
+            else
+                binding.folderList.scrollToPosition(folderTabs.lastIndex)
             showTab(false)
             chooseFolderTitles(folder)
         }
@@ -602,8 +617,11 @@ class XtreamLibraryFragment : Fragment() {
     private fun showTabs(keepFocus: Boolean) {
         val library = library ?: return
         userFolders = UserFolders.load(requireContext(), source, kind)
-        val newTabs = listOf(Tab.Start, Tab.MyList, Tab.All) + library.getGenres().map { Tab.OfGenre(it) }
-        val newFolders = userFolders.map { Tab.OfFolder(it.id) }
+        val allFolders = userFolders.map { Tab.OfFolder(it.id) }
+        // on a phone there is no room for another row
+        val newTabs = listOf(Tab.Start, Tab.MyList) + (if (isPhone) allFolders else emptyList()) +
+                Tab.All + library.getGenres().map { Tab.OfGenre(it) }
+        val newFolders = if (isPhone) emptyList() else allFolders
         val names = (newTabs + newFolders).map(::getName)
         if (keepFocus && newTabs == tabs && newFolders == folderTabs && names == tabNames)
             return
@@ -787,6 +805,9 @@ class XtreamLibraryFragment : Fragment() {
                 name != null -> getString(R.string.library_count, name, coverAdapter.itemCount)
                 else -> ""
             }
+            // otherwise it always takes the same space
+            if (isPhone)
+                summary.isVisible = summary.text.isNotEmpty()
             sortBtn.isSelected = filter != TitleFilter()
         }
     }

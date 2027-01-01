@@ -1,6 +1,8 @@
 package `is`.xyz.mpv
 
 import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
+import `is`.xyz.mpv.look.SectionSwitch
 import `is`.xyz.mpv.look.Showcase
 import `is`.xyz.mpv.preferences.PreferenceActivity
 import `is`.xyz.mpv.recent.RecentFragment
@@ -18,6 +20,8 @@ import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLibraryFragment
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -32,13 +36,15 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
 
 class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
     SmbHomeFragment.Host, TvFragment.Host, CdaFragment.Host, FavoritesFragment.Host, RecentFragment.Host,
     MainMenu.Host {
 
     private lateinit var binding: FragmentMainScreenBinding
-    private lateinit var menu: MainMenu
+    private lateinit var menu: ScreenMenu
+    private val isPhone get() = menu is PhoneMenu
     private lateinit var showcase: Showcase
     private val smbHome
         get() = childFragmentManager.findFragmentById(R.id.smbContainer) as SmbHomeFragment
@@ -69,7 +75,9 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
             if (section == MainSection.TV && tv?.handleBack() == true)
                 return
             // first back to the menu, then back to where the app starts
-            if (binding.libraryContainer.hasFocus() || binding.smbContainer.hasFocus()) {
+            if (isPhone) {
+                openRecent()
+            } else if (binding.libraryContainer.hasFocus() || binding.smbContainer.hasFocus()) {
                 menu.focusSection()
             } else {
                 openRecent(false)
@@ -85,6 +93,10 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        childFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
+            override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) =
+                setUpHeader(f, v)
+        }, false)
         filePickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode != Activity.RESULT_OK) {
                 return@registerForActivityResult
@@ -121,10 +133,10 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         binding = FragmentMainScreenBinding.bind(view)
 
         Utils.handleInsetsAsPadding(binding.root)
-        menu = MainMenu(binding, this)
+        menu = if (PhoneLook.isActive(requireContext())) PhoneMenu(binding, this) else MainMenu(binding, this)
         showcase = Showcase(binding.backdrop, viewLifecycleOwner)
         // the backdrop covers all of it
-        if (AppLook.isNew(requireContext()))
+        if (AppLook.isNew(requireContext()) && !isPhone)
             requireActivity().window.setBackgroundDrawable(null)
 
         // a new instance is made when it's needed
@@ -139,10 +151,11 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         // television needs all of the screen, so the menu is there only while it's used
         binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateTvSize() }
         val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { old, new ->
-            if (section == MainSection.TV && new != null && binding.tvContainer.hasFocus())
+            if (!isPhone && section == MainSection.TV && new != null && binding.tvContainer.hasFocus())
                 menu.isVisible = false
             menu.onFocusChanged(old, new)
-            showcase.onFocusChanged(new)
+            if (!isPhone)
+                showcase.onFocusChanged(new)
         }
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) =
@@ -151,14 +164,47 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
                 v.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
         })
 
-        menu.settingsButton.setOnClickListener {
-            openedOwnScreen = true
-            startActivity(Intent(context, PreferenceActivity::class.java))
-        }
+        menu.settingsButton.setOnClickListener { openSettings() }
 
         if (BuildConfig.DEBUG) {
             menu.settingsButton.setOnLongClickListener { showDebugMenu(); true }
         }
+    }
+
+    override fun openSettings() {
+        openedOwnScreen = true
+        startActivity(Intent(context, PreferenceActivity::class.java))
+    }
+
+    /** On a phone each section has a header, which shows what is next to it in the menu. */
+    private fun setUpHeader(fragment: Fragment, view: View) {
+        val shown = when (fragment.id) {
+            R.id.smbContainer -> MainSection.COMPUTER
+            R.id.tvContainer -> MainSection.TV
+            else -> section
+        }
+        view.findViewById<SectionSwitch>(R.id.sectionSwitch)?.show(shown, ::onSectionClick)
+        view.findViewById<View>(R.id.phoneSettingsBtn)?.setOnClickListener { openSettings() }
+        updateHeader(view)
+    }
+
+    /** The menu has the button for the settings if there is room. */
+    private fun updateHeader(view: View) {
+        view.findViewById<View>(R.id.phoneSettingsBtn)?.isVisible = !PhoneLook.isLandscape(requireContext())
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        (menu as? PhoneMenu)?.arrange()
+        childFragmentManager.fragments.forEach { fragment -> fragment.view?.let(::updateHeader) }
+    }
+
+    override fun onTvFullscreen(isFullscreen: Boolean) {
+        if (!isPhone)
+            return
+        menu.isVisible = !isFullscreen
+        // next to the picture, where the camera is
+        binding.root.setBackgroundColor(if (isFullscreen) Color.BLACK else Color.TRANSPARENT)
     }
 
     override fun onSectionClick(section: MainSection) {
@@ -311,9 +357,12 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
 
     /** It keeps the size of the screen and is pushed aside by the menu. */
     private fun updateTvSize() {
+        // on a phone there is always room for the menu
+        if (isPhone)
+            return
         val root = binding.root
         val params = binding.tvContainer.layoutParams
-        if (menu.style == MenuStyle.TOP) {
+        if (MenuStyle.load(requireContext()) == MenuStyle.TOP) {
             val height = root.height - root.paddingTop - root.paddingBottom
             if (height <= 0 || params.height == height)
                 return
@@ -329,6 +378,8 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
     }
 
     override fun focusTvButton() {
+        if (isPhone)
+            return
         menu.isVisible = true
         binding.content.doOnLayout { menu.focusSection(MainSection.TV) }
     }
@@ -450,7 +501,8 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         if (returningFromPlayer)
             reopenPicker()
         returningFromPlayer = false
-        showcase.start(binding.root.findFocus())
+        if (!isPhone)
+            showcase.start(binding.root.findFocus())
     }
 
     override fun onPause() {

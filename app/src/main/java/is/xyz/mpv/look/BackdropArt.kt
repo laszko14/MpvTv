@@ -12,6 +12,11 @@ import android.graphics.Rect
 import android.graphics.Shader
 import androidx.core.graphics.scale
 import com.bumptech.glide.Glide
+import `is`.xyz.mpv.xtream.TitleIndexer
+import `is`.xyz.mpv.xtream.TitleStore
+import `is`.xyz.mpv.xtream.TmdbClient
+import `is`.xyz.mpv.xtream.XtreamItem
+import java.io.IOException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
@@ -37,6 +42,24 @@ object BackdropArt {
         while (picture.width < WIDTH / 2)
             picture = picture.scale(picture.width * 2, picture.height * 2)
         create(context, picture)
+    }
+
+    /** @return the picture of a title, or its cover if there is none */
+    fun fromTitle(context: Context, item: XtreamItem): BackdropView.Art? {
+        val picture = try {
+            TitleIndexer.getBackdrop(context, item)
+        } catch (_: IOException) {
+            ""
+        }
+        if (picture.isNotEmpty())
+            fromPicture(context, TmdbClient.getBackdropUrl(picture))?.let { return it }
+        return fromTitleCover(context, item)
+    }
+
+    fun fromTitleCover(context: Context, item: XtreamItem): BackdropView.Art? {
+        val poster = TitleStore.get(context)[item]?.poster.orEmpty()
+        return item.cover?.let { fromCover(context, it) }
+            ?: if (poster.isEmpty()) null else fromCover(context, TmdbClient.getPosterUrl(poster))
     }
 
     private fun <T> load(context: Context, model: Any, width: Int, height: Int, use: (Bitmap) -> T): T? {

@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.view.children
 import androidx.core.view.doOnLayout
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import `is`.xyz.mpv.FocusLinearLayoutManager
@@ -40,6 +41,8 @@ internal class TvArchiveDialog(context: Context, private val channel: TvChannel,
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // doesn't fit on a phone that is held upright
+        binding.panel.updateLayoutParams { width = minOf(width, context.resources.displayMetrics.widthPixels) }
         Utils.handleInsetsAsPadding(binding.panel)
         with (binding) {
             outside.setOnClickListener { dismiss() }
