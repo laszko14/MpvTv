@@ -293,8 +293,13 @@ class CdaChoiceActivity : AppCompatActivity() {
         }
         fun getFolders() = if (dialogBinding.similar.isChecked) chosen + similar else chosen
         fun showSeasons() {
-            dialogBinding.seasons.text = CdaCatalog.findSeasons(getFolders()).sortedBy { it.second }
-                .joinToString("\n") { (folder, season) -> getString(R.string.cda_merge_season, season, folder.title) }
+            val name = dialogBinding.name.text.toString().trim()
+            dialogBinding.seasons.text = CdaCatalog.listSeasons(getFolders(), name).sortedBy { it.second.firstOrNull() }
+                .joinToString("\n") { (folder, seasons) -> when (seasons.size) {
+                    0 -> folder.title
+                    1 -> getString(R.string.cda_merge_season, seasons[0], folder.title)
+                    else -> getString(R.string.cda_merge_seasons, seasons.joinToString(", "), folder.title)
+                } }
         }
         dialogBinding.similar.setOnCheckedChangeListener { _, _ -> showSeasons() }
         showSeasons()
