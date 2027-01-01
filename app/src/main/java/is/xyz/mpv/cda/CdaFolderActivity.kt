@@ -14,6 +14,9 @@ import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.ActivityCdaFolderBinding
 import `is`.xyz.mpv.look.PhoneLook
+import `is`.xyz.mpv.xtream.TitleNameDialog
+import `is`.xyz.mpv.xtream.TitleNames
+import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLoader
@@ -63,7 +66,7 @@ class CdaFolderActivity : AppCompatActivity() {
         val originals = folder.videos.mapNotNull { video -> catalog.getItem(video.url)?.let { video to it } }.toMap()
         originals to XtreamKind.entries.flatMap { kind ->
             // names can only be told apart if all titles are there
-            CdaNames.apply(catalog.getItems(kind), CdaNames.load(this, kind)).values.flatten()
+            TitleNames.apply(catalog.getItems(kind), TitleNames.load(this, TitleSource.CDA, kind)).values.flatten()
         }.associateBy { it.kind to it.id }
     }) { result ->
         result.onSuccess { (originals, all) ->
@@ -111,12 +114,12 @@ class CdaFolderActivity : AppCompatActivity() {
     private fun showMenu(video: CdaVideo) {
         val item = items[video]
         val labels = listOfNotNull(R.string.watch_mark_done, R.string.watch_mark_not_done,
-            item?.let { CdaNameDialog.getLabel(it.kind) })
+            item?.let { TitleNameDialog.getLabel(it.kind) })
         with (AlertDialog.Builder(this)) {
             setTitle(getMovieName(video) ?: video.title)
             setItems(labels.map { getString(it) }.toTypedArray()) { _, which ->
                 if (which == 2) {
-                    CdaNameDialog.show(this@CdaFolderActivity, item!!) { loadItems() }
+                    TitleNameDialog.show(this@CdaFolderActivity, item!!) { loadItems() }
                 } else {
                     WatchProgress.setDone(context, video.url.toString(), which == 0)
                     updateProgress()

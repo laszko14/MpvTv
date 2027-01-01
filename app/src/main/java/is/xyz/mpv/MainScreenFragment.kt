@@ -23,6 +23,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -132,8 +133,15 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentMainScreenBinding.bind(view)
 
-        Utils.handleInsetsAsPadding(binding.root)
-        menu = if (PhoneLook.isActive(requireContext())) PhoneMenu(binding, this) else MainMenu(binding, this)
+        if (PhoneLook.isActive(requireContext())) {
+            menu = PhoneMenu(binding, this)
+            // otherwise there is a stripe of another color behind the buttons
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                requireActivity().window.isNavigationBarContrastEnforced = false
+        } else {
+            Utils.handleInsetsAsPadding(binding.root)
+            menu = MainMenu(binding, this)
+        }
         showcase = Showcase(binding.backdrop, viewLifecycleOwner)
         // the backdrop covers all of it
         if (AppLook.isNew(requireContext()) && !isPhone)

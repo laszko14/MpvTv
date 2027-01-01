@@ -224,6 +224,19 @@
             android:paddingTop="20dp"
             android:paddingBottom="48dp">
 
+            <!-- only on phones -->
+            <ImageButton
+                android:id="@+id/topCloseBtn"
+                style="@style/PlayerButton"
+                android:contentDescription="@string/player_close"
+                android:visibility="gone"
+                app:srcCompat="@drawable/ic_player_close" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
             <ImageButton
                 android:id="@+id/topLockBtn"
                 style="@style/PlayerButton"

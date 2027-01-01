@@ -31,12 +31,13 @@ enum class XtreamKind { MOVIES, SERIES }
 /**
  * Where titles are from. Each has its own order, My List and list of watched series.
  * @param prefs name of the preferences
+ * @param choicePrefs those for [TitleNames] and [HiddenTitles]. They aren't lost if the address of the account changes.
  */
-enum class TitleSource(val prefs: String) {
+enum class TitleSource(val prefs: String, val choicePrefs: String) {
     /** The Xtream account */
-    ACCOUNT("xtream"),
+    ACCOUNT("xtream", "my_list"),
     /** The user's list from cda.pl, see [CdaCatalog] */
-    CDA("cda_library"),
+    CDA("cda_library", "cda_library"),
 }
 
 /** Called "folder" everywhere in the UI */
@@ -52,17 +53,25 @@ data class XtreamCategory(val id: String, val name: String)
  * @param tmdbId 0 if unknown
  * @param otherName another name to look for information with, empty if there is none
  * @param searchName what to look for information with instead of [name], empty if that is good
+ * @param renamedFrom see [original]
  */
 data class XtreamItem(
     val kind: XtreamKind, val id: String, val name: String, val cover: String?, val extension: String,
     val year: Int, val added: Long, val genres: String, val tmdbId: Long,
     val otherName: String = "", val searchName: String = "",
+    private val renamedFrom: XtreamItem? = null,
 ) : Serializable {
     // Slow to make, and needed many times for each of thousands of titles
     @Transient
     private var savedKey: String? = null
 
     val source get() = if (id.startsWith(CdaCatalog.ID_PREFIX)) TitleSource.CDA else TitleSource.ACCOUNT
+
+    /** Without the name that the user has given it, see [TitleNames] */
+    val original: XtreamItem get() = renamedFrom ?: this
+
+    /** Whether the user has named another title than the provider, who is wrong about the rest then, too */
+    val isCorrected get() = renamedFrom != null && renamedFrom.key != key
 
     /** What the information about this title is saved under */
     val key: String

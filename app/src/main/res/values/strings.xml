@@ -403,6 +403,7 @@
     <string name="color_purple">Purple</string>
     <string name="color_pink">Pink</string>
     <string name="color_white">White</string>
+    <string name="player_close">Close the video</string>
     <string name="player_menu_title">Video settings</string>
     <string name="menu_subtitles">Subtitles</string>
     <string name="menu_picture">Picture</string>
@@ -546,6 +547,7 @@
     <string name="cda_rename_name_hint">Leave it empty for the same name</string>
     <string name="cda_rename_year_hint">Not required, but it helps to find the right title</string>
     <string name="cda_rename_reset">Name from CDA</string>
+    <string name="xtream_rename_reset">Name from the provider</string>
     <string name="cda_rename_found">Recognized: %s</string>
     <string name="cda_rename_unknown">The name is saved, but there is no such title. Check the spelling and the year.</string>
     <string name="cda_rename_later">The name is saved. The cover and description couldn’t be downloaded now.</string>

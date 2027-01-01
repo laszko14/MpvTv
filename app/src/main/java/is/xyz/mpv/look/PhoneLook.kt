@@ -24,7 +24,8 @@ object PhoneLook {
 
     fun isActive(context: Context) = AppLook.isNew(context) && isPhone(context)
 
-    private fun isPhone(context: Context): Boolean {
+    /** Whatever the look is */
+    fun isPhone(context: Context): Boolean {
         val isTv = context.getSystemService<UiModeManager>()?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
         val features = context.packageManager
         // the width doesn't depend on how the phone is held

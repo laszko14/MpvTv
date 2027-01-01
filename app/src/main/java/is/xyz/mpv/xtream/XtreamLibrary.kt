@@ -5,9 +5,7 @@ import androidx.annotation.StringRes
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
-import `is`.xyz.mpv.cda.CdaHidden
 import `is`.xyz.mpv.cda.CdaList
-import `is`.xyz.mpv.cda.CdaNames
 import `is`.xyz.mpv.cda.CdaUrl
 
 enum class TitleOrder(@param:StringRes val label: Int) {
@@ -39,13 +37,22 @@ enum class YearRange(@param:StringRes val label: Int, val years: IntRange) {
  */
 data class TitleFilter(val minRating: Int = 0, val years: YearRange = YearRange.ANY, val folder: String? = null)
 
+/** What the user has hidden and renamed */
+data class TitleChanges(val hidden: List<HiddenTitles.Title>, val names: List<TitleNames.Name>) {
+    companion object {
+        fun load(context: Context, source: TitleSource, kind: XtreamKind) =
+            TitleChanges(HiddenTitles.load(context, source, kind), TitleNames.load(context, source, kind))
+    }
+}
+
 /**
- * The titles of all chosen folders.
- * @param stableKeys by ID, see [getStableKey]
+ * The titles of all chosen folders, without those that are hidden.
+ * @param changes what this was made with
+ * @param hasHidden whether there are titles that aren't shown
  */
 class XtreamLibrary private constructor(private val source: TitleSource, val folders: List<XtreamCategory>,
     private val entries: Map<String, XtreamItemCache.Entry>, private val store: TitleStore,
-    private val stableKeys: Map<String, String> = emptyMap()) {
+    val changes: TitleChanges, val hasHidden: Boolean) {
     private val itemsByFolder = entries.mapValues { it.value.items }
     /** Some titles are in several folders */
     val items = itemsByFolder.values.flatten().distinctBy { it.id }
@@ -61,7 +68,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
     fun getGenres(item: XtreamItem) = getGenres(item, store[item])
 
     /** What [XtreamItem.key] is without a name from the user, to find a title whose ID has changed */
-    fun getStableKey(item: XtreamItem) = stableKeys[item.id] ?: item.key
+    fun getStableKey(item: XtreamItem) = item.original.key
 
     /** @return null if there is no such title right now */
     operator fun get(id: String) = itemsById[id]
@@ -76,7 +83,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
         val byKey by lazy { items.asReversed().associateBy(::getStableKey) }
         return titles.map { title ->
             // the same ID can be another title at another provider
-            itemsById[title.id]?.takeIf { source == TitleSource.CDA || it.key == title.key } ?: byKey[title.key]
+            itemsById[title.id]?.takeIf { source == TitleSource.CDA || getStableKey(it) == title.key } ?: byKey[title.key]
         }
     }
 
@@ -123,7 +130,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
     fun selectMyList(context: Context, kind: XtreamKind, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
         val folder = filter.folder?.let { id -> itemsByFolder[id].orEmpty().mapTo(mutableSetOf()) { it.id } }
         // the provider may have changed something since the title was added
-        val list = MyList.list(context, source, kind)
+        val list = loadMyList(context, source, kind)
             .mapNotNull { itemsById[it.id] ?: if (source == TitleSource.ACCOUNT) it else null }
             .filter { (folder == null || it.id in folder) && matches(it, filter) }
         if (order == TitleOrder.WATCHED) {
@@ -192,49 +199,67 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
         fun getGenres(item: XtreamItem, info: TitleInfo?): Set<Genre> =
             info?.genres.orEmpty().ifEmpty { Genre.fromNames(item.genres) }.ifEmpty { setOf(Genre.OTHER) }
 
+        /** What can be shown of My List without knowing what the folders have */
+        fun loadMyList(context: Context, source: TitleSource, kind: XtreamKind): List<XtreamItem> {
+            val changes = TitleChanges.load(context, source, kind)
+            // those on the list are of this account, and what was saved of them can be out of date
+            val hidden = changes.hidden.mapTo(mutableSetOf()) { it.id }
+            val items = MyList.list(context, source, kind).filter { it.id !in hidden }
+            return TitleNames.apply(mapOf("" to items), changes.names).getValue("")
+        }
+
         /**
          * Blocks.
          * @param refresh ask the provider even for folders that are remembered from before
          */
         fun load(context: Context, source: TitleSource, kind: XtreamKind, refresh: Boolean = false): XtreamLibrary {
-            if (source == TitleSource.CDA)
-                return loadCda(context, kind, refresh)
+            val (folders, all) = loadFolders(context, source, kind, refresh)
+            val store = TitleStore.get(context)
+            store.load()
+            val changes = TitleChanges.load(context, source, kind)
+            val hidden = HiddenTitles.Matcher(source, changes.hidden)
+            val shown = all.mapValues { (_, entry) -> entry.items.filter { it !in hidden } }
+                // those of the account were chosen by the user
+                .filterValues { source == TitleSource.ACCOUNT || it.isNotEmpty() }
+            val items = TitleNames.apply(shown, changes.names)
+            val library = XtreamLibrary(source, folders.filter { it.id in items },
+                items.mapValues { (id, list) -> all.getValue(id).copy(list) }, store, changes,
+                all.any { (id, entry) -> entry.items.size != shown[id]?.size })
+            // not on the UI thread
+            library.items.forEach { it.key }
+            if (source == TitleSource.ACCOUNT)
+                MyList.findIds(context, kind, all.values.flatMap { it.items })
+            return library
+        }
+
+        /** Blocks. Also those that are hidden, each as its [XtreamItem.original] */
+        fun loadAllItems(context: Context, source: TitleSource, kind: XtreamKind) =
+            loadFolders(context, source, kind, false).second.values.flatMap { it.items }.distinctBy { it.id }
+
+        /** @return the folders, and what is in them by their ID */
+        private fun loadFolders(context: Context, source: TitleSource, kind: XtreamKind,
+            refresh: Boolean): Pair<List<XtreamCategory>, Map<String, XtreamItemCache.Entry>> {
+            if (source == TitleSource.CDA) {
+                // read the file again
+                if (refresh)
+                    CdaList.getFile(context)?.let { CdaList.read(context, it) }
+                val items = CdaCatalog.load(context).getItems(kind)
+                return items.keys.map { XtreamCategory(it, it) } to items.mapValues { XtreamItemCache.Entry(it.value, 0) }
+            }
             val generation = XtreamItemCache.generation
             // decrypting the password takes a while too, so only if needed
             val account by lazy {
                 XtreamAccountStore.load(context) ?: throw XtreamException(XtreamException.Reason.LOGIN)
             }
             val folders = XtreamAccountStore.loadFolders(context, kind).orEmpty()
-            val store = TitleStore.get(context)
-            store.load()
-            val library = XtreamLibrary(source, folders,
-                folders.associate { folder ->
-                    val known = if (refresh) null else XtreamItemCache.get(context, kind, folder.id)
-                    folder.id to (known ?: run {
-                        val items = XtreamClient.getItems(account, kind, folder.id)
-                        XtreamItemCache.put(context, kind, folder.id, items, generation)
-                        XtreamItemCache.Entry(items, System.currentTimeMillis())
-                    })
-                }, store)
-            // not on the UI thread
-            library.items.forEach { it.key }
-            MyList.findIds(context, kind, library.items)
-            return library
-        }
-
-        /** @param refresh read the file again */
-        private fun loadCda(context: Context, kind: XtreamKind, refresh: Boolean): XtreamLibrary {
-            if (refresh)
-                CdaList.getFile(context)?.let { CdaList.read(context, it) }
-            val store = TitleStore.get(context)
-            store.load()
-            val shown = CdaHidden.filter(CdaCatalog.load(context).getItems(kind), CdaHidden.load(context, kind))
-            val items = CdaNames.apply(shown, CdaNames.load(context, kind))
-            val library = XtreamLibrary(TitleSource.CDA, items.keys.map { XtreamCategory(it, it) },
-                items.mapValues { XtreamItemCache.Entry(it.value, 0) }, store,
-                shown.values.flatten().associate { it.id to it.key })
-            library.items.forEach { it.key }
-            return library
+            return folders to folders.associate { folder ->
+                val known = if (refresh) null else XtreamItemCache.get(context, kind, folder.id)
+                folder.id to (known ?: run {
+                    val items = XtreamClient.getItems(account, kind, folder.id)
+                    XtreamItemCache.put(context, kind, folder.id, items, generation)
+                    XtreamItemCache.Entry(items, System.currentTimeMillis())
+                })
+            }
         }
     }
 }
