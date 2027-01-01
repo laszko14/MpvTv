@@ -634,6 +634,7 @@
     <string name="cda_merge_name">Name of the series</string>
     <string name="cda_merge_similar">Also add similar folders from this link (%1$d)</string>
     <string name="cda_merge_season">Season %1$d:  %2$s</string>
+    <string name="cda_merge_seasons">Seasons %1$s:  %2$s</string>
     <string name="cda_merge_hint">First check the folders of the same series, such as all of its seasons</string>
     <string name="cda_choice_summary">Only the checked ones will be added. Chosen: %1$d of %2$d</string>
     <string name="cda_choice_empty">Check at least one video</string>

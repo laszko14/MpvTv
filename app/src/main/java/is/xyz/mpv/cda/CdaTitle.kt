@@ -20,12 +20,23 @@ internal object CdaTitle {
     class Episode(val season: Int?, val number: Int, val last: Int, val before: String, val after: String)
 
     private const val START = "(?<![\\p{L}\\p{N}])"
-    private const val RANGE = "(?:(?:[-,–]E?|E)(\\d{1,4})(?![\\p{L}\\p{N}]))?"
+    private const val RANGE = "(?:(?:[-,–]E?|E|_E?(?=\\d{2}(?!\\d)))(\\d{1,4})(?![\\p{L}\\p{N}]))?"
+    private const val SEASON_WORD = "(?:SEZON|SEASON|SERIA|SERIES|S)"
     private val EPISODES = listOf(
-        "${START}S(?:ezon)?\\s*(\\d{1,2})\\s*[.,]?\\s*-?\\s*(?:EP|E|ODCINEK|ODC|CZ)\\.?\\s*(\\d{1,4})$RANGE",
+        "${START}$SEASON_WORD[\\s._]*(\\d{1,2})\\s*[.,_]?\\s*-?\\s*(?:EPISODE|EPIZOD|EP|E|ODCINEK|ODC|CZ)\\.?\\s*(\\d{1,4})$RANGE",
         "$START(\\d{1,2})x(\\d{2,3})(?![\\p{L}\\p{N}])()",
-        "$START()(?:E(?=\\d{2})|EP\\.?\\s*|ODCINEK\\s*|ODC\\.?\\s*)(\\d{1,4})$RANGE",
+        "$START()(?:E(?=\\d{2})|EPISODE\\s*|EPIZOD\\s*|EP\\.?\\s*|ODCINEK\\s*|ODC\\.?\\s*)(\\d{1,4})$RANGE",
     ).map { Regex(it, RegexOption.IGNORE_CASE) }
+
+    /** In the other order: "odc. 5 sezon 2", "5 odcinek, 2 sezon" and "2 sezon 5 odcinek" */
+    private val SEASON_LAST = Regex("$START(?:E|EPISODE|EPIZOD|EP|ODCINEK|ODC)[\\s._]*(\\d{1,4})[\\s.,_(\\[-]*$SEASON_WORD[\\s._]*(\\d{1,2})(?![\\p{L}\\p{N}])[)\\]]?",
+        RegexOption.IGNORE_CASE)
+    private val NUMBERS_FIRST = Regex("$START(\\d{1,2})[\\s._]*(?:SEZON|SEASON|SERIA)[\\s.,_-]*(\\d{1,4})[\\s._]*(?:ODCINEK|ODC|EPISODE|EP)(?![\\p{L}\\p{N}])\\.?",
+        RegexOption.IGNORE_CASE)
+
+    /** "Name_1.05", or "Name_1.05_06" for two episodes. Alone it could be anything, see [getParser]. */
+    private val DOTTED = Regex("(?<![\\p{L}\\p{N}.])(\\d{1,2})\\.(\\d{2})(?:[-_,–](\\d{2}))?(?![\\p{L}\\p{N}]|\\.\\d)")
+    private const val MIN_DOTTED = 3
 
     private const val YEAR = "(?:19|20)\\d{2}"
     private val YEAR_FIRST = Regex("^\\s*(?:[(\\[]($YEAR)[)\\]]\\s*[-–.:]?|($YEAR)\\s*[-–]\\s)\\s*(?=\\S)")
@@ -75,15 +86,39 @@ internal object CdaTitle {
         return Movie(name, year, if (other == name) "" else other)
     }
 
+    /**
+     * @param titles all in a folder
+     * @return a function like [parseEpisode] that also knows what is only clear if most titles are written like that
+     */
+    fun getParser(titles: List<String>): (String) -> Episode? {
+        val count = titles.count { DOTTED.containsMatchIn(it) && parseEpisode(it) == null }
+        if (count < MIN_DOTTED || count < titles.size * 0.7)
+            return ::parseEpisode
+        return { text -> parseEpisode(text) ?: DOTTED.find(text)?.let { match ->
+            val (season, number, last) = match.destructured
+            createEpisode(text, match.range, season.toInt(), number.toInt(),
+                last.toIntOrNull()?.takeIf { it > number.toInt() } ?: number.toInt())
+        } }
+    }
+
     /** @return null if the title doesn't look like an episode */
     fun parseEpisode(text: String): Episode? {
+        for (regex in arrayOf(SEASON_LAST, NUMBERS_FIRST)) {
+            val match = regex.find(text) ?: continue
+            val (first, second) = match.destructured.toList().map { it.toInt() }
+            val (season, number) = if (regex === SEASON_LAST) second to first else first to second
+            return createEpisode(text, match.range, season, number, number)
+        }
         val match = EPISODES.firstNotNullOfOrNull { it.find(text) } ?: return null
         val (season, number, last) = match.destructured
-        return Episode(season.toIntOrNull(), number.toInt(),
-            last.toIntOrNull()?.takeIf { it > number.toInt() } ?: number.toInt(),
-            text.substring(0, match.range.first).trimEnd(' ', '.', '-', '–', ':', ',', '|', '[', '('),
-            cleanEpisodeTitle(text.substring(match.range.last + 1)))
+        return createEpisode(text, match.range, season.toIntOrNull(), number.toInt(),
+            last.toIntOrNull()?.takeIf { it > number.toInt() } ?: number.toInt())
     }
+
+    private fun createEpisode(text: String, range: IntRange, season: Int?, number: Int, last: Int) =
+        Episode(season, number, last,
+            text.substring(0, range.first).trimEnd(' ', '.', '-', '–', ':', ',', '|', '[', '(', '_'),
+            cleanEpisodeTitle(text.substring(range.last + 1)))
 
     /** @return name of the series if the title says that it is one, otherwise null */
     fun parseSeries(text: String): String? = SERIES.find(text)

@@ -618,6 +618,7 @@
     <string name="cda_merge_name">Nazwa serialu</string>
     <string name="cda_merge_similar">Dodaj też podobne foldery z tego linku (%1$d)</string>
     <string name="cda_merge_season">Sezon %1$d:  %2$s</string>
+    <string name="cda_merge_seasons">Sezony %1$s:  %2$s</string>
     <string name="cda_merge_hint">Najpierw zaznacz foldery tego samego serialu, na przykład wszystkie sezony</string>
     <string name="cda_choice_summary">Dodadzą się tylko zaznaczone. Wybrane: %1$d z %2$d</string>
     <string name="cda_choice_empty">Zaznacz co najmniej jedno wideo</string>
