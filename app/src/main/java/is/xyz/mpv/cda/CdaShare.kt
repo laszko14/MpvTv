@@ -70,6 +70,8 @@ data class CdaShare(val user: String, val folder: String, val site: VideoSite = 
 
 /** Passwords for folders of others. Like all passwords they stay on the device. */
 object CdaShareStore {
+    private const val FOLDERS = "/folders"
+
     private val secrets = SecretStore("cda_shared")
 
     private fun prefs(context: Context) =
@@ -90,8 +92,26 @@ object CdaShareStore {
     fun setPassword(context: Context, share: CdaShare, password: String) {
         val all = load(context)
         if (password.isEmpty()) all.remove(getId(share)) else all.put(getId(share), password)
+        save(context, all)
+    }
+
+    private fun save(context: Context, all: JSONObject) {
         prefs(context).edit {
             if (all.length() == 0) remove("passwords") else putString("passwords", secrets.encrypt(all.toString()))
         }
+    }
+
+    /** Passwords of single folders inside of the share, by [CdaFolder.key] */
+    fun getFolderPasswords(context: Context, share: CdaShare): Map<String, String> {
+        val json = load(context).optJSONObject(getId(share) + FOLDERS) ?: return emptyMap()
+        return json.keys().asSequence().associateWith { json.optString(it) }
+    }
+
+    /** @param passwords all that there are */
+    fun setFolderPasswords(context: Context, share: CdaShare, passwords: Map<String, String>) {
+        val all = load(context)
+        val id = getId(share) + FOLDERS
+        if (passwords.isEmpty()) all.remove(id) else all.put(id, JSONObject(passwords))
+        save(context, all)
     }
 }

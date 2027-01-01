@@ -25,6 +25,7 @@ import androidx.appcompat.app.AppCompatDialog
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import `is`.xyz.mpv.R
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -46,6 +47,7 @@ object CdaSync : VideoSync {
         BROWSER(R.string.cda_sync_error_browser),
         SHARE(R.string.cda_share_error),
         EMPTY(R.string.cda_share_empty),
+        PRIVATE(R.string.cda_share_private),
     }
 
     private const val TAG = "mpv"
@@ -68,6 +70,9 @@ object CdaSync : VideoSync {
 
     override val status: String? get() = session?.getStatus()
 
+    /** Whether the page is shown to the user, because it asks for a human */
+    val isShown get() = session?.isShown == true
+
     override fun start(activity: AppCompatActivity) = start(activity, isVisible = false)
 
     private fun start(activity: AppCompatActivity, isVisible: Boolean) {
@@ -86,6 +91,20 @@ object CdaSync : VideoSync {
             Toast.makeText(activity, R.string.cda_share_busy, Toast.LENGTH_LONG).show()
     }
 
+    /**
+     * Tries a password for some folders of a share. Nothing is saved.
+     * @param keys of the folders
+     * @param onDone gets only these, not called if it fails. Then the user was already told.
+     */
+    internal fun unlock(activity: AppCompatActivity, share: CdaShare, keys: Collection<String>, password: String,
+        onDone: (CdaSyncResult) -> Unit) {
+        if (session == null)
+            start(Session(activity, null, listOf(share to ""), isNew = true, choose = true,
+                unlock = Unlock(keys, password, onDone)), isVisible = false)
+        else
+            Toast.makeText(activity, R.string.cda_share_busy, Toast.LENGTH_LONG).show()
+    }
+
     override fun cancel() {
         session?.finish()
     }
@@ -96,22 +115,30 @@ object CdaSync : VideoSync {
         onChange?.invoke()
     }
 
+    /** See [unlock] */
+    private class Unlock(val keys: Collection<String>, val password: String, val onDone: (CdaSyncResult) -> Unit)
+
     /** [OPEN] and [SCAN_SHARE] are for folders of others. */
     private enum class Step { LOGIN, SCAN, OPEN, SCAN_SHARE }
 
     /**
-     * @param account null if only the shares are needed
+     * @param account whose folders to read, null if only the shares are needed
      * @param shares with their passwords
      * @param isNew whether the user has asked for this share, and wants to know what is wrong with it
      * @param choose see [add]
      * @param isSeries see [add]
+     * @param unlock if only some folders of the share are needed
      */
     private class Session(private val activity: AppCompatActivity, private val account: CdaAccount?,
         shares: List<Pair<CdaShare, String>>, private val isNew: Boolean,
-        private val choose: Boolean = false, private val isSeries: Boolean? = null) : DefaultLifecycleObserver {
+        private val choose: Boolean = false, private val isSeries: Boolean? = null,
+        private val unlock: Unlock? = null) : DefaultLifecycleObserver {
         private val handler = Handler(Looper.getMainLooper())
         private val script = activity.assets.open("cda_sync.js").bufferedReader().use { it.readText() }
-        private val home = "$SITE/${account?.user}/folder-glowny"
+        /** Some only show their folders to those who are logged in */
+        private val login = account ?: CdaAccountStore.load(activity)
+        private val home = "$SITE/${login?.user}/folder-glowny"
+        private var hasLoggedIn = account != null
         private var webView: WebView? = null
         private var window: AppCompatDialog? = null
 
@@ -135,6 +162,8 @@ object CdaSync : VideoSync {
         private var removed = 0
         /** Shares that could not be read */
         private val failed = mutableListOf<CdaShare>()
+
+        val isShown get() = window != null
 
         fun getStatus(): String = when {
             (step != Step.SCAN && step != Step.SCAN_SHARE) || total == 0 -> activity.getString(R.string.cda_sync_connecting)
@@ -282,8 +311,8 @@ object CdaSync : VideoSync {
                 "login" -> when {
                     !wasSent -> {
                         wasSent = true
-                        view.evaluateJavascript("window.__mpvCda.login(${JSONObject.quote(account!!.user)}, " +
-                                "${JSONObject.quote(account.password)})", null)
+                        view.evaluateJavascript("window.__mpvCda.login(${JSONObject.quote(login!!.user)}, " +
+                                "${JSONObject.quote(login.password)})", null)
                     }
                     window != null -> {}
                     // the page after logging in doesn't tell much, this one does
@@ -292,7 +321,7 @@ object CdaSync : VideoSync {
                 }
                 "folders", "other" ->
                     if (state == "folders" && view.url?.let { Uri.parse(it).path }.equals(Uri.parse(home).path, true)) {
-                        startScan(view)
+                        if (account != null) startScan(view) else openShare(view)
                         return
                     } else if (visits < 2) {
                         openHome(view)
@@ -329,9 +358,23 @@ object CdaSync : VideoSync {
                 "folders" -> webView?.let(::startShareScan)
                 // there is no such folder, or it's not for everyone
                 "other" -> failShare(Failure.SHARE)
+                "private" -> webView?.let(::logIn)
                 "elsewhere" -> if (now() - stepTime > MAX_OPEN_TIME) failShare(Failure.SHARE)
                 else -> if (window == null && now() - stepTime > MAX_LOGIN_TIME) fail(Failure.CONNECTION)
             }
+        }
+
+        /** For a share that can't be seen without it. Comes back to it after that. */
+        private fun logIn(view: WebView) {
+            if (login == null || hasLoggedIn) {
+                failShare(Failure.PRIVATE)
+                return
+            }
+            hasLoggedIn = true
+            step = Step.LOGIN
+            stepTime = now()
+            CdaAccountStore.prepareSession(activity, login)
+            view.loadUrl(home)
         }
 
         private fun startShareScan(view: WebView) {
@@ -346,6 +389,10 @@ object CdaSync : VideoSync {
             }
             val question = JSONObject().put("key", share.folder).put("password", password)
                 .put("keepOrder", choose)
+            val passwords = unlock?.run { keys.associateWith { this.password } } ?: CdaShareStore.getFolderPasswords(activity, share)
+            question.put("passwords", JSONObject(passwords.mapKeys { it.key.removePrefix(share.prefix) }))
+            if (unlock != null)
+                question.put("only", JSONArray(unlock.keys.map { it.removePrefix(share.prefix) }))
             view.evaluateJavascript("window.__mpvCda.scan($known, $question)", null)
             onChange?.invoke()
         }
@@ -360,7 +407,14 @@ object CdaSync : VideoSync {
                 failShare(Failure.SHARE)
                 return
             }
-            if (isNew && result.folders.all { it.videos.isEmpty() }) {
+            if (unlock != null) {
+                finish()
+                unlock.onDone(result)
+                return
+            }
+            // the user can still enter passwords for some of them
+            val canUnlock = choose && result.locked.size > 1
+            if (isNew && !canUnlock && result.folders.all { it.videos.isEmpty() }) {
                 if (result.locked.isNotEmpty())
                     askPassword(asked, password)
                 else
@@ -370,7 +424,8 @@ object CdaSync : VideoSync {
             if (choose) {
                 finish()
                 onOpenScreen?.invoke()
-                CdaChoiceActivity.start(activity, share, password, result.folders, result.locked, isSeries)
+                CdaChoiceActivity.start(activity, share, password, result.all,
+                    result.locked.mapTo(HashSet()) { it.key }, isSeries)
                 return
             }
             // otherwise it's better to keep the old ones
@@ -385,7 +440,7 @@ object CdaSync : VideoSync {
                 // one that is wrong isn't worth keeping
                 CdaShareStore.setPassword(activity, share, password)
                 if (result.locked.isNotEmpty())
-                    CdaChoiceActivity.showLocked(activity, result.locked)
+                    CdaChoiceActivity.showLocked(activity, result.locked.map { it.title })
             }
             nextShare()
         }
@@ -505,15 +560,22 @@ object CdaSync : VideoSync {
                 setTitle(if (isNew) R.string.cda_shared else R.string.cda_account)
                 setMessage(failure.message)
                 setPositiveButton(R.string.dialog_ok, null)
+                if (failure == Failure.PRIVATE)
+                    setNeutralButton(R.string.cda_account) { _, _ -> CdaAccountDialog.show(activity) { restart(isVisible = false) } }
                 if (failure == Failure.CHECK || failure == Failure.LOGIN || failure == Failure.FOLDERS)
                     setNeutralButton(R.string.cda_sync_show) { _, _ ->
-                        if (isNew && session == null)
-                            start(Session(activity, null, shares, isNew = true, choose, isSeries), isVisible = true)
+                        if (isNew)
+                            restart(isVisible = true)
                         else
                             start(activity, isVisible = true)
                     }
                 show()
             }
+        }
+
+        private fun restart(isVisible: Boolean) {
+            if (CdaSync.session == null)
+                start(Session(activity, null, shares, isNew, choose, isSeries, unlock), isVisible)
         }
 
         fun finish() {

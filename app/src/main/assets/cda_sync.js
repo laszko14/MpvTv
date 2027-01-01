@@ -25,6 +25,16 @@
     /** Whether a page asks for the password of a folder */
     const isLocked = doc => !!doc.querySelector('input[name="folderinputPassword"]');
 
+    /** What a page says that only those who are logged in can see */
+    const isPrivate = doc => /profil widoczny jest tylko dla zalogowanych/i.test(clean(doc.body?.textContent));
+
+    /** Many write the password of a folder in its name, for everyone. @return empty if there is none */
+    function findPassword(name) {
+        const match = name.match(/(?:^|[^\p{L}])has[łl]o(?:\s+to\b)?[\s:=–-]*([^\s:=()\[\]|,;–-][^\s()\[\]|,;]*)/iu);
+        // "hasło do folderu", "hasło w opisie"
+        return match && !/^(do|w|we|na|u|jest|w\s*opisie|brak|priv|pw|podam|podaję)$/i.test(match[1]) ? match[1] : '';
+    }
+
     let sent = false;
     let guest = false;
     let scan = null;
@@ -206,10 +216,10 @@
     }
 
     /**
-     * @param password empty if there is none
+     * @param passwords those to try if it's locked
      * @param keepOrder whether the videos should be in the order of the site instead of by name
      */
-    async function readFolder(folder, password, keepOrder) {
+    async function readFolder(folder, passwords, keepOrder) {
         const videos = new Map();
         const collect = doc => {
             const before = videos.size;
@@ -220,7 +230,10 @@
         let url = folder.url;
         let doc = await getDoc(url);
         // after that the site remembers it
-        if (password && isLocked(doc)) doc = await getDoc(url, { folderinputPassword: password });
+        for (const password of passwords) {
+            if (!isLocked(doc)) break;
+            doc = await getDoc(url, { folderinputPassword: password });
+        }
         const page1 = doc;
         const locked = isLocked(doc);
         let added = collect(doc);
@@ -265,7 +278,12 @@
     /**
      * @param known numbers of videos by folder. Those that still have as many aren't read,
      *     null to read everything
-     * @param share null for the folders of the user, otherwise the key of the one to read, its password and keepOrder, see readFolder
+     * @param share null for the folders of the user, otherwise
+     *     key: the folder to read,
+     *     password: for everything in it that is locked, empty if there is none,
+     *     passwords: others by the key of the folder,
+     *     only: keys of the folders that are needed, if not all,
+     *     keepOrder: see readFolder
      */
     async function runScan(known, share) {
         guest = !!share;
@@ -280,6 +298,8 @@
                 ...readFolders(main, inside).values()];
         }
         if (!queue.length) throw new Error('folders');
+        const only = share && share.only;
+        if (only) queue = queue.filter(folder => only.includes(folder.key));
         // Something was deleted, or is inside of another folder
         if (known && Object.keys(known).some(key => !queue.some(folder => folder.key === key))) known = null;
         const seen = new Set(queue.map(folder => folder.key));
@@ -301,19 +321,21 @@
                 const index = next++;
                 const folder = queue[index];
                 const out = { key: folder.key, name: folder.name, count: folder.count };
+                if (share) out.password = findPassword(folder.name);
                 results[index] = out;
                 if (known && folder.count >= 0 && known[folder.key] === folder.count) {
                     out.same = true;
                 } else {
                     active++;
                     try {
-                        const read = await readFolder(folder, share ? share.password : '', share && share.keepOrder);
+                        const read = await readFolder(folder, share ? [...new Set([share.passwords?.[folder.key],
+                            out.password, share.password])].filter(Boolean) : [], share && share.keepOrder);
                         // those that only paying users of the site can watch don't play here
                         out.videos = read.videos.filter(video => !share || !video.paid).map(video => [video.id, video.title || video.id, video.time]);
                         out.failed = !read.complete;
                         out.locked = read.locked;
                         for (const [key, inner] of readFolders(read.page, inside ? folder.key : null)) {
-                            if (seen.has(key)) continue;
+                            if (only || seen.has(key)) continue;
                             seen.add(key);
                             queue.push(inner);
                         }
@@ -351,7 +373,8 @@
             const state = this.state();
             if (state === 'challenge' || state === 'loading') return state;
             if (!location.pathname.toLowerCase().startsWith(path)) return 'elsewhere';
-            return document.querySelector(TREE) ? 'folders' : 'other';
+            if (document.querySelector(TREE)) return 'folders';
+            return isPrivate(document) ? 'private' : 'other';
         },
         login(user, password) {
             const field = passwordField(document);
