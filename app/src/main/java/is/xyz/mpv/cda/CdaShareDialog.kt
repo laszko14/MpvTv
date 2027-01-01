@@ -1,6 +1,10 @@
 package `is`.xyz.mpv.cda
 
 import android.content.Context
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
@@ -11,35 +15,68 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.DialogCdaShareBinding
+import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamLoader
 
 /** Everything that the videos in the app are from: the list of the user and the links to folders of others and to single videos. */
 object CdaShareDialog {
-    fun show(activity: AppCompatActivity, site: VideoSite) {
-        val actions = mutableListOf<Pair<String, () -> Unit>>(activity.getString(R.string.cda_share_add) to { add(activity, site) })
+    /** Shows where a title is from, so that the user can add more of it or remove it. Nothing happens for those of the account. */
+    fun showSource(activity: AppCompatActivity, item: XtreamItem) {
+        val site = item.source.site ?: return
+        val context = activity.applicationContext
+        XtreamLoader(activity).load({ CdaCatalog.load(context, site).getVideos(item, site.list.loadAll(context)) }) { result ->
+            val videos = result.getOrNull() ?: return@load
+            // it can still be on My List or among what was watched
+            if (videos.isEmpty())
+                Toast.makeText(context, R.string.cda_go_to_list_missing, Toast.LENGTH_LONG).show()
+            show(activity, site, videos)
+        }
+    }
+
+    /** @param marked everything with one of these is marked, and the first one is selected */
+    fun show(activity: AppCompatActivity, site: VideoSite, marked: Set<CdaUrl> = emptySet()) {
+        val actions = mutableListOf<Pair<CharSequence, () -> Unit>>(activity.getString(R.string.cda_share_add) to { add(activity, site) })
         if (site.sync.isRunning)
             actions.add(activity.getString(R.string.video_sync_cancel) to { site.sync.cancel() })
         if (site == VideoSite.VIDER && ViderSync.isWaiting)
             actions.add(activity.getString(R.string.vider_code_enter) to { ViderSync.enterCode(activity) })
+        var selected = -1
+        fun addSource(text: String, videos: List<CdaVideo>, action: () -> Unit) {
+            val isMarked = videos.any { it.url in marked }
+            if (isMarked && selected == -1)
+                selected = actions.size
+            actions.add((if (isMarked) mark(text) else text) to action)
+        }
         val (foreign, own) = site.list.loadAll(activity).partition { it.isForeign }
         if (site == VideoSite.CDA && (own.isNotEmpty() || CdaAccountStore.exists(activity))) {
             val user = CdaAccountStore.loadUser(activity)
             val name = if (user.isEmpty()) activity.getString(R.string.cda_own_list) else
                 activity.getString(R.string.cda_own_account, user)
-            actions.add(addCount(activity, name, own) to { showOwnMenu(activity, name, own) })
+            addSource(addCount(activity, name, own), own.flatMap { it.videos }) { showOwnMenu(activity, name, own) }
         }
         for ((share, folders) in foreign.groupBy { CdaShare.of(it) }) {
             if (share == null)
                 continue
             val name = describe(activity, share, folders)
-            actions.add(addCount(activity, name, folders) to { showMenu(activity, share, name, folders) })
+            addSource(addCount(activity, name, folders), folders.flatMap { it.videos }) { showMenu(activity, share, name, folders) }
         }
         for (video in site.list.loadVideos(activity))
-            actions.add(video.title + "\n" + activity.getString(R.string.cda_video) to { confirmVideo(activity, video) })
+            addSource(video.title + "\n" + activity.getString(R.string.cda_video), listOf(video)) { confirmVideo(activity, video) }
         with (AlertDialog.Builder(activity)) {
             setTitle(getLinksName(site))
             setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
-            show()
+            val dialog = create()
+            if (selected != -1)
+                dialog.listView.setSelection(selected)
+            dialog.show()
+        }
+    }
+
+    /** Selected rows can't be seen on a touch screen, and there can be several. */
+    private fun mark(text: String): CharSequence {
+        val name = "► " + text.substringBefore('\n')
+        return SpannableString(name + text.substring(text.indexOf('\n'))).apply {
+            setSpan(StyleSpan(Typeface.BOLD), 0, name.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 

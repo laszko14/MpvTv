@@ -31,9 +31,16 @@ data class TitleDetails(val originalName: String, val plot: String, val director
  * nothing in here that isn't public.
  */
 class TitleStore private constructor(context: Context) :
-    SQLiteOpenHelper(context, "titles.db", null, 4) {
+    SQLiteOpenHelper(context, "titles.db", null, 5) {
     private val infos = ConcurrentHashMap<String, TitleInfo>()
+    private val episodes = ConcurrentHashMap<Long, EpisodeState>()
     private var loaded = false
+
+    /**
+     * @param checked when the names of the episodes were requested, in ms
+     * @param isOngoing whether there may be new ones
+     */
+    private class EpisodeState(val checked: Long, val isOngoing: Boolean)
 
     /** Increases when something new is known */
     @Volatile
@@ -48,7 +55,11 @@ class TitleStore private constructor(context: Context) :
         db.execSQL("CREATE TABLE titles (key TEXT PRIMARY KEY, tmdb INTEGER, imdb TEXT, words TEXT, " +
                 "year INTEGER, genres TEXT, poster TEXT, rating REAL, votes INTEGER, checked INTEGER, " +
                 "rated INTEGER, original TEXT, plot TEXT, director TEXT, cast_ TEXT, minutes INTEGER, backdrop TEXT)")
+        createEpisodes(db)
     }
+
+    private fun createEpisodes(db: SQLiteDatabase) = db.execSQL("CREATE TABLE episodes " +
+            "(tmdb INTEGER PRIMARY KEY, checked INTEGER, ongoing INTEGER, names TEXT)")
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // since version 2, and with Wikipedia since version 4, more titles are recognized,
@@ -58,6 +69,8 @@ class TitleStore private constructor(context: Context) :
         // in version 3 there are pictures
         if (oldVersion < 3)
             db.execSQL("ALTER TABLE titles ADD COLUMN backdrop TEXT")
+        if (oldVersion < 5)
+            createEpisodes(db)
     }
 
     /** Has to be called once before [get], not on the UI thread. */
@@ -73,6 +86,10 @@ class TitleStore private constructor(context: Context) :
                     it.getInt(4), Genre.entries.filter { g -> g.name in genres }.toSet(),
                     it.getString(6), it.getFloat(7), it.getInt(8), it.getLong(9), it.getInt(10) != 0)
             }
+        }
+        readableDatabase.rawQuery("SELECT tmdb, checked, ongoing FROM episodes", null).use {
+            while (it.moveToNext())
+                episodes[it.getLong(0)] = EpisodeState(it.getLong(1), it.getInt(2) != 0)
         }
         loaded = true
     }
@@ -116,6 +133,33 @@ class TitleStore private constructor(context: Context) :
     fun saveBackdrop(item: XtreamItem, path: String) {
         val values = ContentValues().apply { put("backdrop", path) }
         writableDatabase.update("titles", values, "key = ?", arrayOf(item.key))
+    }
+
+    /**
+     * @param id of a series at TMDB
+     * @return whether the names of its episodes have to be requested
+     */
+    fun needsEpisodeNames(id: Long, ongoingAfter: Long, endedAfter: Long): Boolean {
+        val state = episodes[id] ?: return true
+        return System.currentTimeMillis() - state.checked > (if (state.isOngoing) ongoingAfter else endedAfter)
+    }
+
+    /** @return null if they weren't requested yet */
+    fun getEpisodeNames(id: Long): EpisodeNames? =
+        readableDatabase.rawQuery("SELECT names FROM episodes WHERE tmdb = ?", arrayOf(id.toString())).use {
+            if (it.moveToFirst()) EpisodeNames.parse(it.getString(0)) else null
+        }
+
+    fun saveEpisodeNames(id: Long, names: EpisodeNames, isOngoing: Boolean) {
+        val state = EpisodeState(System.currentTimeMillis(), isOngoing)
+        val values = ContentValues().apply {
+            put("tmdb", id)
+            put("checked", state.checked)
+            put("ongoing", isOngoing)
+            put("names", names.toString())
+        }
+        writableDatabase.insertWithOnConflict("episodes", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        episodes[id] = state
     }
 
     /** IDs of all titles that can have a rating */

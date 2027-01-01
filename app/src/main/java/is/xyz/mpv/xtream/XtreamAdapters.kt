@@ -349,6 +349,12 @@ class EpisodeAdapter(
         notifyDataSetChanged()
     }
 
+    /** Shows other names for the same episodes. */
+    fun updateNames(episodes: List<XtreamEpisode>) {
+        this.episodes = episodes
+        updateProgress()
+    }
+
     fun updateProgress() = notifyItemRangeChanged(0, episodes.size, Unit)
 
     override fun getItemCount() = episodes.size

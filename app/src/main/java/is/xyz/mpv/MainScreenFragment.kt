@@ -5,6 +5,7 @@ import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.look.SectionSwitch
 import `is`.xyz.mpv.look.Showcase
+import `is`.xyz.mpv.look.WorkStatus
 import `is`.xyz.mpv.preferences.PreferenceActivity
 import `is`.xyz.mpv.recent.RecentFragment
 import `is`.xyz.mpv.recent.VideoSeries
@@ -47,6 +48,7 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
     private lateinit var menu: ScreenMenu
     private val isPhone get() = menu is PhoneMenu
     private lateinit var showcase: Showcase
+    private lateinit var workStatus: WorkStatus
     private val smbHome
         get() = childFragmentManager.findFragmentById(R.id.smbContainer) as SmbHomeFragment
 
@@ -152,6 +154,9 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
             menu = MainMenu(binding, this)
         }
         showcase = Showcase(binding.backdrop, viewLifecycleOwner)
+        workStatus = WorkStatus(binding.workStatus,
+            { section != MainSection.TV && !binding.menuHint.isVisible },
+            { if (section == MainSection.COMPUTER) binding.smbContainer.bottom else binding.libraryContainer.bottom })
         // the backdrop covers all of it
         if (AppLook.isNew(requireContext()) && !isPhone)
             requireActivity().window.setBackgroundDrawable(null)
@@ -550,6 +555,7 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         if (returningFromPlayer)
             reopenPicker()
         returningFromPlayer = false
+        workStatus.start()
         if (!isPhone)
             showcase.start(binding.root.findFocus())
     }
@@ -558,6 +564,7 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         leftAt = System.currentTimeMillis()
         menu.finishMoving()
         showcase.stop()
+        workStatus.stop()
         super.onPause()
     }
 

@@ -20,6 +20,7 @@ import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.cda.VideoListObserver
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
@@ -123,16 +124,19 @@ class FavoritesFragment : Fragment() {
         // anything may have been changed on other screens
         load()
         ProgressSync.addListener(onSynced)
+        listObserver.start()
         handler.postDelayed(updateRunnable, UPDATE_INTERVAL)
     }
 
     override fun onPause() {
+        listObserver.stop()
         ProgressSync.removeListener(onSynced)
         handler.removeCallbacks(updateRunnable)
         super.onPause()
     }
 
     private val onSynced = ::load
+    private val listObserver by lazy { VideoListObserver(requireContext().applicationContext, { host.onOpenScreen() }, ::load) }
 
     private fun load() {
         val context = requireContext()

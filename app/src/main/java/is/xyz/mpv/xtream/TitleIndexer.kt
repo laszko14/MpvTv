@@ -20,6 +20,8 @@ object TitleIndexer {
     private const val RETRY_AFTER = 30 * DAY
     private const val REFRESH_AFTER = 150 * DAY
     private const val RATINGS_AFTER = 7 * DAY
+    // as long as a series isn't finished there are new episodes
+    private const val EPISODES_AFTER = 14 * DAY
 
     /** Set while a video is playing */
     @Volatile
@@ -34,21 +36,49 @@ object TitleIndexer {
     private val queue = LinkedHashMap<String, XtreamItem>()
     /** Those that are looked up right now */
     private val current = HashSet<String>()
-    private var working = 0
     private var total = 0
+    /** Series of which the names of the episodes are needed, by their ID at TMDB. They wait for the titles. */
+    private val episodeQueue = LinkedHashSet<Long>()
+    private val currentEpisodes = HashSet<Long>()
+    private var episodesTotal = 0
+    /** Whether the ratings are being requested, and whether that was tried since there was something new */
+    private var isRating = false
+    private var wasRated = false
+    private var working = 0
     private var errors = 0
+
+    private sealed interface Job {
+        class Title(val item: XtreamItem) : Job
+        class Episodes(val id: Long) : Job
+        data object Ratings : Job
+    }
+
+    enum class Step { TITLES, RATINGS, EPISODES }
+
+    /** What is done right now, both numbers are 0 if it isn't known how much there is */
+    data class Progress(val step: Step, val done: Int, val total: Int)
 
     /** Whether some titles have to be tried again, most likely there was no connection */
     @Volatile
     var hasFailed = false
         private set
 
-    val isRunning get() = synchronized(this) { working > 0 }
+    /** Whether there may soon be more to show in lists of titles */
+    val isRunning get() = synchronized(this) { working > 0 && (hasTitles() || isRating) }
 
-    /** How many titles are done and how many there are, null if there is nothing to look up */
-    val progress: Pair<Int, Int>?
+    private fun hasTitles() = queue.isNotEmpty() || current.isNotEmpty()
+
+    /** null if there is nothing to do */
+    val progress: Progress?
         get() = synchronized(this) {
-            if (working > 0 && queue.isNotEmpty()) (total - queue.size) to total else null
+            val episodes = episodeQueue.size + currentEpisodes.size
+            when {
+                working == 0 -> null
+                hasTitles() -> Progress(Step.TITLES, (total - queue.size - current.size).coerceAtLeast(0), total)
+                episodes > 0 -> Progress(Step.EPISODES, (episodesTotal - episodes).coerceAtLeast(0), episodesTotal)
+                isRating -> Progress(Step.RATINGS, 0, 0)
+                else -> null
+            }
         }
 
     /** How many of the titles are still to be looked up */
@@ -57,7 +87,8 @@ object TitleIndexer {
     }
 
     /**
-     * Looks up those titles that aren't known. [TitleStore.load] must have been called.
+     * Looks up those titles that aren't known, and then the names of the episodes of all series.
+     * [TitleStore.load] must have been called.
      * @param isUrgent whether they come before all others, because the user is looking at them
      */
     fun start(context: Context, items: List<XtreamItem>, isUrgent: Boolean = false) {
@@ -70,25 +101,86 @@ object TitleIndexer {
             val info = store[it]
             info == null || now - info.checked > (if (info.tmdbId <= 0L) RETRY_AFTER else REFRESH_AFTER)
         }.sortedByDescending { it.added }
-        synchronized(this) {
+        val series = items.filter { it.kind == XtreamKind.SERIES }.sortedByDescending { it.added }
+            .mapNotNull { store[it]?.tmdbId }.filter { needsEpisodes(store, it) }
+        val count = synchronized(this) {
+            if (working == 0) {
+                total = 0
+                episodesTotal = 0
+                wasRated = false
+            }
             val others = if (isUrgent && missing.isNotEmpty()) LinkedHashMap(queue) else emptyMap()
             if (others.isNotEmpty())
                 queue.clear()
             for (item in missing)
-                if (item.key !in current && queue.put(item.key, item) == null && item.key !in others)
+                if (item.key !in current && queue.put(item.key, item) == null && item.key !in others) {
                     total++
+                    wasRated = false
+                }
             for ((key, item) in others)
                 if (key !in queue)
                     queue[key] = item
+            val otherEpisodes = if (isUrgent) episodeQueue.toList() else emptyList()
+            episodeQueue -= otherEpisodes.toSet()
+            series.forEach(::addEpisodes)
+            // they are counted already
+            episodesTotal -= otherEpisodes.count { it in episodeQueue }
+            episodeQueue += otherEpisodes
             errors = 0
             hasFailed = false
-            if (working > 0 || (queue.isEmpty() && !needsRatings(appContext, store)))
+            if (queue.isEmpty() && episodeQueue.isEmpty() && (wasRated || isRating || !needsRatings(appContext, store)))
                 return
-            total = queue.size
-            working = WORKERS
+            // some may have ended already because there wasn't enough to do
+            (WORKERS - working).also { working = WORKERS }
         }
-        repeat(WORKERS) {
+        repeat(count) {
             thread(name = "titles", priority = Thread.MIN_PRIORITY) { work(appContext, store) }
+        }
+    }
+
+    private fun needsEpisodes(store: TitleStore, id: Long) =
+        id > 0 && store.needsEpisodeNames(id, EPISODES_AFTER, REFRESH_AFTER)
+
+    private fun addEpisodes(id: Long) = synchronized(this) {
+        if (id !in currentEpisodes && episodeQueue.add(id))
+            episodesTotal++
+    }
+
+    /** @return null if nothing is known about the series or its episodes yet */
+    fun getSavedEpisodeNames(context: Context, item: XtreamItem): EpisodeNames? {
+        val store = TitleStore.get(context)
+        store.load()
+        return store[item]?.tmdbId?.takeIf { it > 0 }?.let(store::getEpisodeNames)
+    }
+
+    /** Like [getSavedEpisodeNames] but requests them if there may be new ones. null if there is nothing new. */
+    fun getNewEpisodeNames(context: Context, item: XtreamItem): EpisodeNames? {
+        val store = TitleStore.get(context)
+        store.load()
+        val id = store[item]?.tmdbId ?: 0
+        if (id <= 0 || !TmdbClient.isAvailable || keyRefused ||
+            // somebody who looks at a series wants to know what was added this week
+            !store.needsEpisodeNames(id, DAY, REFRESH_AFTER))
+            return null
+        try {
+            lookUpEpisodes(store, id)
+        } catch (e: IOException) {
+            Log.w(TAG, "Failed to get names of episodes: ${e.javaClass.simpleName}")
+            return null
+        } catch (e: SQLException) {
+            Log.w(TAG, "Failed to save names of episodes", e)
+            return null
+        }
+        return store.getEpisodeNames(id)
+    }
+
+    private fun lookUpEpisodes(store: TitleStore, id: Long) {
+        try {
+            val (names, isOngoing) = TmdbClient.getEpisodeNames(id) ?: (EpisodeNames(emptyMap()) to false)
+            store.saveEpisodeNames(id, names, isOngoing)
+        } catch (e: TmdbKeyException) {
+            keyRefused = true
+            throw e
         }
     }
 
@@ -188,12 +280,38 @@ object TitleIndexer {
         }
     }
 
-    private fun takeNext(): XtreamItem? = synchronized(this) {
-        if (errors >= MAX_ERRORS || keyRefused)
+    /** @return null if the worker has to end, it isn't counted anymore then */
+    private fun takeNext(context: Context, store: TitleStore): Job? = synchronized(this) {
+        if (errors >= MAX_ERRORS || keyRefused) {
             queue.clear()
-        val key = queue.keys.firstOrNull() ?: return null
-        current += key
-        queue.remove(key)
+            episodeQueue.clear()
+        }
+        queue.keys.firstOrNull()?.let { key ->
+            current += key
+            return Job.Title(queue.remove(key)!!)
+        }
+        if (current.isEmpty() && !isRating && !wasRated) {
+            wasRated = true
+            if (needsRatings(context, store)) {
+                isRating = true
+                return Job.Ratings
+            }
+        }
+        episodeQueue.firstOrNull()?.let { id ->
+            episodeQueue -= id
+            currentEpisodes += id
+            return Job.Episodes(id)
+        }
+        working--
+        null
+    }
+
+    private fun finish(job: Job) = synchronized(this) {
+        when (job) {
+            is Job.Title -> current -= job.item.key
+            is Job.Episodes -> currentEpisodes -= job.id
+            Job.Ratings -> isRating = false
+        }
     }
 
     private fun waitWhilePaused() {
@@ -204,29 +322,20 @@ object TitleIndexer {
     private fun work(context: Context, store: TitleStore) {
         while (true) {
             waitWhilePaused()
-            val item = takeNext()
-            if (item == null) {
-                // The last one stays to get the ratings. More titles may arrive in the meantime.
-                val isLast = synchronized(this) {
-                    if (working > 1) {
-                        working--
-                        return
-                    }
-                    true
-                }
-                if (isLast && needsRatings(context, store))
-                    updateRatings(context, store)
-                synchronized(this) {
-                    if (queue.isEmpty()) {
-                        working = 0
-                        return
-                    }
-                }
-                continue
-            }
+            val job = takeNext(context, store) ?: return
             try {
-                lookUp(context, store, item)
-                synchronized(this) { errors = 0 }
+                when (job) {
+                    is Job.Title -> {
+                        lookUp(context, store, job.item)
+                        val id = store[job.item]?.tmdbId ?: 0
+                        if (job.item.kind == XtreamKind.SERIES && needsEpisodes(store, id))
+                            addEpisodes(id)
+                    }
+                    is Job.Episodes -> lookUpEpisodes(store, job.id)
+                    Job.Ratings -> updateRatings(context, store)
+                }
+                if (job != Job.Ratings)
+                    synchronized(this) { errors = 0 }
             } catch (e: IOException) {
                 // tried again when the list is opened the next time
                 Log.w(TAG, "Failed to look up a title: ${e.javaClass.simpleName}")
@@ -237,7 +346,7 @@ object TitleIndexer {
                 Log.w(TAG, "Failed to save a title", e)
                 synchronized(this) { errors++ }
             } finally {
-                synchronized(this) { current -= item.key }
+                finish(job)
             }
         }
     }

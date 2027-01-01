@@ -45,6 +45,12 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
     /** The movie, or the series that this is an episode of */
     fun getItem(url: CdaUrl): XtreamItem? = itemsByVideo[url]
 
+    /** All videos in the folders that belong to this title, also copies */
+    fun getVideos(item: XtreamItem, folders: List<CdaFolder>): Set<CdaUrl> =
+        folders.flatMapTo(mutableSetOf()) { folder -> folder.videos.map { it.url } }.filterTo(mutableSetOf()) { url ->
+            getItem(url)?.let { it.kind == item.kind && it.id == item.id } == true
+        }
+
     /**
      * Like [getItems] for a part of the list.
      * @param all folders with all of their videos, [load] may have left out some that are in others too
@@ -230,7 +236,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
                         ""
                 }
                 XtreamEpisode(it.video.url.toString(), if (it.number > 0) it.number else i + 1, title,
-                    it.video.duration)
+                    it.video.duration, if (it.number > 0) it.number..maxOf(it.number, it.last) else IntRange.EMPTY)
             })
         }
         return XtreamSeries("", seasons)

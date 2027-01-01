@@ -286,8 +286,12 @@
     <string name="library_best">Najlepiej oceniane</string>
     <string name="library_count">%1$s, %2$d</string>
     <string name="library_position">%1$d / %2$d</string>
-    <string name="library_indexing">Zbieram informacje: %1$d z %2$d</string>
     <string name="library_ratings">Pobieram oceny IMDb…</string>
+    <string name="work_titles">Okładki i opisy: %1$d z %2$d, zostało %3$d</string>
+    <string name="work_episodes">Nazwy odcinków, seriale: %1$d z %2$d, zostało %3$d</string>
+    <string name="work_episodes_done">Nazwy odcinków gotowe, sprawdzone seriale: %d</string>
+    <string name="work_done">Okładki, opisy i oceny gotowe</string>
+    <string name="work_failed">Nie udało się pobrać wszystkiego, reszta później</string>
     <string name="library_key_refused">TMDB odrzuciło klucz</string>
     <string name="library_nothing">Nic nie pasuje. Zmień filtry pod guzikiem „Sortuj”.</string>
     <string name="my_list">Moja Lista</string>
@@ -634,6 +638,8 @@
     <string name="cda_series">Seriale z CDA</string>
     <string name="cda_folders">Foldery i wybór spisu</string>
     <string name="cda_no_titles">Nic tu jeszcze nie ma. Zaloguj się do CDA albo wybierz spis filmów.</string>
+    <string name="cda_go_to_list">Przejdź do listy</string>
+    <string name="cda_go_to_list_missing">Tego tytułu nie ma już w żadnym z linków</string>
     <string name="cda_hide">Ukryj</string>
     <string name="cda_hide_done">Ukryto. Przywrócisz to przez ⋮ → Wybierz, co pokazywać.</string>
     <string name="cda_rename">Zmień nazwę</string>

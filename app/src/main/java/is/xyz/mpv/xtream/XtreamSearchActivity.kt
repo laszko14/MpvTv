@@ -14,6 +14,7 @@ import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.cda.ShownLists
+import `is`.xyz.mpv.cda.VideoListObserver
 import `is`.xyz.mpv.databinding.ActivityXtreamSearchBinding
 import `is`.xyz.mpv.look.PhoneLook
 import java.io.IOException
@@ -31,6 +32,7 @@ class XtreamSearchActivity : AppCompatActivity() {
     /** null until loaded */
     private var libraries: Map<XtreamKind, XtreamLibrary>? = null
     private var error: String? = null
+    private val listObserver by lazy { VideoListObserver(applicationContext, null, ::loadLibraries) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +87,12 @@ class XtreamSearchActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         shelfAdapter.updateState()
+        listObserver.start()
+    }
+
+    override fun onPause() {
+        listObserver.stop()
+        super.onPause()
     }
 
     override fun onDestroy() {

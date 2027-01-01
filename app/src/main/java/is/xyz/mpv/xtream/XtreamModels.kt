@@ -126,8 +126,10 @@ data class XtreamMovieInfo(val plot: String, val genres: String, val director: S
 /**
  * @param url what the player is given, see [XtreamUrl] and [is.xyz.mpv.cda.CdaUrl]
  * @param duration in ms, 0 if unknown
+ * @param numbers of all episodes in this video, empty if [number] is only its place in the list
  */
-data class XtreamEpisode(val url: String, val number: Int, val title: String, val duration: Long)
+data class XtreamEpisode(val url: String, val number: Int, val title: String, val duration: Long,
+    val numbers: IntRange = number..number)
 
 data class XtreamSeason(val number: String, val episodes: List<XtreamEpisode>)
 

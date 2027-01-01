@@ -52,10 +52,12 @@ object NewTitles {
             isWaiting.set(false)
             try {
                 TitleStore.get(appContext).load()
+                // starting it again forgets this
+                val hasFailed = TitleIndexer.hasFailed
                 for (source in TitleSource.entries.filter { it.site != null })
                     TitleIndexer.start(appContext, loadItems(appContext, source))
                 // it takes longer, the others shouldn't have to wait for it
-                if (accountTime?.let { SystemClock.elapsedRealtime() - it < ACCOUNT_AFTER } != true)
+                if (hasFailed || accountTime?.let { SystemClock.elapsedRealtime() - it < ACCOUNT_AFTER } != true)
                     TitleIndexer.start(appContext, loadItems(appContext, TitleSource.ACCOUNT, true))
             } catch (e: SQLException) {
                 Log.w(TAG, "Failed to look for new titles", e)

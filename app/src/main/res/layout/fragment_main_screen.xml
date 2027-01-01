@@ -157,6 +157,37 @@
         android:visibility="gone"
         tools:ignore="RtlHardcoded" />
 
+    <!-- what is being done in the background -->
+    <LinearLayout
+        android:id="@+id/workStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="10dp"
+        android:background="@drawable/bg_work_status"
+        android:orientation="vertical"
+        android:paddingHorizontal="13dp"
+        android:paddingVertical="7dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/workText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <!-- as wide as the text -->
+        <ProgressBar
+            android:id="@+id/workBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_marginTop="5dp"
+            android:progressDrawable="@drawable/work_progress" />
+
+    </LinearLayout>
+
     <TextView
         android:id="@+id/menuHint"
         android:layout_width="wrap_content"

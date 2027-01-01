@@ -1,11 +1,14 @@
 package `is`.xyz.mpv.xtream
 
 import android.net.Uri
+import android.util.JsonReader
+import android.util.JsonToken
 import `is`.xyz.mpv.BuildConfig
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.Reader
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.abs
@@ -24,6 +27,9 @@ object TmdbClient {
     private const val MIN_PARTIAL_NAME = 5
 
     private const val MAX_NAME_REQUESTS = 3
+    /** How many seasons to request at once, TMDB allows 20 */
+    private const val SEASONS_PER_REQUEST = 15
+    private const val SEASON = "season/"
 
     private val DOTS = Regex("[._]+")
     private val BRACKETS = Regex("\\([^()]*\\)|\\[[^\\[\\]]*]")
@@ -64,6 +70,101 @@ object TmdbClient {
         request("find/$id", "external_source" to "imdb_id")
             ?.optJSONArray(if (kind == XtreamKind.MOVIES) "movie_results" else "tv_results")
             .objects().firstOrNull()?.optLong("id")?.takeIf { it > 0 }
+
+    /**
+     * Names of all episodes of a series
+     * @return also whether there may be more of them soon. null if there is no such series.
+     */
+    fun getEpisodeNames(id: Long): Pair<EpisodeNames, Boolean>? {
+        val polish = getEpisodes(id, "pl-PL") ?: return null
+        val isMissing = polish.seasons.values.any { season -> season.values.any { it.isEmpty() } }
+        val english = if (isMissing) getEpisodes(id, "en-US")?.seasons.orEmpty() else emptyMap()
+        return EpisodeNames(polish.seasons.mapValues { (season, names) ->
+            names.mapValues { (number, name) ->
+                if (name.isNotEmpty()) EpisodeNames.Name(name, true)
+                    else EpisodeNames.Name(english[season]?.get(number).orEmpty(), false)
+            }
+        }) to polish.isOngoing
+    }
+
+    /** @param seasons names by season and number, empty ones for episodes without a name */
+    private class Episodes(val seasons: MutableMap<Int, Map<Int, String>> = mutableMapOf(),
+        val all: MutableSet<Int> = mutableSetOf(), var isOngoing: Boolean = false)
+
+    private fun getEpisodes(id: Long, language: String): Episodes? {
+        val result = Episodes()
+        // those that don't exist are left out of the answer, which also says what seasons there are
+        var wanted = (0 until SEASONS_PER_REQUEST).toList()
+        val requested = mutableSetOf<Int>()
+        while (wanted.isNotEmpty()) {
+            requested += wanted
+            request("tv/$id", "language" to language,
+                "append_to_response" to wanted.joinToString(",") { SEASON + it }) { readSeasons(it, result) }
+                ?: return null
+            wanted = (result.all - requested).sorted().take(SEASONS_PER_REQUEST)
+        }
+        return result
+    }
+
+    /** The answer can have several MB, mostly about who played in which episode. */
+    private fun readSeasons(text: Reader, result: Episodes) = with (JsonReader(text)) {
+        forEachField { name ->
+            when {
+                name == "in_production" && peek() == JsonToken.BOOLEAN -> result.isOngoing = nextBoolean()
+                name == "seasons" -> forEachObject { field ->
+                    if (field == "season_number" && peek() == JsonToken.NUMBER) result.all += nextInt() else skipValue()
+                }
+                name.startsWith(SEASON) -> {
+                    val episodes = mutableMapOf<Int, String>()
+                    forEachField { if (it == "episodes") readEpisodes(episodes) else skipValue() }
+                    result.seasons[name.removePrefix(SEASON).toInt()] = episodes
+                }
+                else -> skipValue()
+            }
+        }
+    }
+
+    private fun JsonReader.readEpisodes(episodes: MutableMap<Int, String>) {
+        var number: Int? = null
+        var name = ""
+        forEachObject(onEnd = {
+            number?.let { episodes[it] = EpisodeNames.clean(name) }
+            number = null
+            name = ""
+        }) { field ->
+            when {
+                field == "episode_number" && peek() == JsonToken.NUMBER -> number = nextInt()
+                field == "name" && peek() == JsonToken.STRING -> name = nextString()
+                else -> skipValue()
+            }
+        }
+    }
+
+    /** Calls [block] in front of the value of each field, which it has to consume. */
+    private inline fun JsonReader.forEachField(block: (name: String) -> Unit) {
+        if (peek() != JsonToken.BEGIN_OBJECT) {
+            skipValue()
+            return
+        }
+        beginObject()
+        while (hasNext())
+            block(nextName())
+        endObject()
+    }
+
+    /** The same for all objects in a list */
+    private inline fun JsonReader.forEachObject(onEnd: () -> Unit = {}, block: (name: String) -> Unit) {
+        if (peek() != JsonToken.BEGIN_ARRAY) {
+            skipValue()
+            return
+        }
+        beginArray()
+        while (hasNext()) {
+            forEachField(block)
+            onEnd()
+        }
+        endArray()
+    }
 
     /** Names and years to search for elsewhere, the most likely ones first. The year is 0 if unknown. */
     fun getNames(item: XtreamItem): List<Pair<String, Int>> =
@@ -227,7 +328,11 @@ object TmdbClient {
     }
 
     /** @return null if there is no such title */
-    private fun request(path: String, vararg params: Pair<String, String>): JSONObject? {
+    private fun request(path: String, vararg params: Pair<String, String>): JSONObject? =
+        request(path, *params) { JSONObject(it.readText()) }
+
+    /** @param parse turns the answer into what is needed of it */
+    private fun <T : Any> request(path: String, vararg params: Pair<String, String>, parse: (Reader) -> T): T? {
         val uri = Uri.parse("$api/$path").buildUpon()
         for ((name, value) in params)
             uri.appendQueryParameter(name, value)
@@ -243,11 +348,12 @@ object TmdbClient {
                 connection.setRequestProperty("Authorization", "Bearer $key")
             when (val code = connection.responseCode) {
                 200 -> {
-                    // reading to the end lets the connection be used again
-                    val text = connection.inputStream.bufferedReader().use { it.readText() }
                     try {
-                        return JSONObject(text)
+                        // reading to the end lets the connection be used again
+                        return connection.inputStream.bufferedReader().use { parse(it) }
                     } catch (_: JSONException) {
+                        throw IOException("unexpected answer")
+                    } catch (_: IllegalStateException) {
                         throw IOException("unexpected answer")
                     }
                 }

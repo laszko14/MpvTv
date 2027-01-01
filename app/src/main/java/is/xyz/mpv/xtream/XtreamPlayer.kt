@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import `is`.xyz.mpv.MPVActivity
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.cda.CdaShareDialog
 import `is`.xyz.mpv.cda.CdaUrl
 import `is`.xyz.mpv.cover.CoverDialog
 
@@ -55,6 +57,8 @@ object XtreamPlayer {
             actions.add(R.string.user_folder_add to {
                 UserFolderDialogs.chooseFolder(context, item, library, onChanged)
             })
+        if (item.source.site != null)
+            actions.add(R.string.cda_go_to_list to { CdaShareDialog.showSource(context as AppCompatActivity, item) })
         if (isStarted(context, item))
             actions.add(R.string.library_continue_remove to { removeStarted(context, item) })
         if (url != null)

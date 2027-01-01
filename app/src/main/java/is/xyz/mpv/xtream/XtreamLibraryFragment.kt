@@ -818,7 +818,6 @@ class XtreamLibraryFragment : Fragment() {
 
     private fun updateSummary() {
         val name = if (tab == Tab.Start) null else getName(tab)
-        val progress = TitleIndexer.progress
         val sync = site?.sync?.status
         val list = site?.let { ShownLists.getName(requireContext(), it) }
         /** The name of a tab, after that of the only list that is shown */
@@ -828,8 +827,6 @@ class XtreamLibraryFragment : Fragment() {
                 sync != null -> sync
                 this@XtreamLibraryFragment.library == null -> ""
                 TitleIndexer.keyRefused -> getString(R.string.library_key_refused)
-                progress != null -> getString(R.string.library_indexing, progress.first, progress.second)
-                TitleIndexer.isRunning -> getString(R.string.library_ratings)
                 // the count is part of the position
                 name != null && position.isVisible -> addList(name)
                 name != null -> getString(R.string.library_count, addList(name), getCoverCount())
