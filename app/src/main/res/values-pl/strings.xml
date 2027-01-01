@@ -570,6 +570,7 @@
     <string name="vider_account_done">Zalogowano do Vider. Konto jest zapisane.</string>
     <string name="vider_account_wrong">Vider nie przyjął tego loginu albo hasła.</string>
     <string name="vider_account_failed">Nie udało się zalogować, Vider nie odpowiada tak, jak powinien. Spróbuj za chwilę.</string>
+    <string name="vider_account_unused">Zalogowano, ale Vider oddaje kontu strony, których program nie umie odczytać, więc czyta je bez konta. (%1$s)</string>
     <string name="vider_account_code">Vider chce kodu z obrazka, zanim pozwoli się zalogować.</string>
     <string name="video_sync_cancel">Przerwij aktualizację</string>
     <string name="shown_list">Lista</string>

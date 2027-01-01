@@ -586,6 +586,7 @@
     <string name="vider_account_done">Logged in to Vider. The account is saved.</string>
     <string name="vider_account_wrong">Vider doesn\'t accept this user name or password.</string>
     <string name="vider_account_failed">Could not log in, Vider doesn\'t answer as it should. Try again in a moment.</string>
+    <string name="vider_account_unused">Logged in, but Vider gives pages to the account that the app can\'t read, so it reads them without it. (%1$s)</string>
     <string name="vider_account_code">Vider wants the code from the picture before you can log in.</string>
     <string name="video_sync_cancel">Stop the update</string>
     <string name="shown_list">List</string>

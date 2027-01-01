@@ -54,6 +54,7 @@ object ViderAccountStore {
     @Synchronized
     fun resetLogins() {
         logins = 0
+        ViderClient.resetProblem()
     }
 
     /**
@@ -62,7 +63,7 @@ object ViderAccountStore {
      */
     @Synchronized
     fun logIn(context: Context) {
-        if (ViderClient.isLoggedIn || logins >= MAX_LOGINS || !exists(context))
+        if (ViderClient.isLoggedIn || ViderClient.problem != null || logins >= MAX_LOGINS || !exists(context))
             return
         val account = load(context) ?: return
         try {
@@ -102,7 +103,8 @@ object ViderAccountDialog {
         fun account() = CdaAccount(binding.user.text.toString().trim(), binding.password.text.toString())
 
         builder.setTitle(R.string.vider_account)
-        builder.setMessage(error ?: activity.getString(R.string.vider_account_message))
+        builder.setMessage(error ?: ViderClient.problem?.let { activity.getString(R.string.vider_account_unused, it) }
+            ?: activity.getString(R.string.vider_account_message))
         builder.setView(binding.root)
         builder.setPositiveButton(R.string.vider_account_log_in) { _, _ ->
             Toast.makeText(activity, R.string.vider_account_logging_in, Toast.LENGTH_SHORT).show()
