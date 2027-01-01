@@ -6,6 +6,7 @@ import android.util.Log
 import `is`.xyz.mpv.SecretStore
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.tv.TvChannels
 import `is`.xyz.mpv.tv.TvGuideStore
 import `is`.xyz.mpv.tv.TvListStore
@@ -23,6 +24,7 @@ import java.io.IOException
  * Everything the user has set up or done in the app, as text.
  *
  * Passwords are in there as they are, because the key they're saved with never leaves the device.
+ * The account for [ProgressSync] isn't part of it, every device has to sign in on its own.
  * What can be downloaded again (lists, covers, TV guide, descriptions) isn't part of it.
  */
 object BackupData {
@@ -117,12 +119,14 @@ object BackupData {
         }
 
         forgetChannels(context)
-        for ((name, values) in prefs) {
-            val editor = prefs(context, name).edit().clear()
-            for ((key, value) in values)
-                put(editor, key, value)
-            if (!editor.commit())
-                throw IOException("failed to save settings")
+        ProgressSync.whileReplacing(context) {
+            for ((name, values) in prefs) {
+                val editor = prefs(context, name).edit().clear()
+                for ((key, value) in values)
+                    put(editor, key, value)
+                if (!editor.commit())
+                    throw IOException("failed to save settings")
+            }
         }
         for ((name, content) in files) {
             val file = File(context.filesDir, name)

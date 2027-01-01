@@ -59,6 +59,7 @@ import kotlin.math.roundToInt
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SubtitleFinder
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.cda.CdaClient
 import `is`.xyz.mpv.cda.CdaLink
 import `is`.xyz.mpv.cda.CdaList
@@ -493,6 +494,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             BackgroundPlaybackService.thumbnail = null
             updateMediaSession()
         }
+        ProgressSync.onStopped(this)
         writeSettings()
         super.onPause()
 
@@ -1910,6 +1912,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             handleAudioFocus()
         if (property == "pause" && !value)
             renewCdaLink()
+        if (property == "pause" && value) {
+            saveProgress()
+            ProgressSync.onStopped(this)
+        }
 
         if (!activityIsForeground) return
         eventUiHandler.post { eventPropertyUi(property, value) }
@@ -2052,6 +2058,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             if (openError != 0)
                 showOpenError()
             saveProgress()
+            ProgressSync.onStopped(this@MPVActivity)
             progressPath = null
             psc.eof()
             updateMediaSession()

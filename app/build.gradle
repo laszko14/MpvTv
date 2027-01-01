@@ -12,12 +12,16 @@ android {
         minSdkVersion 23
         targetSdk 36
 
-        versionCode 33
-        versionName "0.33"
+        versionCode 34
+        versionName "0.34"
 
         // Key for information about movies, without it the app only shows what the provider knows
         def tmdbKey = (System.getenv('TMDB_API_KEY') ?: '').replaceAll('[^A-Za-z0-9._-]', '')
         buildConfigField 'String', 'TMDB_KEY', "\"${tmdbKey}\""
+        def syncUrl = (System.getenv('FIREBASE_URL') ?: '').replaceAll('[^A-Za-z0-9.:/_-]', '')
+        buildConfigField 'String', 'SYNC_URL', "\"${syncUrl}\""
+        def syncKey = (System.getenv('FIREBASE_API_KEY') ?: '').replaceAll('[^A-Za-z0-9._-]', '')
+        buildConfigField 'String', 'SYNC_KEY', "\"${syncKey}\""
 
         vectorDrawables.useSupportLibrary = true
 

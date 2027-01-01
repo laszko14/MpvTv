@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import `is`.xyz.mpv.cda.CdaUrl
 import `is`.xyz.mpv.smb.SmbPath
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.XtreamUrl
 
 /**
@@ -20,6 +21,9 @@ object WatchProgress {
 
     // Positions below this are treated as "not started"
     const val MIN_POSITION = 10_000L
+
+    /** Saved value of a video that wasn't watched, its time is unknown */
+    const val NOTHING = "0;0;0;0"
 
     private const val PREFS_NAME = "watch_progress"
     private const val MAX_ENTRIES = 6000
@@ -99,6 +103,7 @@ object WatchProgress {
         val prefs = prefs(context)
         val entry = get(context, path) ?: return
         prefs.edit().putString(path, format(entry, 0)).apply()
+        ProgressSync.onChanged(context)
     }
 
     private fun isListed(value: Any?) =
@@ -122,6 +127,7 @@ object WatchProgress {
                 putEntry(prefs, path, Entry(resumeAt, duration, done))
             apply()
         }
+        ProgressSync.onPlaying(context)
     }
 
     /**
@@ -137,6 +143,7 @@ object WatchProgress {
             putEntry(prefs, path, Entry(0, 0, done))
             apply()
         }
+        ProgressSync.onChanged(context)
     }
 
     /**
@@ -163,7 +170,34 @@ object WatchProgress {
             changed.forEach { (path, entry) -> putString(path, format(entry, time)) }
             apply()
         }
+        ProgressSync.onChanged(context)
     }
+
+    /** Everything as it's saved, by path. For [ProgressSync]. */
+    fun loadAll(context: Context): Map<String, String> {
+        val result = HashMap<String, String>()
+        for ((path, value) in prefs(context).all)
+            (value as? String)?.let { result[path] = it }
+        return result
+    }
+
+    fun isValid(value: String) = parse(value) != null
+
+    /** Opposite of [loadAll] for some videos, the others stay as they are */
+    @Synchronized
+    fun import(context: Context, values: Map<String, String>) {
+        val prefs = prefs(context)
+        with (prefs.edit()) {
+            val added = values.keys.count { it !in prefs }
+            if (added > 0)
+                oldestEntries(prefs, added, values.keys).forEach { remove(it) }
+            values.forEach { (path, value) -> putString(path, value) }
+            apply()
+        }
+    }
+
+    @Synchronized
+    fun clear(context: Context) = prefs(context).edit().clear().apply()
 
     /** Whether all of these were watched to the end, or marked so */
     fun isAllDone(context: Context, paths: Collection<String>) =

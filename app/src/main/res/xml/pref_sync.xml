@@ -1,0 +1,38 @@
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <Preference
+        android:key="sync_not_available"
+        android:selectable="false"
+        app:iconSpaceReserved="false"
+        android:summary="@string/sync_not_available" />
+
+    <Preference
+        android:key="sync_sign_in"
+        app:iconSpaceReserved="false"
+        android:summary="@string/sync_sign_in_summary"
+        android:title="@string/sync_sign_in" />
+
+    <Preference
+        android:key="sync_sign_up"
+        app:iconSpaceReserved="false"
+        android:summary="@string/sync_sign_up_summary"
+        android:title="@string/sync_sign_up" />
+
+    <Preference
+        android:key="sync_user"
+        android:selectable="false"
+        app:iconSpaceReserved="false" />
+
+    <Preference
+        android:key="sync_now"
+        app:iconSpaceReserved="false"
+        android:title="@string/sync_now" />
+
+    <Preference
+        android:key="sync_sign_out"
+        app:iconSpaceReserved="false"
+        android:summary="@string/sync_sign_out_summary"
+        android:title="@string/sync_sign_out" />
+
+</PreferenceScreen>
