@@ -241,15 +241,15 @@ object ProgressSync {
                 val accepted = HashMap<String, String>()
                 for ((key, value) in news) {
                     val old = known[key]
-                    if (value == old)
+                    if (SyncData.toBase(key, value) == old)
                         continue
-                    val mine = items[key] ?: SyncData.getRemoved(key)
-                    if (mine != value && !isNewer(mine, old, value))
+                    val mine = items[key] ?: SyncData.getRemoved(key, items)
+                    if (mine != value && !isNewer(key, mine, old, value))
                         accepted[key] = value
                 }
                 if (accepted.isNotEmpty())
                     SyncData.save(context, accepted)
-                known += news
+                news.forEach { (key, value) -> known[key] = SyncData.toBase(key, value) }
                 if (accepted.isNotEmpty())
                     handler.post { listeners.forEach { it() } }
                 items + accepted
@@ -257,20 +257,21 @@ object ProgressSync {
         }
         // needed even if sending fails now, or what was accepted would look like changes from here
         base.edit {
-            remote.forEach { putString(it.key, it.value) }
+            remote.forEach { putString(it.key, SyncData.toBase(it.key, it.value)) }
             putInt(FORMAT, SyncData.FORMAT)
             putLong(CURSOR, maxOf(cursor, remote.maxOfOrNull { it.changed } ?: 0))
         }
 
-        val changed = local.filterTo(HashMap()) { (key, value) -> known[key] != value }
+        val changed = local.filterTo(HashMap()) { (key, value) -> known[key] != SyncData.toBase(key, value) }
         for ((key, value) in known) {
-            val removed = SyncData.getRemoved(key) ?: continue
+            val removed = SyncData.getRemoved(key, local) ?: continue
             if (key !in local && value != removed)
                 changed[key] = removed
         }
-        for (batch in changed.toList().chunked(BATCH)) {
+        val (together, others) = changed.toList().partition { SyncData.belongsTogether(it.first) }
+        for (batch in others.chunked(BATCH) + listOf(together).filter { it.isNotEmpty() }) {
             SyncClient.save(session, batch.associateBy { getId(it.first) })
-            base.edit { batch.forEach { (key, value) -> putString(key, value) } }
+            base.edit { batch.forEach { (key, value) -> putString(key, SyncData.toBase(key, value)) } }
         }
         if (remote.isNotEmpty() || changed.isNotEmpty())
             Log.v(TAG, "sync: ${changed.size} sent, ${remote.size} read")
@@ -280,8 +281,8 @@ object ProgressSync {
      * Whether what is here should replace what another device has saved
      * @param old what both had before
      */
-    private fun isNewer(mine: String?, old: String?, other: String): Boolean {
-        if (mine == null || mine == old)
+    private fun isNewer(key: String, mine: String?, old: String?, other: String): Boolean {
+        if (mine == null || SyncData.toBase(key, mine) == old)
             return false
         // It's unknown when something was removed. Then it's safer to keep what the other device has.
         val time = SyncData.getTime(mine)

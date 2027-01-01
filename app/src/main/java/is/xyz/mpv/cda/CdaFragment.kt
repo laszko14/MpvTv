@@ -24,6 +24,7 @@ import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbSettingsDialog
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.XtreamLoader
 
 /** Section of the main screen with the folders of the user on cda.pl. */
@@ -82,7 +83,7 @@ class CdaFragment : Fragment() {
                 if (CdaAccountStore.exists(requireContext()))
                     CdaSync.start(requireActivity() as AppCompatActivity)
                 else
-                    CdaList.getSource(requireContext())?.let { read(it) }
+                    CdaList.getFile(requireContext())?.let { read(it) }
             }
         }
         val context = requireContext().applicationContext
@@ -99,13 +100,17 @@ class CdaFragment : Fragment() {
         super.onResume()
         adapter.updateProgress()
         CdaSync.onChange = ::showSync
+        ProgressSync.addListener(onSynced)
         showSync()
     }
 
     override fun onPause() {
         CdaSync.onChange = null
+        ProgressSync.removeListener(onSynced)
         super.onPause()
     }
+
+    private val onSynced = ::showSync
 
     /** Shows how the update is going and what it has changed. */
     private fun showSync() {
@@ -128,8 +133,7 @@ class CdaFragment : Fragment() {
         val hasAccount = CdaAccountStore.exists(context)
         binding.accountBtn.setText(if (hasAccount) R.string.cda_account else R.string.cda_login)
         binding.refreshBtn.setText(if (hasAccount) R.string.cda_sync else R.string.cda_refresh)
-        val source = CdaList.getSource(context)
-        binding.refreshBtn.isVisible = hasAccount || (source != null && source != CdaList.ACCOUNT)
+        binding.refreshBtn.isVisible = hasAccount || CdaList.getFile(context) != null
     }
 
     /** Moves the focus from the menu into this section. */

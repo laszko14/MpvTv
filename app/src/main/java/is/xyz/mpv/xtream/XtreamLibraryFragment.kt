@@ -220,6 +220,15 @@ class XtreamLibraryFragment : Fragment() {
 
     /** Shows what was changed on another device. */
     private fun updateSynced() {
+        if (isCda) {
+            showCdaSync()
+        } else if (state != State.LOGIN) {
+            val chosen = XtreamAccountStore.loadFolders(requireContext(), kind)
+            if (chosen != null && chosen != folders) {
+                updateFolders()
+                return
+            }
+        }
         if ((state != State.CONTENT && state != State.MESSAGE) || !hasTitles())
             return
         coverAdapter.updateState()
@@ -229,7 +238,7 @@ class XtreamLibraryFragment : Fragment() {
         when {
             tab != old -> showTab(false)
             tab == Tab.Start -> shelfAdapter.update(createShelves())
-            getUserFolder() != oldFolder -> updateCovers(selectTitles(library ?: return))
+            tab == Tab.MyList || getUserFolder() != oldFolder -> updateSelection()
         }
         if (isCda)
             updateChanged()
@@ -354,11 +363,10 @@ class XtreamLibraryFragment : Fragment() {
     private fun showCdaMenu() {
         val context = requireContext()
         val hasAccount = CdaAccountStore.exists(context)
-        val source = CdaList.getSource(context)
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
         if (hasAccount)
             actions.add(R.string.cda_sync to { CdaSync.start(requireActivity() as AppCompatActivity) })
-        else if (source != null && source != CdaList.ACCOUNT)
+        else if (CdaList.getFile(context) != null)
             actions.add(R.string.cda_refresh to { loadLibrary(refresh = true) })
         actions.add((if (hasAccount) R.string.cda_account else R.string.cda_login) to {
             CdaAccountDialog.show(context) {

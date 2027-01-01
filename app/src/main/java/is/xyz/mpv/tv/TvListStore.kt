@@ -70,7 +70,7 @@ object TvListStore {
 
     private fun forget(context: Context, id: String) {
         prefs(context).edit {
-            for (field in arrayOf("chosen", "hidden", "order", "favorites", "channel", "group", "sync"))
+            for (field in SYNCED + arrayOf("channel", "group", "sync"))
                 remove("${field}_$id")
         }
         TvChannels.forget(context, id)
@@ -100,13 +100,14 @@ object TvListStore {
         for (group in groups)
             array.put(JSONObject().put("id", group.id).put("name", group.name))
         prefs(context).edit { putString("chosen_${list.id}", array.toString()) }
+        ProgressSync.onChanged(context)
     }
 
     /** Other lists were usually put together by the user, there everything is shown at first. */
     fun loadHiddenGroups(context: Context, list: TvList) = loadStrings(context, "hidden_${list.id}").toSet()
 
     fun saveHiddenGroups(context: Context, list: TvList, ids: Collection<String>) =
-        saveStrings(context, "hidden_${list.id}", ids)
+        saveStrings(context, "hidden_${list.id}", ids).also { ProgressSync.onChanged(context) }
 
     // Channels
 
@@ -136,15 +137,23 @@ object TvListStore {
     private fun getSyncId(context: Context, list: TvList) = if (list.type == TvListType.XTREAM) XTREAM_ID
         else prefs(context).getString("sync_${list.id}", null)
 
-    private val SYNCED = arrayOf("order", "favorites")
+    /** These have keys of channels, a list can be recognized by them. */
+    private val WITH_CHANNELS = arrayOf("order", "favorites", "sample")
+    private val SYNCED = WITH_CHANNELS + arrayOf("chosen", "hidden")
 
-    /** Orders and favorites for [ProgressSync], such as "order:xtream" */
+    /** Also if there is no account on this device yet */
+    private fun loadSynced(context: Context) =
+        load(context).filter { it.type != TvListType.XTREAM } + TvList(XTREAM_ID, TvListType.XTREAM)
+
+    /** Everything that was chosen in the lists, for [ProgressSync], such as "order:xtream" */
     fun exportChannels(context: Context): Map<String, String> {
         val values = HashMap<String, String>()
-        for (list in load(context)) {
+        for (list in loadSynced(context)) {
             val id = getSyncId(context, list) ?: continue
             for (field in SYNCED)
-                prefs(context).getString("${field}_${list.id}", null)?.let { values["$field:$id"] = it }
+                prefs(context).getString("${field}_${list.id}", null)
+                    // leaving the screen for groups without choosing any shouldn't hide those on other devices
+                    ?.takeIf { field != "chosen" || it != "[]" }?.let { values["$field:$id"] = it }
         }
         return values
     }
@@ -153,7 +162,7 @@ object TvListStore {
     fun importChannels(context: Context, values: Map<String, String>) {
         if (values.isEmpty())
             return
-        val lists = load(context).associateBy { getSyncId(context, it) }
+        val lists = loadSynced(context).associateBy { getSyncId(context, it) }
         prefs(context).edit {
             for ((key, value) in values)
                 lists[key.substringAfter(':')]?.let { putString("${key.substringBefore(':')}_${it.id}", value) }
@@ -171,15 +180,18 @@ object TvListStore {
         val (linked, others) = lists.partition { getSyncId(context, it) != null }
         if (others.isEmpty())
             return emptySet()
-        val available = values.entries.groupBy({ it.key.substringAfter(':') }, { parseStrings(it.value) })
+        val available = values.entries.filter { it.key.substringBefore(':') in WITH_CHANNELS }.groupBy({ it.key.substringAfter(':') }, { parseStrings(it.value) })
             .mapValues { it.value.flatten().toSet() }.filterValues { it.isNotEmpty() }.toMutableMap()
         available -= linked.map { getSyncId(context, it)!! }.toSet() + XTREAM_ID
         val found = mutableSetOf<String>()
         for (list in others) {
             var id: String? = null
+            val isChanged = SYNCED.any { loadStrings(context, "${it}_${list.id}").isNotEmpty() }
+            if (available.isEmpty() && !isChanged)
+                continue
+            // it's found later if it wasn't loaded yet
+            val channels = TvChannels.getSaved(context, list)?.playlist?.channels ?: continue
             if (available.isNotEmpty()) {
-                // it's found later if it wasn't loaded yet
-                val channels = TvChannels.getSaved(context, list)?.playlist?.channels ?: continue
                 val keys = channels.mapTo(HashSet()) { it.key }
                 id = available.mapValues { (_, known) -> known.count { it in keys }.toFloat() / known.size }
                     .filterValues { it >= MIN_SAME }.maxByOrNull { it.value }?.key
@@ -187,8 +199,11 @@ object TvListStore {
             if (id != null) {
                 available -= id
                 SYNCED.mapTo(found) { "$it:$id" }
-            } else if (SYNCED.any { loadStrings(context, "${it}_${list.id}").isNotEmpty() }) {
+            } else if (isChanged) {
                 id = list.id
+                // the user may only have hidden groups
+                val step = channels.size / SAMPLE + 1
+                saveStrings(context, "sample_$id", channels.filterIndexed { i, _ -> i % step == 0 }.map { it.key })
             }
             if (id != null)
                 prefs(context).edit { putString("sync_${list.id}", id) }
@@ -198,9 +213,11 @@ object TvListStore {
 
     /** Which part of the channels must be the same in two versions of a list */
     private const val MIN_SAME = 0.5f
+    /** How many channels are enough to recognize a list */
+    private const val SAMPLE = 100
 
     fun clearChannels(context: Context) = prefs(context).edit {
-        for (list in load(context)) {
+        for (list in loadSynced(context)) {
             for (field in SYNCED + "sync")
                 remove("${field}_${list.id}")
         }
