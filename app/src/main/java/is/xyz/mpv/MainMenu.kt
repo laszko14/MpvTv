@@ -22,6 +22,7 @@ import androidx.core.view.updatePadding
 import androidx.preference.PreferenceManager
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
 import java.lang.ref.WeakReference
 
 /** What can be shown on the main screen. The label and icon are for groups with several of them. */
@@ -68,7 +69,7 @@ enum class MenuStyle {
  * Menu of the main screen, in the style that the user has chosen.
  * Holding OK on a group lets the user move it, with everything that is in it.
  */
-class MainMenu(private val binding: FragmentMainScreenBinding, private val host: Host) {
+class MainMenu(private val binding: FragmentMainScreenBinding, private val host: Host) : ScreenMenu {
     interface Host {
         fun onSectionClick(section: MainSection)
         /** For groups without children */
@@ -108,9 +109,9 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
     /** What had the focus before the list */
     private var lastFocus: WeakReference<View>? = null
 
-    val settingsButton: View = if (isTop) binding.topSettingsBtn else binding.settingsBtn
+    override val settingsButton: View = if (isTop) binding.topSettingsBtn else binding.settingsBtn
 
-    var isVisible: Boolean
+    override var isVisible: Boolean
         get() = container.isVisible
         set(value) {
             container.isVisible = value
@@ -124,8 +125,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
                 foldPanel()
         }
 
-    /** Whether the back key does something here */
-    val needsBack get() = held != null || (isTop && unfolded != null)
+    override val needsBack get() = held != null || (isTop && unfolded != null)
 
     init {
         binding.sideMenu.isVisible = !isTop
@@ -219,7 +219,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
 
     // State
 
-    fun setSection(new: MainSection) {
+    override fun setSection(new: MainSection) {
         section = new
         if (isTop)
             foldPanel()
@@ -240,12 +240,11 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         }
     }
 
-    /** Whether the focus is where the user has opened the section */
-    fun isFocusAtSection(focus: View) =
+    override fun isFocusAtSection(focus: View) =
         focus == groups.getValue(section.group).button || focus == groups.getValue(section.group).buttons[section]
 
-    /** Moves the focus to where the section was opened. */
-    fun focusSection(new: MainSection = section) {
+    override fun focusSection(new: MainSection?) {
+        val new = new ?: section
         if (isRail)
             setFolded(false)
         val child = groups.getValue(new.group).buttons[new]
@@ -399,7 +398,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
     }
 
     /** To be called when the focus moves, the panel is there only while it's used. */
-    fun onFocusChanged(old: View?, new: View?) {
+    override fun onFocusChanged(old: View?, new: View?) {
         if (isRail)
             updateRail(old, new)
         val group = unfolded ?: return
@@ -458,8 +457,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         return true
     }
 
-    /** @return whether there was something to go back from */
-    fun handleBack(): Boolean {
+    override fun handleBack(): Boolean {
         val group = unfolded
         if (held != null) {
             stopMoving(false)
@@ -508,8 +506,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         button.doOnLayout { it.requestRectangleOnScreen(Rect(0, 0, it.width, it.height), true) }
     }
 
-    /** To be called when the screen goes away. */
-    fun finishMoving() {
+    override fun finishMoving() {
         if (held != null)
             stopMoving(true)
     }
@@ -534,8 +531,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         host.onStateChanged()
     }
 
-    /** Whether something was changed on another screen, a new menu is needed then */
-    fun isOutdated() = held == null && (style != MenuStyle.load(context) || order != loadOrder(context) ||
+    override fun isOutdated() = held == null && (PhoneLook.isActive(context) || style != MenuStyle.load(context) || order != loadOrder(context) ||
             look != AppLook.load(context) || hasBackdrop != AppLook.hasBackdrop(context))
 
     companion object {
@@ -546,7 +542,7 @@ class MainMenu(private val binding: FragmentMainScreenBinding, private val host:
         fun getCoversPerRow(context: Context) =
             if (MenuStyle.load(context) == MenuStyle.TOP || AppLook.isNew(context)) 7 else 5
 
-        private fun loadOrder(context: Context): List<MenuGroup> {
+        fun loadOrder(context: Context): List<MenuGroup> {
             val names = PreferenceManager.getDefaultSharedPreferences(context)
                 .getString(PREF_ORDER, "")!!.split(',')
             val saved = names.mapNotNull { name -> MenuGroup.entries.find { it.name == name } }.distinct()

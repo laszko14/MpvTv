@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- in the headers, when there is no room for it in the menu -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/phoneSettingsBtn"
+    style="@style/PhoneIconButton"
+    android:contentDescription="@string/action_settings"
+    app:drawableStartCompat="@drawable/ic_main_settings" />

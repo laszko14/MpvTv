@@ -25,6 +25,8 @@ enum class AppLook {
             // this is called before the activity creates its views
             if (load(activity) == NEW && activity.theme.resolveAttribute(R.attr.lookTab, TypedValue(), false)) {
                 activity.theme.applyStyle(R.style.NewLook, true)
+                if (PhoneLook.isActive(activity))
+                    activity.theme.applyStyle(R.style.PhoneLook, true)
                 activity.window.setBackgroundDrawableResource(R.drawable.bg_new_screen)
             }
         }
@@ -52,9 +54,13 @@ enum class AppLook {
         fun hasBackdrop(context: Context) = PreferenceManager.getDefaultSharedPreferences(context)
             .getBoolean(PREF_BACKDROP, true)
 
-        /** Both layouts must have the same IDs, so that they can share a binding. */
+        /** All layouts must have the same IDs, so that they can share a binding. */
         @LayoutRes
-        fun pick(context: Context, @LayoutRes old: Int, @LayoutRes new: Int) = if (isNew(context)) new else old
+        fun pick(context: Context, @LayoutRes old: Int, @LayoutRes new: Int, @LayoutRes phone: Int = new) = when {
+            PhoneLook.isActive(context) -> phone
+            isNew(context) -> new
+            else -> old
+        }
 
         /** Makes an item with a cover grow while it has the focus. */
         fun setUpCover(item: View) {

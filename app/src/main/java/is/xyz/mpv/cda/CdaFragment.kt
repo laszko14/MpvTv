@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,13 +19,15 @@ import `is`.xyz.mpv.FilePickerActivity
 import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentCdaBinding
+import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbSettingsDialog
 import `is`.xyz.mpv.xtream.XtreamLoader
 
 /** Section of the main screen with the folders of the user on cda.pl. */
-class CdaFragment : Fragment(R.layout.fragment_cda) {
+class CdaFragment : Fragment() {
     /** Implemented by the parent fragment */
     interface Host {
         /** Called before another screen of the app is opened */
@@ -51,6 +55,10 @@ class CdaFragment : Fragment(R.layout.fragment_cda) {
         }
     }
 
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_cda, R.layout.fragment_cda,
+            R.layout.fragment_cda_phone), container, false)
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentCdaBinding.bind(view)
         loader = XtreamLoader(viewLifecycleOwner)
@@ -60,7 +68,8 @@ class CdaFragment : Fragment(R.layout.fragment_cda) {
             startActivity(CdaFolderActivity.createIntent(requireContext(), it))
         }
         with (binding) {
-            list.layoutManager = FocusGridLayoutManager(requireContext(), FOLDERS_PER_ROW)
+            list.layoutManager = FocusGridLayoutManager(requireContext(), FOLDERS_PER_ROW,
+                minWidth = PhoneLook.getItemWidth(requireContext(), R.dimen.phone_tile_width))
             list.setHasFixedSize(true)
             list.adapter = adapter
             chooseBtn.setOnClickListener { chooseSource() }

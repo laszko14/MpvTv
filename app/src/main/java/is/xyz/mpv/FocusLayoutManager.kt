@@ -102,9 +102,20 @@ class CenterLinearLayoutManager(context: Context) : LinearLayoutManager(context)
     }
 }
 
-/** @param alignTop whether the row with the focus is always the first one, if there is enough below it */
-open class FocusGridLayoutManager(context: Context, columns: Int, private val alignTop: Boolean = false) :
-    GridLayoutManager(context, columns) {
+/**
+ * @param alignTop whether the row with the focus is always the first one, if there is enough below it
+ * @param minWidth of an item, then there are as many columns as fit. 0 to always have the same number.
+ */
+open class FocusGridLayoutManager(context: Context, columns: Int, private val alignTop: Boolean = false,
+    private val minWidth: Int = 0) : GridLayoutManager(context, columns) {
+    /** The width changes when a phone is turned. */
+    override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+        val space = width - paddingLeft - paddingRight
+        if (minWidth > 0 && space > 0)
+            spanCount = (space / minWidth).coerceAtLeast(1)
+        super.onLayoutChildren(recycler, state)
+    }
+
     /** What belongs to the row of this item and is above it, in pixels */
     protected open fun getSpaceAbove(child: View) = 0
 

@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- activity_xtream_movie on a phone that is held horizontally, with the same IDs -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:background="@drawable/bg_new_screen">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <is.xyz.mpv.look.BackdropView
+            android:id="@+id/backdrop"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- without what is behind the system bars -->
+        <FrameLayout
+            android:id="@+id/phoneContent"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="52dp"
+                    android:paddingEnd="24dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="24dp"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <is.xyz.mpv.xtream.CoverImageView
+                            android:id="@+id/cover"
+                            android:layout_width="170dp"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_cover"
+                            android:importantForAccessibility="no" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/title"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="3"
+                                android:textColor="#FFFFFF"
+                                android:textSize="22sp"
+                                android:textStyle="bold"
+                                tools:text="Title" />
+
+                            <LinearLayout
+                                android:id="@+id/meta"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/facts"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textColor="@color/theme_text_secondary"
+                                    android:textSize="13.5sp" />
+
+                                <TextView
+                                    android:id="@+id/rating"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:drawablePadding="5dp"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone"
+                                    app:drawableStartCompat="@drawable/ic_star" />
+
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/playBtn"
+                                style="@style/PhonePrimaryButton"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/movie_play"
+                                app:drawableStartCompat="@drawable/ic_play_button" />
+
+                            <TextView
+                                android:id="@+id/restartBtn"
+                                style="@style/PhoneButton"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/movie_restart"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/phoneListBtn"
+                                style="@style/PhoneButton"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/my_list_add" />
+
+                        </LinearLayout>
+
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/plot"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingMultiplier="1.1"
+                        android:textColor="#E0FFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/people"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingMultiplier="1.1"
+                        android:textColor="@color/theme_text_secondary"
+                        android:textSize="13sp" />
+
+                </LinearLayout>
+
+            </ScrollView>
+
+            <ImageButton
+                android:id="@+id/phoneBackBtn"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/phone_back"
+                app:srcCompat="@drawable/ic_menu_back" />
+
+        </FrameLayout>
+
+    </FrameLayout>
+
+</LinearLayout>

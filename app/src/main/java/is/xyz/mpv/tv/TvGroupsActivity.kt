@@ -10,6 +10,7 @@ import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
+import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.xtream.FolderAdapter
 import `is`.xyz.mpv.xtream.XtreamAccountStore
 import `is`.xyz.mpv.xtream.XtreamCategory
@@ -34,6 +35,7 @@ class TvGroupsActivity : AppCompatActivity() {
         list = TvListStore.load(this).find { it.id == id } ?: return finish()
         binding = ActivityXtreamFoldersBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        PhoneLook.reduceMargins(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
         adapter = FolderAdapter { group ->
@@ -41,7 +43,8 @@ class TvGroupsActivity : AppCompatActivity() {
         }
         with (binding) {
             title.setText(R.string.tv_groups_title)
-            list.layoutManager = FocusGridLayoutManager(this@TvGroupsActivity, GROUPS_PER_ROW)
+            list.layoutManager = FocusGridLayoutManager(this@TvGroupsActivity, GROUPS_PER_ROW,
+                minWidth = PhoneLook.getItemWidth(this@TvGroupsActivity, R.dimen.phone_row_width))
             list.setHasFixedSize(true)
             list.adapter = adapter
             doneBtn.isSelected = true

@@ -2,7 +2,10 @@ package `is`.xyz.mpv.xtream
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.core.view.doOnLayout
@@ -14,6 +17,9 @@ import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.databinding.ActivityXtreamSeriesBinding
+import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
+import `is`.xyz.mpv.look.PhonePage
 
 /** Seasons and episodes of a series. */
 class XtreamSeriesActivity : AppCompatActivity() {
@@ -22,32 +28,39 @@ class XtreamSeriesActivity : AppCompatActivity() {
     private lateinit var episodeAdapter: EpisodeAdapter
     private val loader = XtreamLoader(this)
     private val detailsLoader = XtreamLoader(this)
+    /** null unless this is a phone */
+    private var phonePage: PhonePage? = null
 
     private lateinit var item: XtreamItem
     private val name get() = item.name
+    private var details: TitleDetails? = null
     private var plotFromTmdb = ""
     private var seasons = emptyList<XtreamSeason>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         item = IntentCompat.getSerializableExtra(intent, "item", XtreamItem::class.java)!!
-        binding = ActivityXtreamSeriesBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        Utils.handleInsetsAsPadding(binding.root)
-
         seasonAdapter = ChipAdapter({ showSeasonMenu(it) }) { showSeason(it) }
         episodeAdapter = EpisodeAdapter(
-            {
-                XtreamAccountStore.addRecentSeries(this, item.source, item.id)
-                if (item.source == TitleSource.ACCOUNT) {
-                    val season = seasons.first { season -> it in season.episodes }.number
-                    XtreamAccountStore.addEpisode(this, it.url,
-                        XtreamAccountStore.SeriesEpisode(item.id, season, it.number))
-                }
-                XtreamPlayer.play(this, it.url, playerTitle(it))
-            },
+            ::play,
             { XtreamPlayer.showMenu(this, it.url, it.title, ::updateProgress) },
         )
+        if (PhoneLook.isActive(this))
+            phonePage = PhonePage(this, item, XtreamLoader(this))
+        createViews()
+        detailsLoader.load({ TitleIndexer.getDetails(this, item) }) { result ->
+            result.onSuccess(::showDetails)
+        }
+        load()
+    }
+
+    private fun createViews() {
+        binding = ActivityXtreamSeriesBinding.bind(layoutInflater.inflate(AppLook.pick(this,
+            R.layout.activity_xtream_series, R.layout.activity_xtream_series, R.layout.activity_xtream_series_phone), null))
+        setContentView(binding.root)
+        phonePage?.attach(binding.root)
+        // the picture also reaches below the system bars
+        Utils.handleInsetsAsPadding(binding.root.findViewById(R.id.phoneContent) ?: binding.root)
         with (binding) {
             title.text = name
             seasonList.layoutManager = FocusLinearLayoutManager(this@XtreamSeriesActivity,
@@ -56,12 +69,43 @@ class XtreamSeriesActivity : AppCompatActivity() {
             episodeList.layoutManager = FocusLinearLayoutManager(this@XtreamSeriesActivity)
             episodeList.adapter = episodeAdapter
             retryBtn.setOnClickListener { load() }
+            root.findViewById<View>(R.id.phoneContinueBtn)?.setOnClickListener {
+                if (seasons.isNotEmpty())
+                    play(findNextEpisode())
+            }
         }
         showDetails(null)
-        detailsLoader.load({ TitleIndexer.getDetails(this, item) }) { result ->
-            result.onSuccess(::showDetails)
+    }
+
+    /** On a phone there is another layout for each direction. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (phonePage == null)
+            return
+        val old = binding
+        val position = (old.episodeList.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
+        // they can only be used by one list
+        old.episodeList.adapter = null
+        old.seasonList.adapter = null
+        createViews()
+        with (binding) {
+            plot.text = old.plot.text
+            message.text = old.message.text
+            showState(old.progress.isVisible, old.message.isVisible, old.retryBtn.isVisible)
+            episodeList.scrollToPosition(position.coerceAtLeast(0))
+            seasonList.scrollToPosition(seasonAdapter.selected.coerceAtLeast(0))
         }
-        load()
+        updateProgress()
+    }
+
+    private fun play(episode: XtreamEpisode) {
+        XtreamAccountStore.addRecentSeries(this, item.source, item.id)
+        if (item.source == TitleSource.ACCOUNT) {
+            val season = seasons.first { episode in it.episodes }.number
+            XtreamAccountStore.addEpisode(this, episode.url,
+                XtreamAccountStore.SeriesEpisode(item.id, season, episode.number))
+        }
+        XtreamPlayer.play(this, episode.url, playerTitle(episode))
     }
 
     override fun onResume() {
@@ -75,9 +119,26 @@ class XtreamSeriesActivity : AppCompatActivity() {
         seasonAdapter.setDone(seasons.indices.filterTo(mutableSetOf()) { i ->
             WatchProgress.isAllDone(this, seasons[i].episodes.map { it.url })
         })
+        updateContinue()
     }
 
-    private fun showDetails(details: TitleDetails?) {
+    /** On a phone there is a button for the episode to go on with. */
+    private fun updateContinue() {
+        val button = binding.root.findViewById<TextView>(R.id.phoneContinueBtn) ?: return
+        button.isVisible = seasons.isNotEmpty()
+        if (seasons.isEmpty())
+            return
+        val episode = findNextEpisode()
+        button.text = if (seasons.size == 1)
+            getString(R.string.phone_continue_episode, episode.number)
+        else
+            getString(R.string.phone_continue_season, seasonName(seasons.first { episode in it.episodes }), episode.number)
+    }
+
+    /** @param new null if nothing new is known */
+    private fun showDetails(new: TitleDetails?) {
+        details = new ?: details
+        val details = details
         val info = TitleStore.get(this)[item]
         plotFromTmdb = details?.plot.orEmpty()
         with (binding) {

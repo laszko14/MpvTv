@@ -1,18 +1,23 @@
 package `is`.xyz.mpv.tv
 
+import android.text.format.DateFormat
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.TvChannelItemBinding
 import `is`.xyz.mpv.databinding.TvDrawerItemBinding
 import `is`.xyz.mpv.databinding.TvGuideRowBinding
+import `is`.xyz.mpv.look.PhoneLook
+import java.util.Date
 
 class TvViewHolder<T>(val binding: T, view: View) : RecyclerView.ViewHolder(view)
 
@@ -36,8 +41,11 @@ private class HidingTarget(image: ImageView, private val placeholder: View) :
     }
 }
 
-/** Channels with their programmes next to each other. */
-internal class TvGuideAdapter(private val host: Host) : RecyclerView.Adapter<TvViewHolder<TvGuideRowBinding>>() {
+/**
+ * Channels with their programmes next to each other.
+ * @param isPhone whether there is only room for what is on now
+ */
+internal class TvGuideAdapter(private val host: Host, private val isPhone: Boolean = false) : RecyclerView.Adapter<TvViewHolder<TvGuideRowBinding>>() {
     interface Host {
         val window: TvGuideWindow
         /** @return null while loading */
@@ -117,7 +125,9 @@ internal class TvGuideAdapter(private val host: Host) : RecyclerView.Adapter<TvV
     override fun getItemCount() = channels.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TvViewHolder<TvGuideRowBinding> {
-        val binding = TvGuideRowBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        val inflater = LayoutInflater.from(parent.context)
+        val binding = TvGuideRowBinding.bind(inflater.inflate(
+            if (isPhone) R.layout.tv_guide_row_phone else R.layout.tv_guide_row, parent, false))
         val holder = TvViewHolder(binding, binding.root)
         with (binding.root) {
             setOnClickListener { host.onClick(holder.bindingAdapterPosition) }
@@ -169,8 +179,28 @@ internal class TvGuideAdapter(private val host: Host) : RecyclerView.Adapter<TvV
             strip.isCurrent = position == current
             strip.hasCursor = root.hasFocus()
             val programmes = host.getProgrammes(channel)
+            if (isPhone) {
+                root.isSelected = position == current
+                bindNow(root, programmes)
+            }
             strip.set(host.window, programmes.orEmpty(), if (programmes == null) "" else host.guidePlaceholder)
         }
+    }
+
+    private fun bindNow(row: View, programmes: List<TvProgramme>?) {
+        val now = System.currentTimeMillis()
+        val programme = TvGuideWindow.cellAt(programmes.orEmpty(), now)
+        val isKnown = programme.title.isNotEmpty()
+        row.findViewById<TextView>(R.id.nowTitle).text =
+            if (isKnown) programme.title else if (programmes == null) "" else host.guidePlaceholder
+        val progress = row.findViewById<ProgressBar>(R.id.nowProgress)
+        progress.isVisible = isKnown
+        progress.progress = TvChannelAdapter.getProgress(programme, now, progress.max)
+        val end = row.findViewById<TextView>(R.id.nowEnd)
+        end.isVisible = isKnown
+        if (isKnown)
+            end.text = row.context.getString(R.string.tv_until,
+                DateFormat.getTimeFormat(row.context).format(Date(programme.end)))
     }
 
     override fun onViewRecycled(holder: TvViewHolder<TvGuideRowBinding>) {
@@ -207,6 +237,9 @@ internal class TvChannelAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TvViewHolder<TvChannelItemBinding> {
         val binding = TvChannelItemBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         val holder = TvViewHolder(binding, binding.root)
+        // the name of the channel needs the room more
+        if (PhoneLook.isActive(parent.context))
+            binding.group.maxWidth = Utils.convertDp(parent.context, 110f)
         binding.root.setOnClickListener { onClick(holder.bindingAdapterPosition) }
         binding.root.setOnKeyListener { _, keyCode, event -> onKey(keyCode, event) }
         binding.root.setOnFocusChangeListener { _, hasFocus ->

@@ -10,6 +10,7 @@ import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
+import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.xtream.FolderAdapter
 import `is`.xyz.mpv.xtream.TitleName
 import `is`.xyz.mpv.xtream.XtreamCategory
@@ -33,6 +34,7 @@ class CdaTitlesActivity : AppCompatActivity() {
         kind = XtreamKind.valueOf(intent.getStringExtra("kind")!!)
         binding = ActivityXtreamFoldersBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        PhoneLook.reduceMargins(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
         titleAdapter = FolderAdapter(::changeName) { title ->
@@ -40,7 +42,8 @@ class CdaTitlesActivity : AppCompatActivity() {
         }
         with (binding) {
             title.setText(if (kind == XtreamKind.MOVIES) R.string.cda_movies else R.string.cda_series)
-            list.layoutManager = FocusGridLayoutManager(this@CdaTitlesActivity, TITLES_PER_ROW)
+            list.layoutManager = FocusGridLayoutManager(this@CdaTitlesActivity, TITLES_PER_ROW,
+                minWidth = PhoneLook.getItemWidth(this@CdaTitlesActivity, R.dimen.phone_row_width))
             list.setHasFixedSize(true)
             list.adapter = titleAdapter
             doneBtn.isSelected = true

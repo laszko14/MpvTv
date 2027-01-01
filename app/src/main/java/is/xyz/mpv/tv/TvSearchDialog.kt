@@ -15,6 +15,7 @@ import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.DialogTvSearchBinding
+import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.xtream.TitleName
 
 /**
@@ -34,6 +35,7 @@ internal class TvSearchDialog(context: Context, private val channels: List<TvCha
         setContentView(binding.root)
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        PhoneLook.reduceMargins(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
         with (binding) {
             list.layoutManager = FocusLinearLayoutManager(context)

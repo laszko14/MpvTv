@@ -26,6 +26,9 @@
     <!-- the new look -->
     <color name="new_background">#15161B</color>
     <color name="new_focus">#FFFFFF</color>
+    <color name="phone_pressed">#33FFFFFF</color>
+    <color name="phone_selected">#1FFFFFFF</color>
+    <color name="phone_menu">#D915161B</color>
     <color name="new_accent">#F5A623</color>
 
     <!-- television -->

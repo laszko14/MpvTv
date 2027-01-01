@@ -19,6 +19,7 @@ import `is`.xyz.mpv.databinding.DialogTvListBinding
 internal object TvDialogs {
     private const val WIDTH = 450f // dp
     private const val CHANNEL_WIDTH = 400f // dp
+    private const val MARGIN = 14f // dp
 
     /** Asks where the channels should come from. */
     fun pickSource(context: Context, onPicked: (TvListType) -> Unit) {
@@ -39,16 +40,17 @@ internal object TvDialogs {
         dialog.show()
         // the layout has its own background and size
         dialog.window?.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
-        dialog.window?.setLayout(Utils.convertDp(context, WIDTH), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.window?.setLayout(getWidth(context, WIDTH), ViewGroup.LayoutParams.WRAP_CONTENT)
         binding.xtream.requestFocus()
     }
 
     /**
      * What can be done with a channel
      * @param onArchive null if it has no archive
+     * @param onSort null if that isn't possible here
      */
     fun showChannel(context: Context, channel: TvChannel, isFavorite: Boolean, onArchive: (() -> Unit)?,
-        onFavorite: () -> Unit, onSort: () -> Unit): AlertDialog {
+        onFavorite: () -> Unit, onSort: (() -> Unit)?): AlertDialog {
         val binding = DialogTvChannelBinding.inflate(LayoutInflater.from(context))
         val dialog = AlertDialog.Builder(context).setView(binding.root).create()
         binding.title.text = channel.name
@@ -62,16 +64,21 @@ internal object TvDialogs {
             dialog.dismiss()
             onFavorite()
         }
+        binding.sort.isVisible = onSort != null
         binding.sort.setOnClickListener {
             dialog.dismiss()
-            onSort()
+            onSort?.invoke()
         }
         dialog.show()
         dialog.window?.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
-        dialog.window?.setLayout(Utils.convertDp(context, CHANNEL_WIDTH), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.window?.setLayout(getWidth(context, CHANNEL_WIDTH), ViewGroup.LayoutParams.WRAP_CONTENT)
         (if (onArchive != null) binding.archive else binding.favorite).requestFocus()
         return dialog
     }
+
+    /** On a phone there may be less room. */
+    private fun getWidth(context: Context, width: Float) = minOf(Utils.convertDp(context, width),
+        context.resources.displayMetrics.widthPixels - Utils.convertDp(context, 2 * MARGIN))
 
     /** Asks for the address of a new list. */
     fun askForList(context: Context, onEntered: (name: String, address: String) -> Unit) =

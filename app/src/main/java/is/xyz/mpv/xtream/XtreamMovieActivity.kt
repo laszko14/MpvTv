@@ -2,6 +2,7 @@ package `is`.xyz.mpv.xtream
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -13,6 +14,9 @@ import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.databinding.ActivityXtreamMovieBinding
+import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
+import `is`.xyz.mpv.look.PhonePage
 import java.io.IOException
 
 /** Description of a movie, from where it can be played. */
@@ -20,6 +24,9 @@ class XtreamMovieActivity : AppCompatActivity() {
     private lateinit var binding: ActivityXtreamMovieBinding
     private lateinit var item: XtreamItem
     private val loader = XtreamLoader(this)
+    /** null unless this is a phone */
+    private var phonePage: PhonePage? = null
+    private var showLoaded: () -> Unit = {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,9 +36,24 @@ class XtreamMovieActivity : AppCompatActivity() {
             finish()
             return
         }
-        binding = ActivityXtreamMovieBinding.inflate(layoutInflater)
+        if (PhoneLook.isActive(this))
+            phonePage = PhonePage(this, item, XtreamLoader(this))
+        createViews(url)
+        loader.load({ load() }) { result ->
+            result.onSuccess { (details, provided) ->
+                showLoaded = { show(details, provided) }
+                showLoaded()
+            }
+        }
+    }
+
+    private fun createViews(url: String) {
+        binding = ActivityXtreamMovieBinding.bind(layoutInflater.inflate(AppLook.pick(this,
+            R.layout.activity_xtream_movie, R.layout.activity_xtream_movie, R.layout.activity_xtream_movie_phone), null))
         setContentView(binding.root)
-        Utils.handleInsetsAsPadding(binding.root)
+        phonePage?.attach(binding.root)
+        // the picture also reaches below the system bars
+        Utils.handleInsetsAsPadding(binding.root.findViewById(R.id.phoneContent) ?: binding.root)
 
         with (binding) {
             title.text = item.name
@@ -44,13 +66,23 @@ class XtreamMovieActivity : AppCompatActivity() {
             }
             playBtn.doOnLayout { it.requestFocus() }
         }
-        loader.load({ load() }) { result ->
-            result.onSuccess { (details, provided) -> show(details, provided) }
-        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (phonePage == null)
+            return
+        createViews(XtreamPlayer.getUrl(item) ?: return)
+        showLoaded()
+        showPosition()
     }
 
     override fun onResume() {
         super.onResume()
+        showPosition()
+    }
+
+    private fun showPosition() {
         val url = XtreamPlayer.getUrl(item) ?: return
         val position = WatchProgress.get(this, url)?.position ?: 0
         with (binding) {

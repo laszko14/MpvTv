@@ -13,6 +13,7 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.databinding.ActivityCdaFolderBinding
+import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLoader
@@ -33,6 +34,7 @@ class CdaFolderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityCdaFolderBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        PhoneLook.reduceMargins(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
         val name = intent.getStringExtra("folder")

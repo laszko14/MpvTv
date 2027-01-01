@@ -10,6 +10,7 @@ import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
+import `is`.xyz.mpv.look.PhoneLook
 
 /** Lets the user check the folders that should be shown. They're saved whichever way it is left. */
 class XtreamFoldersActivity : AppCompatActivity() {
@@ -27,6 +28,7 @@ class XtreamFoldersActivity : AppCompatActivity() {
         kind = XtreamKind.valueOf(intent.getStringExtra("kind")!!)
         binding = ActivityXtreamFoldersBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        PhoneLook.reduceMargins(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
         folderAdapter = FolderAdapter { folder ->
@@ -35,7 +37,8 @@ class XtreamFoldersActivity : AppCompatActivity() {
         with (binding) {
             title.setText(if (kind == XtreamKind.MOVIES)
                 R.string.xtream_folders_movies else R.string.xtream_folders_series)
-            list.layoutManager = FocusGridLayoutManager(this@XtreamFoldersActivity, FOLDERS_PER_ROW)
+            list.layoutManager = FocusGridLayoutManager(this@XtreamFoldersActivity, FOLDERS_PER_ROW,
+                minWidth = PhoneLook.getItemWidth(this@XtreamFoldersActivity, R.dimen.phone_row_width))
             list.setHasFixedSize(true)
             list.adapter = folderAdapter
             doneBtn.isSelected = true

@@ -3,6 +3,7 @@ package `is`.xyz.mpv.tv
 import android.app.Activity
 import android.app.Dialog
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import android.text.Spanned
 import android.text.format.DateFormat
 import android.text.style.ForegroundColorSpan
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -39,6 +41,8 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.SidePanelMenu
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.FragmentTvBinding
+import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbPath
@@ -57,7 +61,7 @@ import kotlin.concurrent.thread
  * playing. What is on the screen from left to right: the main menu (not part of this), the drawer with
  * lists and groups, and the channels with their programmes. The first two push the rest aside.
  */
-class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
+class TvFragment : Fragment(), TvGuideAdapter.Host {
     /** Implemented by the parent fragment */
     interface Host {
         /** Whether the focus may be moved here, that is the user isn't doing something else */
@@ -68,12 +72,16 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         fun onOpenScreen()
         /** Opens the section where the Xtream account can be entered. */
         fun openXtreamLogin()
+        /** Called when a channel starts or stops to fill the screen. */
+        fun onTvFullscreen(isFullscreen: Boolean)
     }
 
     private enum class State { LOADING, MESSAGE, CONTENT }
 
     private lateinit var binding: FragmentTvBinding
     private lateinit var player: TvPlayer
+    /** null unless this is a phone */
+    private var phone: TvPhoneLayout? = null
     private lateinit var schedule: TvScheduleCache
     private lateinit var guideAdapter: TvGuideAdapter
     private lateinit var drawerAdapter: TvDrawerAdapter
@@ -152,6 +160,10 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         }
     }
 
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_tv, R.layout.fragment_tv,
+            R.layout.fragment_tv_phone), container, false)
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentTvBinding.bind(view)
         loader = XtreamLoader(viewLifecycleOwner)
@@ -160,7 +172,9 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         archiveLoader = XtreamLoader(viewLifecycleOwner)
         player = TvPlayer(binding.video, ::onPlayerState, ::onProgrammeEnded)
         schedule = TvScheduleCache(requireContext(), ::onScheduleChanged)
-        guideAdapter = TvGuideAdapter(this)
+        val isPhone = PhoneLook.isActive(requireContext())
+        phone = if (isPhone) TvPhoneLayout(view, PhoneHost()) else null
+        guideAdapter = TvGuideAdapter(this, isPhone)
         drawerAdapter = TvDrawerAdapter(::onDrawerKey)
         channelAdapter = TvChannelAdapter(schedule::get, ::onListFocus, ::onListClick, ::onListKey)
         with (binding) {
@@ -185,7 +199,10 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             }
             secondaryBtn.setOnClickListener { showSettings() }
             video.setOnClickListener {
-                if (isFullscreen)
+                // there is no key for it on a phone
+                if (phone != null && channelPanel.isVisible)
+                    closeChannelList()
+                else if (isFullscreen)
                     toggleInfoBar()
                 else if (playing != null)
                     setFullscreen(true)
@@ -392,8 +409,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
 
     private fun scrollGuide(position: Int) =
         (binding.guide.layoutManager as CenterLinearLayoutManager).scrollToCenter(position,
-            resources.getDimensionPixelSize(R.dimen.tv_row_height),
-            resources.getDimensionPixelSize(R.dimen.tv_row_gap))
+            resources.getDimensionPixelSize(if (phone != null) R.dimen.phone_tv_row_height else R.dimen.tv_row_height),
+            if (phone != null) 0 else resources.getDimensionPixelSize(R.dimen.tv_row_gap))
 
     private fun loadGuide(force: Boolean) {
         val list = list ?: return
@@ -606,6 +623,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
     }
 
     private fun openDrawer() {
+        if (phone != null)
+            return
         leaveDrawer = false
         setDrawerOpen(true)
         focusDrawer()
@@ -663,6 +682,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             rows += TvDrawerAdapter.Row(getString(R.string.tv_settings), icon = R.drawable.ic_main_settings) {
                 showSettings()
             }
+        val groups = if (source == null) emptyList() else listOf(null, FAVORITES) + playlist.groups.map { it.id }
+        phone?.showGroups(groups.map(::getGroupName), groups.indexOf(group))
         val hadFocus = binding.drawer.hasFocus()
         val isOther = rows.map { it.label } != drawerAdapter.rows.map { it.label }
         drawerAdapter.set(rows)
@@ -701,6 +722,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
             binding.channelPanel.isVisible -> closeChannelList()
             isFullscreen -> setFullscreen(false)
             isSorting -> finishSorting()
+            phone != null -> return false
             binding.drawer.hasFocus() -> host.focusTvButton()
             binding.browser.hasFocus() -> openDrawer()
             else -> return false
@@ -729,6 +751,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         if (isSorting)
             return hold(position, !guideAdapter.isHeld)
         val channel = guideAdapter.channels.getOrNull(position) ?: return
+        selectTouched(position)
         val hasFailed = player.state == TvPlayer.State.FAILED || player.state == TvPlayer.State.BUSY
         if (channel.key == playing?.key && !hasFailed)
             setFullscreen(true)
@@ -740,10 +763,59 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         if (isSorting)
             return onClick(position)
         val channel = guideAdapter.channels.getOrNull(position) ?: return
+        selectTouched(position)
         val archive = { openArchive(channel, guideAdapter.channels, getGroupName(group)) }
         val dialog = TvDialogs.showChannel(requireContext(), channel, channel.key in favorites,
-            archive.takeIf { channel.archive != null }, { toggleFavorite(channel) }, { startSorting(channel) })
+            archive.takeIf { channel.archive != null }, { toggleFavorite(channel) },
+            // that needs the arrows of a remote
+            { startSorting(channel) }.takeIf { phone == null })
         keepDialog(dialog)
+    }
+
+    /** On a phone nothing gets the focus, which would do this. */
+    private fun selectTouched(position: Int) {
+        if (phone == null)
+            return
+        guideAdapter.select(position)
+        updateInfo()
+    }
+
+    /** What the buttons do that are only there on a phone */
+    private inner class PhoneHost : TvPhoneLayout.Host {
+        override fun onArranged() = updateVideoLayout()
+
+        override fun onGroupClick(position: Int) =
+            openGroup((listOf(null, FAVORITES) + playlist.groups.map { it.id }).getOrNull(position))
+
+        override fun onSearchClick() = openSearch()
+
+        override fun onListsClick() {
+            // what the drawer has apart from the groups
+            val rows = drawerAdapter.rows.filter { it.isOpen != null || it.icon != null }
+                .filter { it.icon != R.drawable.ic_search }
+            val names = rows.map { if (it.isOpen == true) "\u2713  ${it.label}" else it.label }
+            with (AlertDialog.Builder(requireContext())) {
+                setTitle(R.string.tv_lists)
+                setItems(names.toTypedArray()) { _, which -> rows[which].onClick() }
+                show()
+            }
+        }
+
+        override fun onFavoriteClick() {
+            currentChannel()?.let(::toggleFavorite)
+        }
+
+        override fun onZapClick(by: Int) = zap(by)
+
+        override fun onSeekClick(forward: Boolean) = seek(forward, 0)
+
+        override fun onPauseClick() = setPaused(!player.isPaused)
+
+        override fun onChannelListClick() = openChannelList()
+
+        override fun onMenuClick() = showPlayerMenu()
+
+        override fun onExitClick() = setFullscreen(false)
     }
 
     // Order of the channels
@@ -1002,7 +1074,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         with (binding) {
             videoLoading.isVisible = new == TvPlayer.State.LOADING
             videoMessage.text = when (new) {
-                TvPlayer.State.STOPPED -> getString(R.string.tv_press_ok)
+                TvPlayer.State.STOPPED ->
+                    getString(if (phone != null) R.string.tv_tap_channel else R.string.tv_press_ok)
                 TvPlayer.State.FAILED ->
                     getString(if (archived == null) R.string.tv_error_play else R.string.tv_error_archive)
                 TvPlayer.State.BUSY -> getString(R.string.tv_error_busy)
@@ -1025,6 +1098,8 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
                 height = FrameLayout.LayoutParams.MATCH_PARENT
                 marginStart = 0
                 topMargin = 0
+            } else if (phone != null) {
+                phone?.placeVideo(this)
             } else {
                 width = resources.getDimensionPixelSize(R.dimen.tv_preview_width)
                 height = resources.getDimensionPixelSize(R.dimen.tv_preview_height)
@@ -1040,6 +1115,11 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         isFullscreen = new
         // matters only on devices that have such bars
         val activity = requireActivity()
+        // the picture would be tiny on a phone that is held upright
+        if (phone != null)
+            activity.requestedOrientation = if (new) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        host.onTvFullscreen(new)
         with (WindowCompat.getInsetsController(activity.window, binding.root)) {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (new) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
@@ -1162,6 +1242,7 @@ class TvFragment : Fragment(R.layout.fragment_tv), TvGuideAdapter.Host {
         if (archived == null || zapTarget != null || !player.isPaused)
             handler.postDelayed(hideInfoRunnable, INFO_DURATION)
         updatePosition()
+        phone?.updateBar(archived != null && zapTarget == null, player.isPaused)
     }
 
     private fun hideInfoBar() {

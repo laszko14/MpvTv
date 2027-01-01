@@ -14,6 +14,7 @@ import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
+import `is`.xyz.mpv.look.PhoneLook
 
 /** Lets the user check the titles that should be in a [UserFolder]. They're saved whichever way it is left. */
 class UserFolderActivity : AppCompatActivity() {
@@ -42,6 +43,7 @@ class UserFolderActivity : AppCompatActivity() {
         }
         binding = ActivityXtreamFoldersBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        PhoneLook.reduceMargins(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
 
         titleAdapter = FolderAdapter { title ->
@@ -51,7 +53,8 @@ class UserFolderActivity : AppCompatActivity() {
         }
         with (binding) {
             title.text = folder.name
-            list.layoutManager = FocusGridLayoutManager(this@UserFolderActivity, TITLES_PER_ROW)
+            list.layoutManager = FocusGridLayoutManager(this@UserFolderActivity, TITLES_PER_ROW,
+                minWidth = PhoneLook.getItemWidth(this@UserFolderActivity, R.dimen.phone_row_width))
             list.setHasFixedSize(true)
             list.adapter = titleAdapter
             allBtn.isVisible = false

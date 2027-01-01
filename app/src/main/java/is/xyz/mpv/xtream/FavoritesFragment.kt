@@ -22,6 +22,7 @@ import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
 import `is`.xyz.mpv.look.AppLook
+import `is`.xyz.mpv.look.PhoneLook
 import java.io.IOException
 
 /**
@@ -94,7 +95,7 @@ class FavoritesFragment : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_collection, R.layout.fragment_collection_new), container, false)
+        inflater.inflate(AppLook.pick(requireContext(), R.layout.fragment_collection, R.layout.fragment_collection_new, R.layout.fragment_collection_phone), container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding = FragmentCollectionBinding.bind(view)
@@ -250,7 +251,8 @@ class FavoritesFragment : Fragment() {
 
     /** Grid in which titles of groups take a whole row. They're shown together with the covers below them. */
     private inner class GroupLayoutManager(context: Context, columns: Int) :
-        FocusGridLayoutManager(context, columns, alignTop = AppLook.isNew(context)) {
+        FocusGridLayoutManager(context, columns, alignTop = AppLook.isNew(context),
+            minWidth = PhoneLook.getItemWidth(context, R.dimen.phone_cover_width)) {
         init {
             spanSizeLookup = object : SpanSizeLookup() {
                 override fun getSpanSize(position: Int) = if (isHeader(position)) spanCount else 1
