@@ -403,6 +403,7 @@
     <string name="color_purple">Purple</string>
     <string name="color_pink">Pink</string>
     <string name="color_white">White</string>
+    <string name="vhs_filter">VHS cassette filter</string>
     <string name="player_close">Close the video</string>
     <string name="player_menu_title">Video settings</string>
     <string name="menu_subtitles">Subtitles</string>

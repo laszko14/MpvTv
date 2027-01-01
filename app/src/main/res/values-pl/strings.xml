@@ -389,6 +389,7 @@
     <string name="color_purple">Fioletowy</string>
     <string name="color_pink">Różowy</string>
     <string name="color_white">Biały</string>
+    <string name="vhs_filter">Filtr kasety VHS</string>
     <string name="player_close">Zamknij film</string>
     <string name="player_menu_title">Ustawienia filmu</string>
     <string name="menu_subtitles">Napisy</string>
