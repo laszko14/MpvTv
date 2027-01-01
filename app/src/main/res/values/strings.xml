@@ -592,4 +592,35 @@
     <string name="assistant_button_failed">Saving failed. Check whether there is free space.</string>
     <string name="assistant_button_not_allowed">The assistant button needs permission again: turn it off and on in the settings</string>
     <string name="assistant_button_no_connection">The assistant button doesn’t work, USB debugging is off</string>
+
+    <string name="sync_title">Synchronization</string>
+    <string name="sync_summary">The same progress and \"Continue watching\" on the TV and phone</string>
+    <string name="sync_sign_in">Sign in</string>
+    <string name="sync_sign_in_summary">If you already have an account on another device</string>
+    <string name="sync_sign_up">Create account</string>
+    <string name="sync_sign_up_summary">You only choose a user name and password, no email is needed</string>
+    <string name="sync_sign_up_message">User name: 3 to 30 letters (without accents) or digits. Password: at least 6 characters. Write it down, it can\'t be recovered.</string>
+    <string name="sync_sign_in_message">The same user name and password as on your other device.</string>
+    <string name="sync_signed_in">Signed in: %s</string>
+    <string name="sync_never">Not synchronized yet</string>
+    <string name="sync_last">Last synchronized: %s</string>
+    <string name="sync_now">Synchronize now</string>
+    <string name="sync_sign_out">Sign out</string>
+    <string name="sync_sign_out_summary">What you\'ve watched stays on this device</string>
+    <string name="sync_working">Please wait…</string>
+    <string name="sync_done">Everything is up to date.</string>
+    <string name="sync_offline">Couldn\'t synchronize now. Check the internet connection, the app will try again on its own.</string>
+    <string name="sync_expired">Please sign in again.</string>
+    <string name="sync_not_available">This version of the app was built without a synchronization server.</string>
+    <string name="sync_error_login">The user name must have 3 to 30 characters: letters without accents, digits, - or _.</string>
+    <string name="sync_error_password">The password must have at least 6 characters.</string>
+    <string name="sync_error_taken">This user name is already taken, choose another one.</string>
+    <string name="sync_error_wrong">Wrong user name or password.</string>
+    <string name="sync_error_too_many">Too many attempts. Try again in a few minutes.</string>
+    <string name="sync_error_connect">No connection to the server.</string>
+    <string name="sync_error_server">The server has refused this (%s).</string>
+    <string name="sync_other_title">Another user</string>
+    <string name="sync_other_message">What was watched on this device belongs to the user \"%1$s\". What should happen to it?\n\nReplace: this device will only show what \"%2$s\" has watched.\nAdd: it\'s added to the account \"%2$s\".</string>
+    <string name="sync_other_replace">Replace</string>
+    <string name="sync_other_keep">Add</string>
 </resources>

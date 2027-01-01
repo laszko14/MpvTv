@@ -1,8 +1,10 @@
 package `is`.xyz.mpv.xtream
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import `is`.xyz.mpv.SecretStore
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.tv.TvListStore
 import org.json.JSONArray
 import org.json.JSONException
@@ -66,11 +68,63 @@ object XtreamAccountStore {
     fun loadRecentSeries(context: Context, source: TitleSource) =
         prefs(context, source).getString("recent_series", "")!!.split(',').filter { it.isNotEmpty() }
 
+    @Synchronized
     fun addRecentSeries(context: Context, source: TitleSource, id: String) {
         val list = (listOf(id) + (loadRecentSeries(context, source) - id)).take(MAX_RECENT_SERIES)
         prefs(context, source).edit {
             putString("recent_series", list.joinToString(","))
             putStringSet("hidden_series", loadHiddenSeries(context, source) - id)
+            putSeriesTimes(loadSeriesTimes(context, source) + (id to System.currentTimeMillis()), list)
+        }
+        ProgressSync.onChanged(context)
+    }
+
+    /** When the series in [loadRecentSeries] were watched, unknown for those from before 0.34 */
+    private fun loadSeriesTimes(context: Context, source: TitleSource): Map<String, Long> =
+        prefs(context, source).getString("recent_series_times", "")!!.split(',').mapNotNull {
+            it.substringAfterLast(':', "").toLongOrNull()?.let { time -> it.substringBeforeLast(':') to time }
+        }.toMap()
+
+    private fun SharedPreferences.Editor.putSeriesTimes(times: Map<String, Long>, series: Collection<String>) {
+        val known = series.toSet()
+        putString("recent_series_times",
+            times.filterKeys { it in known }.entries.joinToString(",") { "${it.key}:${it.value}" })
+    }
+
+    /** [loadRecentSeries] for [ProgressSync]: whether it's hidden, and the time */
+    fun exportRecentSeries(context: Context, source: TitleSource): Map<String, String> {
+        val hidden = loadHiddenSeries(context, source)
+        val times = loadSeriesTimes(context, source)
+        return loadRecentSeries(context, source).associateWith { "${if (it in hidden) 1 else 0};${times[it] ?: 0}" }
+    }
+
+    /** Opposite of [exportRecentSeries] for some series, they get their place among the others */
+    @Synchronized
+    fun importRecentSeries(context: Context, source: TitleSource, series: Map<String, String>) {
+        // the list is separated by commas
+        val values = series.filterKeys { it.isNotEmpty() && ',' !in it }
+        if (values.isEmpty())
+            return
+        val times = loadSeriesTimes(context, source) +
+                values.mapValues { it.value.substringAfter(';').toLongOrNull() ?: 0 }
+        val list = (loadRecentSeries(context, source) + values.keys).distinct()
+            .sortedByDescending { times[it] ?: 0 }.take(MAX_RECENT_SERIES)
+        val (hidden, shown) = values.keys.partition { values.getValue(it).startsWith("1;") }
+        prefs(context, source).edit {
+            putString("recent_series", list.joinToString(","))
+            putStringSet("hidden_series", loadHiddenSeries(context, source) - shown.toSet() + hidden)
+            putSeriesTimes(times, list)
+        }
+    }
+
+    /** Forgets what was watched. */
+    @Synchronized
+    fun clearWatched(context: Context) {
+        for (source in TitleSource.entries) {
+            prefs(context, source).edit {
+                for (key in arrayOf("recent_series", "recent_series_times", "hidden_series", "episodes"))
+                    remove(key)
+            }
         }
     }
 
@@ -89,12 +143,34 @@ object XtreamAccountStore {
         emptyMap()
     }
 
-    fun addEpisode(context: Context, url: String, episode: SeriesEpisode) {
-        val list = listOf(url to episode) + (loadEpisodes(context) - url).toList()
+    fun addEpisode(context: Context, url: String, episode: SeriesEpisode) =
+        addEpisodes(context, mapOf(url to episode))
+
+    @Synchronized
+    private fun addEpisodes(context: Context, episodes: Map<String, SeriesEpisode>) {
+        val list = episodes.toList() + (loadEpisodes(context) - episodes.keys).toList()
         val array = JSONArray()
         for ((address, it) in list.take(MAX_EPISODES))
             array.put(JSONArray().put(address).put(it.series).put(it.season).put(it.number))
         prefs(context).edit { putString("episodes", array.toString()) }
+    }
+
+    /** [loadEpisodes] for [ProgressSync] */
+    fun exportEpisodes(context: Context): Map<String, String> = loadEpisodes(context).mapValues { (_, it) ->
+        JSONArray().put(it.series).put(it.season).put(it.number).toString()
+    }
+
+    /** Opposite of [exportEpisodes] for some episodes */
+    fun importEpisodes(context: Context, values: Map<String, String>) {
+        val episodes = values.mapNotNull { (url, value) ->
+            try {
+                with (JSONArray(value)) { url to SeriesEpisode(getString(0), getString(1), getInt(2)) }
+            } catch (_: JSONException) {
+                null
+            }
+        }.toMap()
+        if (episodes.isNotEmpty())
+            addEpisodes(context, episodes)
     }
 
     /** Like [loadRecentSeries], without those the user doesn't want to continue */
@@ -102,8 +178,11 @@ object XtreamAccountStore {
         loadRecentSeries(context, source) - loadHiddenSeries(context, source)
 
     /** Takes a series out of [loadStartedSeries] until it's played again. */
-    fun removeStartedSeries(context: Context, source: TitleSource, id: String) =
+    @Synchronized
+    fun removeStartedSeries(context: Context, source: TitleSource, id: String) {
         prefs(context, source).edit { putStringSet("hidden_series", loadHiddenSeries(context, source) + id) }
+        ProgressSync.onChanged(context)
+    }
 
     private fun loadHiddenSeries(context: Context, source: TitleSource) =
         prefs(context, source).getStringSet("hidden_series", null).orEmpty()

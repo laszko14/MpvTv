@@ -46,6 +46,8 @@ jobs:
         env:
           GRADLE_TASKS: assembleDefaultRelease
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FIREBASE_URL: ${{ secrets.FIREBASE_URL }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
 
       - name: Sign
         run: |

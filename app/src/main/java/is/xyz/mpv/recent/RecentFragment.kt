@@ -17,6 +17,7 @@ import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbCover
 import `is`.xyz.mpv.smb.SmbPath
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.MyList
 import `is`.xyz.mpv.xtream.XtreamLoader
 import `is`.xyz.mpv.xtream.XtreamPlayer
@@ -41,6 +42,8 @@ class RecentFragment : Fragment() {
     private var isLoaded = false
     /** Whether [takeFocus] is still to be done */
     var focusWhenLoaded = true
+
+    private val onSynced = ::load
 
     private val host get() = requireParentFragment() as Host
 
@@ -67,6 +70,12 @@ class RecentFragment : Fragment() {
         super.onResume()
         // something may have been watched
         load()
+        ProgressSync.addListener(onSynced)
+    }
+
+    override fun onPause() {
+        ProgressSync.removeListener(onSynced)
+        super.onPause()
     }
 
     private fun load() {

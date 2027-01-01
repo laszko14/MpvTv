@@ -3,6 +3,7 @@ package `is`.xyz.mpv
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.appcompat.app.AppCompatActivity
+import `is`.xyz.mpv.sync.ProgressSync
 
 class MainActivity : AppCompatActivity(R.layout.activity_main) {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -19,6 +20,16 @@ class MainActivity : AppCompatActivity(R.layout.activity_main) {
                 commit()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ProgressSync.setOpen(this, true)
+    }
+
+    override fun onPause() {
+        ProgressSync.setOpen(this, false)
+        super.onPause()
     }
 
     // Only works because back gestures are turned off for this activity in the manifest,
