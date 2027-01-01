@@ -73,7 +73,7 @@ object DialogMenu {
     private fun getIcon(@StringRes name: Int) = when (name) {
         R.string.cda_sync, R.string.vider_sync, R.string.cda_refresh, R.string.xtream_refresh -> R.drawable.ic_dialog_refresh
         R.string.video_sync_cancel -> R.drawable.ic_dialog_stop
-        R.string.vider_code_enter, R.string.cda_share_password -> R.drawable.ic_dialog_key
+        R.string.vider_code_enter, R.string.cda_share_password, R.string.cda_unlock -> R.drawable.ic_dialog_key
         R.string.cda_shared, R.string.vider_shared -> R.drawable.ic_dialog_links
         R.string.cda_account, R.string.cda_login, R.string.vider_account, R.string.xtream_change_account ->
             R.drawable.ic_dialog_account

@@ -22,6 +22,7 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
 import `is`.xyz.mpv.databinding.DialogCdaMergeBinding
+import `is`.xyz.mpv.databinding.DialogCdaUnlockBinding
 import `is`.xyz.mpv.look.DialogMenu
 import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.xtream.FolderAdapter
@@ -35,11 +36,14 @@ import `is`.xyz.mpv.xtream.XtreamCategory
 class CdaChoiceActivity : AppCompatActivity() {
     /**
      * @param folders everything there is
-     * @param locked names of folders that need a password
+     * @param locked keys of those that need a password, most have no videos here until then
      * @param isSeries see [VideoList.saveShare]
      */
-    private class Question(val share: CdaShare, val password: String, val folders: List<CdaFolder>,
-        val locked: List<String>, val isSeries: Boolean?)
+    private class Question(val share: CdaShare, val password: String, var folders: List<CdaFolder>,
+        var locked: Set<String>, val isSeries: Boolean?) {
+        /** What the user has entered here, by the key of the folder */
+        val passwords = mutableMapOf<String, String>()
+    }
 
     /**
      * @param folders what it stands for, several for a series. For a video it's the one that it's in.
@@ -47,7 +51,10 @@ class CdaChoiceActivity : AppCompatActivity() {
      * @param words the name for searching and sorting
      */
     private class Row(val id: String, val name: String, val folders: List<CdaFolder>, val videos: List<CdaUrl>,
-        val words: String, val isVideo: Boolean)
+        val words: String, val isVideo: Boolean) {
+        /** Whether nothing of it can be seen without a password */
+        val isLocked get() = videos.isEmpty()
+    }
 
     private enum class Order(@param:StringRes val title: Int) {
         SITE(R.string.cda_choice_order_site), NAMES(R.string.cda_choice_order_names)
@@ -57,11 +64,12 @@ class CdaChoiceActivity : AppCompatActivity() {
     private lateinit var adapter: FolderAdapter
     private lateinit var question: Question
 
-    private val folders by lazy { question.folders.filter { it.videos.isNotEmpty() } }
+    /** Those with videos */
+    private var folders = emptyList<CdaFolder>()
     /** Whether the files have to be opened first */
-    private val hasFolders get() = folders.size > 1
+    private val hasFolders by lazy { folders.size + question.folders.count(::isLocked) > 1 }
     /** The files of each folder by its key */
-    private val files by lazy { folders.associate { it.key to createFiles(it) } }
+    private var files = emptyMap<String, List<Row>>()
     /** Names of series by the keys of their folders */
     private val series = mutableMapOf<String, String>()
     private var order = Order.SITE
@@ -72,9 +80,13 @@ class CdaChoiceActivity : AppCompatActivity() {
     /** Those that match the search, in the right order */
     private var shown = emptyList<Row>()
     private var checked = emptySet<CdaUrl>()
-    private val all by lazy { folders.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } } }
+    private var all = emptySet<CdaUrl>()
     /** What was searched for before a folder was opened */
     private var folderSearch = ""
+
+    /** While passwords are tried */
+    private var progress: AlertDialog? = null
+    private val syncObserver: () -> Unit = ::showProgress
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = closeFolder()
@@ -87,6 +99,7 @@ class CdaChoiceActivity : AppCompatActivity() {
             finish()
             return
         }
+        readFolders()
         binding = ActivityXtreamFoldersBinding.inflate(layoutInflater)
         setContentView(binding.root)
         PhoneLook.reduceMargins(binding.root)
@@ -95,10 +108,18 @@ class CdaChoiceActivity : AppCompatActivity() {
 
         adapter = FolderAdapter(
             onLongClick = { category -> showMenu(shown.first { it.id == category.id }) },
-            getIcon = { category -> if (category.id.startsWith(SERIES)) R.drawable.ic_main_series else 0 },
+            getIcon = { category -> when {
+                category.id.startsWith(SERIES) -> R.drawable.ic_main_series
+                shown.any { it.id == category.id && it.isLocked } -> R.drawable.ic_dialog_key
+                else -> 0
+            } },
         ) { category ->
-            val videos = shown.first { it.id == category.id }.videos
-            setChecked(if (checked.containsAll(videos)) checked - videos.toSet() else checked + videos)
+            val row = shown.first { it.id == category.id }
+            val videos = row.videos
+            if (row.isLocked)
+                askPassword(row.folders[0])
+            else
+                setChecked(if (checked.containsAll(videos)) checked - videos.toSet() else checked + videos)
         }
         with (binding) {
             list.layoutManager = FocusLinearLayoutManager(this@CdaChoiceActivity)
@@ -138,11 +159,32 @@ class CdaChoiceActivity : AppCompatActivity() {
         checked = old.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
         old.filter { it.series.isNotEmpty() }.associateTo(series) { it.key to it.series }
         showLevel()
-        if (savedInstanceState == null && question.locked.isNotEmpty())
-            showLocked(this, question.locked)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isFinishing && question.share.site == VideoSite.CDA)
+            CdaSync.onChange = syncObserver
+    }
+
+    override fun onPause() {
+        // it's given up then, but may not have told yet
+        if (CdaSync.onChange === syncObserver)
+            CdaSync.onChange = null
+        progress?.dismiss()
+        progress = null
+        super.onPause()
     }
 
     // Rows
+
+    private fun isLocked(folder: CdaFolder) = folder.videos.isEmpty() && folder.key in question.locked
+
+    private fun readFolders() {
+        folders = question.folders.filter { it.videos.isNotEmpty() }
+        files = folders.associate { it.key to createFiles(it) }
+        all = folders.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
+    }
 
     private fun createFiles(folder: CdaFolder) = folder.videos.map {
         Row("${folder.key}/${it.url.id}", it.title, listOf(folder), listOf(it.url), TitleName.toWords(it.title), true)
@@ -150,7 +192,7 @@ class CdaChoiceActivity : AppCompatActivity() {
 
     /** Folders of the same series are one row, where the first of them would be. */
     private fun createFolders(): List<Row> =
-        folders.groupBy { folder -> series[folder.key]?.let { SERIES + TitleName.normalize(it) } ?: folder.key }.map { (id, list) ->
+        question.folders.filter { it.videos.isNotEmpty() || isLocked(it) }.groupBy { folder -> series[folder.key]?.let { SERIES + TitleName.normalize(it) } ?: folder.key }.map { (id, list) ->
             val name = series[list[0].key] ?: list[0].title
             Row(id, name, list, list.flatMap { folder -> folder.videos.map { it.url } }.distinct(), TitleName.toWords(name), false)
         }
@@ -212,6 +254,7 @@ class CdaChoiceActivity : AppCompatActivity() {
         val count = if (row.isVideo) 0 else row.videos.count { it in checked }
         val isPart = count in 1..<total
         return XtreamCategory(row.id, when {
+            row.isLocked -> getString(R.string.cda_choice_locked, row.name, row.folders[0].count.coerceAtLeast(0))
             // without the folder nobody knows what "Episode 1" is from
             row.isVideo -> if (hasFolders && opened?.folders?.size != 1) "${row.name}  ·  ${row.folders[0].title}" else row.name
             row.id.startsWith(SERIES) -> if (isPart)
@@ -250,6 +293,10 @@ class CdaChoiceActivity : AppCompatActivity() {
     private fun showMenu(row: Row) {
         if (row.isVideo)
             return
+        if (row.isLocked) {
+            askPassword(row.folders[0])
+            return
+        }
         val actions = mutableListOf<Pair<Int, () -> Unit>>(R.string.cda_choice_files to { openFolder(row) })
         if (row.id.startsWith(SERIES)) {
             actions.add(R.string.cda_rename_series to { askSeries(row.folders, row.name) })
@@ -260,7 +307,84 @@ class CdaChoiceActivity : AppCompatActivity() {
         } else {
             actions.add(R.string.cda_merge to { merge(row.folders[0]) })
         }
+        // only what was added before is known of it
+        row.folders.find { it.key in question.locked }?.let { actions.add(R.string.cda_unlock to { askPassword(it) }) }
         DialogMenu.showActions(this, row.name, 0, actions)
+    }
+
+    // Passwords
+
+    /** @param wrong the one that didn't work, null if it's the first try */
+    private fun askPassword(folder: CdaFolder, wrong: String? = null) {
+        val others = question.locked.size - 1
+        val builder = AlertDialog.Builder(this)
+        val dialogBinding = DialogCdaUnlockBinding.inflate(LayoutInflater.from(builder.context))
+        with (dialogBinding) {
+            error.isVisible = wrong != null
+            password.setText(wrong)
+            password.setSelection(password.length())
+            this.others.isVisible = others > 0
+            this.others.text = getString(R.string.cda_unlock_others, others)
+        }
+        builder.setTitle(folder.title)
+        builder.setView(dialogBinding.root)
+        builder.setPositiveButton(R.string.cda_unlock_start) { _, _ ->
+            val isForAll = others > 0 && dialogBinding.others.isChecked
+            val text = dialogBinding.password.text.toString().trim()
+            CdaSync.unlock(this, question.share, if (isForAll) question.locked else setOf(folder.key), text) {
+                onUnlocked(folder, text, it)
+            }
+        }
+        builder.setNegativeButton(R.string.dialog_cancel, null)
+        val dialog = builder.create()
+        fun validate() {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = dialogBinding.password.text.isNotBlank()
+        }
+        dialogBinding.password.doAfterTextChanged { validate() }
+        dialog.setOnShowListener { validate() }
+        dialog.show()
+    }
+
+    /** @param asked the folder that the user has chosen, the password was maybe tried for others too */
+    private fun onUnlocked(asked: CdaFolder, password: String, result: CdaSyncResult) {
+        val locked = result.locked.mapTo(HashSet()) { it.key }
+        val new = result.all.filter { it.key !in locked && it.videos.isNotEmpty() }.associateBy { it.key }
+        val names = question.folders.filter { it.key !in new }.mapTo(HashSet()) { it.name }
+        question.folders = question.folders.map { old ->
+            val folder = new[old.key] ?: return@map old
+            // another one can be called the same without the password in the name
+            folder.copy(name = folder.name.takeIf { names.add(it) } ?: old.name)
+        }
+        question.locked -= new.keys
+        new.keys.associateWithTo(question.passwords) { password }
+        readFolders()
+        // that's why it was chosen
+        new[asked.key]?.let { folder -> checked = checked + folder.videos.map { it.url } }
+        showLevel(shown.find { row -> row.folders.any { it.key == asked.key } }?.id)
+        when {
+            asked.key in new -> {}
+            asked.key in locked -> askPassword(asked, password)
+            else -> Toast.makeText(this, R.string.cda_share_empty, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showProgress() {
+        val status = if (isFinishing || CdaSync.isShown) null else CdaSync.status
+        if (status == null) {
+            progress?.dismiss()
+            progress = null
+            return
+        }
+        val dialog = progress ?: AlertDialog.Builder(this)
+            .setMessage(status)
+            .setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
+            .setOnCancelListener { CdaSync.cancel() }
+            .create().also {
+                it.setCanceledOnTouchOutside(false)
+                progress = it
+            }
+        dialog.setMessage(status)
+        dialog.show()
     }
 
     /** Makes one series of the folders that are checked. @param folder one that is meant even if it isn't */
@@ -345,7 +469,7 @@ class CdaChoiceActivity : AppCompatActivity() {
     }
 
     /** IDs of rows */
-    private fun findChecked() = shown.filter { checked.containsAll(it.videos) }.mapTo(HashSet()) { it.id }
+    private fun findChecked() = shown.filter { !it.isLocked && checked.containsAll(it.videos) }.mapTo(HashSet()) { it.id }
 
     private fun setChecked(new: Set<CdaUrl>) {
         checked = new
@@ -355,9 +479,14 @@ class CdaChoiceActivity : AppCompatActivity() {
     }
 
     private fun showCount() {
-        val text = getString(R.string.cda_choice_summary, all.count { it in checked }, all.size)
-        binding.summary.text = if (hasFolders && opened == null) "$text. " + getString(R.string.cda_choice_folders_hint) else text
-        binding.allBtn.setText(if (shown.isNotEmpty() && shown.all { checked.containsAll(it.videos) })
+        val isMain = hasFolders && opened == null
+        binding.summary.text = listOfNotNull(
+            getString(R.string.cda_choice_summary, all.count { it in checked }, all.size),
+            if (isMain) getString(R.string.cda_choice_folders_hint) else null,
+            if (isMain && question.folders.any(::isLocked)) getString(R.string.cda_choice_locked_hint) else null,
+        ).joinToString(". ") { it.removeSuffix(".") }
+        val rows = shown.filterNot { it.isLocked }
+        binding.allBtn.setText(if (rows.isNotEmpty() && rows.all { checked.containsAll(it.videos) })
             R.string.xtream_uncheck_all else R.string.xtream_check_all)
     }
 
@@ -375,6 +504,8 @@ class CdaChoiceActivity : AppCompatActivity() {
             return
         }
         CdaShareStore.setPassword(this, share, question.password)
+        if (question.passwords.isNotEmpty())
+            CdaShareStore.setFolderPasswords(this, share, CdaShareStore.getFolderPasswords(this, share) + question.passwords)
         share.site.list.saveShare(this, share, folders, question.isSeries, series)
         Toast.makeText(applicationContext, getString(R.string.cda_choice_saved, CdaShareDialog.countVideos(folders), getString(share.site.title)),
             Toast.LENGTH_LONG).show()
@@ -395,7 +526,7 @@ class CdaChoiceActivity : AppCompatActivity() {
         /** Too large for an intent */
         private var pending: Question? = null
 
-        fun start(context: Context, share: CdaShare, password: String, result: List<CdaFolder>, locked: List<String>,
+        fun start(context: Context, share: CdaShare, password: String, result: List<CdaFolder>, locked: Set<String>,
             isSeries: Boolean?) {
             pending = Question(share, password, result, locked, isSeries)
             context.startActivity(Intent(context, CdaChoiceActivity::class.java))

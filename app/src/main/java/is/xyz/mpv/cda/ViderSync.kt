@@ -188,7 +188,7 @@ object ViderSync : VideoSync {
                 finish()
                 whenResumed {
                     onOpenScreen?.invoke()
-                    CdaChoiceActivity.start(activity, share, "", folders, emptyList(), isSeries)
+                    CdaChoiceActivity.start(activity, share, "", folders, emptySet(), isSeries)
                 }
                 return
             }

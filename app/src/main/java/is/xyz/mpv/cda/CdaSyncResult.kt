@@ -7,10 +7,11 @@ import org.json.JSONObject
 /**
  * The new list
  * @param full whether all folders were read
- * @param locked names of folders that need another password
+ * @param locked folders that need another password. Without videos, unless they are known from before.
+ * @param all [folders] and [locked] in the order of the site
  */
 internal class CdaSyncResult(val folders: List<CdaFolder>, val added: Int, val removed: Int, val full: Boolean,
-    val locked: List<String> = emptyList()) {
+    val locked: List<CdaFolder> = emptyList(), val all: List<CdaFolder> = folders) {
     companion object {
         private const val MAX_VIDEOS = 50_000
         private const val MAX_TITLE = 1000
@@ -75,34 +76,44 @@ internal class CdaSyncResult(val folders: List<CdaFolder>, val added: Int, val r
             val byKey = old.associateBy { it.key }
             val array = json.getJSONArray("folders")
             val names = others.toMutableSet()
-            val locked = mutableListOf<String>()
-            val new = (0 until array.length()).mapNotNull { i ->
+            val locked = mutableListOf<CdaFolder>()
+            val all = (0 until array.length()).map { i ->
                 val folder = array.getJSONObject(i)
                 val id = folder.getString("key")
                 val known = byKey[share.prefix + id]
-                val title = if (id == CdaShare.MAIN) share.user else
-                    removeDescription(removePassword(folder.getString("name").take(MAX_TITLE), password))
-                if (folder.optBoolean("locked")) {
-                    locked += title
-                    // it was read with a password that was changed, or on another device
-                    return@mapNotNull known?.copy(count = -1)?.also { names += it.name }
+                val isLocked = folder.optBoolean("locked")
+                // it was read with a password that was changed, or on another device
+                if (isLocked && known != null)
+                    return@map known.copy(count = -1).also {
+                        names += it.name
+                        locked += it
+                    }
+                val original = folder.getString("name").take(MAX_TITLE)
+                val title = when {
+                    id == CdaShare.MAIN -> share.user
+                    // the password there is wrong, but it can help the user
+                    isLocked -> original
+                    else -> removeDescription(removePassword(removePassword(original, folder.optString("password")), password))
                 }
                 val full = CdaShare.createName(title, share.user)
                 val name = generateSequence(1) { it + 1 }.map { if (it == 1) full else "$full ($it)" }
                     .first { names.add(it) }
+                if (isLocked)
+                    return@map CdaFolder(name, emptyList(), share.prefix + id, folder.optInt("count", -1)).also { locked += it }
                 if (folder.optBoolean("same") && known != null)
-                    return@mapNotNull known.copy(name = name)
+                    return@map known.copy(name = name)
                 val videos = folder.optJSONArray("videos")?.let(::parseVideos)?.map { it.copy(title = removeAd(it.title)) }.orEmpty()
                 if (folder.optBoolean("failed") || folder.optBoolean("same"))
                     CdaFolder(name, (videos + known?.videos.orEmpty()).distinctBy { it.url }, share.prefix + id, -1)
                 else
                     CdaFolder(name, videos, share.prefix + id, folder.optInt("count", -1))
             }
+            val new = all.filter { folder -> folder.videos.isNotEmpty() || locked.none { it.key == folder.key } }
             val now = new.flatMapTo(mutableSetOf()) { folder -> folder.videos.map { it.url } }
             val before = old.flatMapTo(mutableSetOf()) { folder -> folder.videos.map { it.url } }
             if (now.size > MAX_VIDEOS)
                 throw JSONException("too many videos")
-            return CdaSyncResult(new, (now - before).size, (before - now).size, json.optBoolean("full"), locked)
+            return CdaSyncResult(new, (now - before).size, (before - now).size, json.optBoolean("full"), locked, all)
         }
 
         /** Many write it in the name of the folder, where it would be taken for a part of the title. */
@@ -110,7 +121,7 @@ internal class CdaSyncResult(val folders: List<CdaFolder>, val added: Int, val r
             if (password.isEmpty())
                 return name
             val text = Regex.escape(password)
-            return name.replace(Regex("[\\s,;:(\\[–-]*\\bhas[łl]o[\\s:=–-]*$text[)\\]]*|\\s*[(\\[]\\s*$text\\s*[)\\]]",
+            return name.replace(Regex("[\\s,;:|(\\[–-]*\\bhas[łl]o(?:\\s+to\\b)?[\\s:=–-]*$text[)\\]]*|\\s*[(\\[]\\s*$text\\s*[)\\]]",
                 RegexOption.IGNORE_CASE), "").trim().ifEmpty { name }
                 // alone it could also be a year
                 .let { if (password.length < 4 || YEAR.matches(password)) it else it.removeSuffix(" $password") }

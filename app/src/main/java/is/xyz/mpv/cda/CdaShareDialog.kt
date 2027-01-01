@@ -135,6 +135,7 @@ object CdaShareDialog {
             R.string.cda_share_remove to {
                 confirm(activity, share.site, name, folders) {
                     CdaShareStore.setPassword(activity, share, "")
+                    CdaShareStore.setFolderPasswords(activity, share, emptyMap())
                     share.site.list.saveShare(activity, share, emptyList())
                     sync.onChange?.invoke()
                 }
