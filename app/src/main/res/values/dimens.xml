@@ -45,6 +45,8 @@
     <dimen name="phone_menu_height">60dp</dimen>
     <!-- at the left, when the phone is held horizontally -->
     <dimen name="phone_menu_width">78dp</dimen>
+    <!-- the least that fits the icon and the label -->
+    <dimen name="phone_menu_item_height">43dp</dimen>
     <dimen name="phone_header_height">50dp</dimen>
     <!-- the least that items of grids need: covers, folders and lines of text -->
     <dimen name="phone_cover_width">110dp</dimen>

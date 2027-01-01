@@ -4,11 +4,17 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Point
+import android.graphics.Rect
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.LinearLayout
 import androidx.core.content.getSystemService
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import `is`.xyz.mpv.R
@@ -36,6 +42,37 @@ object PhoneLook {
 
     fun isLandscape(context: Context) =
         context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** Size of the whole window, also below the system bars */
+    fun getWindowSize(context: Context): Point {
+        val manager = context.getSystemService<WindowManager>()!!
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            return manager.currentWindowMetrics.bounds.let { Point(it.width(), it.height()) }
+        @Suppress("DEPRECATION")
+        return Point().also { manager.defaultDisplay.getRealSize(it) }
+    }
+
+    /** The holes in the screen for cameras, empty if nothing is known about them */
+    fun getCameras(insets: WindowInsetsCompat): List<Rect> = insets.displayCutout?.boundingRects ?: emptyList()
+
+    /**
+     * Space that a page has to leave free. Usually everything next to a camera is left empty, but one in
+     * the corner at the top right is only as high as the status bar, so it's enough to start below it.
+     */
+    fun getPageInsets(context: Context, insets: WindowInsetsCompat): Insets {
+        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+        val camera = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+        val all = Insets.max(bars, camera)
+        if (camera.right <= bars.right || bars.top == 0 || !isActive(context) || !isLandscape(context))
+            return all
+        val size = getWindowSize(context)
+        val bottom = getCameras(insets).filter { it.left > size.x / 2 }.maxOfOrNull { it.bottom } ?: return all
+        if (bottom > size.y / 4)
+            return all
+        // pages have a margin of their own
+        val top = bottom - context.resources.getDimensionPixelSize(R.dimen.phone_margin)
+        return Insets.of(all.left, maxOf(all.top, top), bars.right, all.bottom)
+    }
 
     /** Makes the margins of a screen smaller, those on a TV are too large here. Before insets are added. */
     fun reduceMargins(root: View) {

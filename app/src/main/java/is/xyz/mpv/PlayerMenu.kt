@@ -24,6 +24,8 @@ internal class PlayerMenu(
         /** a TV channel, for which not everything makes sense */
         val isLive: Boolean get() = false
 
+        /** Called before the decoder is changed */
+        fun onDecoderPicked(decoder: String) {}
         fun onTrackPicked(type: String, id: Int)
         /** Let the user pick a file and pass it to an mpv command, calls [onDone] in any case */
         fun addExternalFile(@StringRes title: Int, command: String, onDone: () -> Unit)
@@ -342,6 +344,7 @@ internal class PlayerMenu(
         val current = player.hwdecActive
         return choicePage(R.string.menu_decoder,
             choices(decoders, decoders.find { it.second == current }, { it.first }) {
+                host.onDecoderPicked(it.second)
                 MPVLib.setPropertyString("hwdec", it.second)
             })
     }

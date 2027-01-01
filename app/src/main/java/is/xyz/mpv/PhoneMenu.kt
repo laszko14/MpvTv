@@ -33,6 +33,9 @@ class PhoneMenu(private val binding: FragmentMainScreenBinding, private val host
     private val lastSections = mutableMapOf<MenuGroup, MainSection>()
     /** Space taken by the system bars and the camera */
     private var insets = Insets.NONE
+    /** The same for the menu at the left and for what is next to it, both can get closer to a camera */
+    private var menuInsets = Insets.NONE
+    private var pageInsets = Insets.NONE
     /** The content has a margin of its own, next to the camera both together would be too much */
     private var spareRight = 0
 
@@ -63,12 +66,30 @@ class PhoneMenu(private val binding: FragmentMainScreenBinding, private val host
             val bars = all.getInsets(WindowInsetsCompat.Type.systemBars())
             val camera = all.getInsets(WindowInsetsCompat.Type.displayCutout())
             insets = Insets.max(bars, camera)
-            spareRight = if (bars.right > 0) 0 else
+            menuInsets = getMenuInsets(all)
+            pageInsets = PhoneLook.getPageInsets(context, all)
+            spareRight = if (bars.right > 0 || pageInsets.right < insets.right) 0 else
                 context.resources.getDimensionPixelSize(R.dimen.phone_margin).coerceAtMost(camera.right)
             arrangeEdges()
             all
         }
         ViewCompat.requestApplyInsets(binding.root)
+    }
+
+    /** If there is a camera in the corner at the bottom left, the menu ends above it instead of being next to it. */
+    private fun getMenuInsets(all: WindowInsetsCompat): Insets {
+        val bars = all.getInsets(WindowInsetsCompat.Type.systemBars())
+        val camera = all.getInsets(WindowInsetsCompat.Type.displayCutout())
+        if (camera.left <= bars.left)
+            return insets
+        val size = PhoneLook.getWindowSize(context)
+        val end = PhoneLook.getCameras(all).filter { it.right < size.x / 2 }.minOfOrNull { it.top } ?: return insets
+        // the status bar has nothing in the corner, its clock is next to the camera too
+        val start = insets.top / 2
+        val needed = (buttons.size + 1) * context.resources.getDimensionPixelSize(R.dimen.phone_menu_item_height)
+        if (end - start < needed)
+            return insets
+        return Insets.of(bars.left, start, 0, maxOf(size.y - end, insets.bottom))
     }
 
     private fun createButton(@StringRes label: Int, @DrawableRes icon: Int): View {
@@ -114,18 +135,18 @@ class PhoneMenu(private val binding: FragmentMainScreenBinding, private val host
         val size = context.resources.getDimensionPixelSize(
             if (isLandscape) R.dimen.phone_menu_width else R.dimen.phone_menu_height)
         bar.updateLayoutParams<LinearLayout.LayoutParams> {
-            width = if (isLandscape) size + insets.left else ViewGroup.LayoutParams.MATCH_PARENT
+            width = if (isLandscape) size + menuInsets.left else ViewGroup.LayoutParams.MATCH_PARENT
             height = if (isLandscape) ViewGroup.LayoutParams.MATCH_PARENT else size + insets.bottom
         }
-        bar.updatePadding(left = if (isLandscape) insets.left else 0, top = if (isLandscape) insets.top else 0,
-            bottom = insets.bottom)
+        bar.updatePadding(left = if (isLandscape) menuInsets.left else 0, top = if (isLandscape) menuInsets.top else 0,
+            bottom = if (isLandscape) menuInsets.bottom else insets.bottom)
         for (view in arrayOf<View>(binding.smbContainer, binding.libraryContainer, binding.tvContainer)) {
             view.updateLayoutParams<LinearLayout.LayoutParams> {
-                updateMargins(top = if (isLeft) insets.top else 0, bottom = if (isLeft) insets.bottom else 0)
+                updateMargins(top = if (isLeft) pageInsets.top else 0, bottom = if (isLeft) insets.bottom else 0)
             }
         }
         binding.root.setPadding(if (isLeft) 0 else insets.left, if (isLeft) 0 else insets.top,
-            if (isLeft) insets.right - spareRight else insets.right,
+            if (isLeft) pageInsets.right - spareRight else insets.right,
             if (isLeft || isBottom) 0 else insets.bottom)
     }
 

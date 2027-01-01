@@ -45,6 +45,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.content.edit
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -204,6 +205,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private var smoothSeekGesture = false
 
     private var progressLineStyle = ProgressLineStyle()
+    private val vhsFilter = VhsFilter()
     /* * */
 
     @SuppressLint("ClickableViewAccessibility")
@@ -218,6 +220,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             forward30Btn.setOnClickListener { seekBy(30) }
             forward60Btn.setOnClickListener { seekBy(60) }
             cycleSpeedBtn.setOnClickListener { cycleSpeed() }
+            vhsBtn.setOnClickListener { toggleVhsFilter() }
             topCloseBtn.setOnClickListener { finishWithResult(RESULT_OK, true) }
             topLockBtn.setOnClickListener { lockUI() }
             topPiPBtn.setOnClickListener { goIntoPiP() }
@@ -329,6 +332,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         player.addObserver(this)
         player.initialize(filesDir.path, cacheDir.path)
+        applyVhsFilter(getDefaultSharedPreferences(applicationContext).getBoolean("vhs_filter", false))
         player.playFile(filepath)
 
         mediaSession = initMediaSession()
@@ -952,7 +956,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
      * Returns views eligible for dpad button navigation
      */
     private fun dpadButtons(): Sequence<View> {
-        val groups = arrayOf(binding.controlsButtonGroup, binding.topControls)
+        val groups = arrayOf(binding.controlsCornerGroup, binding.controlsButtonGroup, binding.topControls)
         return sequence {
             for (g in groups) {
                 for (i in 0 until g.childCount) {
@@ -1055,7 +1059,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun updateSelectedDpadButton() {
         val selected = dpadButtons().elementAtOrNull(btnSelected)
         // includes hidden buttons, so that none of them is left activated
-        for (g in arrayOf(binding.controlsButtonGroup, binding.topControls)) {
+        for (g in arrayOf(binding.controlsCornerGroup, binding.controlsButtonGroup, binding.topControls)) {
             for (i in 0 until g.childCount) {
                 val view = g.getChildAt(i)
                 view.isActivated = view === selected
@@ -1178,6 +1182,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         binding.controlsButtonGroup.updateLayoutParams<FrameLayout.LayoutParams> {
             topMargin = if (isLandscape) 0 else Utils.convertDp(this@MPVActivity, 28f)
         }
+        binding.controlsCornerGroup.updateLayoutParams<FrameLayout.LayoutParams> {
+            gravity = Gravity.START or (if (isLandscape) Gravity.CENTER_VERTICAL else Gravity.TOP)
+            topMargin = if (isLandscape) 0 else Utils.convertDp(this@MPVActivity, 84f)
+        }
     }
 
     private fun onPiPModeChangedImpl(state: Boolean) {
@@ -1200,6 +1208,18 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             // time, which makes it looks like the file picker is broken.
             finishWithResult(RESULT_OK, true)
         }
+    }
+
+    /** The choice is kept for the next videos */
+    private fun toggleVhsFilter() {
+        val isOn = !binding.vhsBtn.isSelected
+        getDefaultSharedPreferences(applicationContext).edit { putBoolean("vhs_filter", isOn) }
+        applyVhsFilter(isOn)
+    }
+
+    private fun applyVhsFilter(isOn: Boolean) {
+        vhsFilter.setOn(isOn)
+        binding.vhsBtn.isSelected = isOn
     }
 
     private fun playlistPrev() = MPVLib.command(arrayOf("playlist-prev"))
@@ -1420,6 +1440,11 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                     applyProgressLineStyle()
                 }
 
+            override fun onDecoderPicked(decoder: String) {
+                vhsFilter.onDecoderChosen(decoder)
+                binding.vhsBtn.isSelected = vhsFilter.isOn
+            }
+
             override fun onTrackPicked(type: String, id: Int) =
                 trackSwitchNotification { TrackData(id, type) }
 
@@ -1548,6 +1573,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         updateProgressLine()
 
         val buttonGroup = binding.controlsButtonGroup
+        binding.controlsCornerGroup.isVisible = !useAudioUI
 
         if (useAudioUI) {
             // Change button layout of buttons group
@@ -1864,6 +1890,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         if (!activityIsForeground) return
         when (property) {
             "speed" -> updateSpeedButton()
+            VhsFilter.FORMAT_PROPERTY -> vhsFilter.update()
         }
         if (metaUpdated)
             updateMetadataDisplay()

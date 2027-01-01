@@ -24,7 +24,7 @@ import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.core.os.BundleCompat
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import `is`.xyz.mpv.look.PhoneLook
 import androidx.core.widget.addTextChangedListener
 import java.io.*
 import kotlin.math.abs
@@ -515,8 +515,7 @@ internal object Utils {
         data class Padding(val left: Int, val top: Int, val right: Int, val bottom: Int)
         var originalPadding: Padding? = null
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
-            val i = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.displayCutout())
+            val i = PhoneLook.getPageInsets(view.context, insets)
             // yes, really
             val orig = originalPadding
                 ?: Padding(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
