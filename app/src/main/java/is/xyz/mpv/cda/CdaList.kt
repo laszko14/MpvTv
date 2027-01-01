@@ -24,6 +24,10 @@ abstract class VideoList(val site: VideoSite) {
     private var folders: List<CdaFolder>? = null
     /** Also the empty ones */
     private var allFolders = emptyList<CdaFolder>()
+    /** Another one after each change, so that nothing has to be read to find out about it */
+    @Volatile
+    var version = 0
+        private set
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(site.prefs, Context.MODE_PRIVATE)
@@ -169,8 +173,10 @@ abstract class VideoList(val site: VideoSite) {
     private fun save(context: Context, list: List<CdaFolder>, source: String, time: Long, isImported: Boolean = false) {
         load(context)
         val new = setTimes(list, if (isImported) 0 else time / 60_000)
-        if (new != allFolders)
+        if (new != allFolders) {
             folders = select(new)
+            version++
+        }
         allFolders = new
         prefs(context).edit {
             putString("folders", format(new))

@@ -31,4 +31,11 @@
     <attr name="lookMenuItem" format="reference" />
     <attr name="lookMenuSubItem" format="reference" />
     <attr name="lookMenuTab" format="reference" />
+
+    <!-- colors of dialogs, see AppDialog -->
+    <attr name="dialogPanelColor" format="color" />
+    <attr name="dialogFocusColor" format="color" />
+    <attr name="dialogOnFocusColor" format="color" />
+    <attr name="dialogAccentColor" format="color" />
+    <attr name="dialogOnAccentColor" format="color" />
 </resources>

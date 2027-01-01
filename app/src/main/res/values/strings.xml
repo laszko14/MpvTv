@@ -300,8 +300,12 @@
     <string name="library_best">Best rated</string>
     <string name="library_count">%1$s, %2$d</string>
     <string name="library_position">%1$d / %2$d</string>
-    <string name="library_indexing">Collecting information: %1$d of %2$d</string>
     <string name="library_ratings">Getting IMDb ratings…</string>
+    <string name="work_titles">Covers and descriptions: %1$d of %2$d, %3$d left</string>
+    <string name="work_episodes">Names of episodes, series: %1$d of %2$d, %3$d left</string>
+    <string name="work_episodes_done">Names of episodes are ready, series checked: %d</string>
+    <string name="work_done">Covers, descriptions and ratings are ready</string>
+    <string name="work_failed">Some couldn’t be requested, they are tried again later</string>
     <string name="library_key_refused">TMDB refused the key</string>
     <string name="library_nothing">Nothing matches. Change the filters under “Sort”.</string>
     <string name="my_list">My List</string>
@@ -650,6 +654,8 @@
     <string name="cda_series">Series from CDA</string>
     <string name="cda_folders">Folders and choosing the list</string>
     <string name="cda_no_titles">There is nothing here yet. Log in to CDA or choose the list of videos.</string>
+    <string name="cda_go_to_list">Go to its link</string>
+    <string name="cda_go_to_list_missing">This title isn\'t on any of your lists anymore</string>
     <string name="cda_hide">Hide</string>
     <string name="cda_hide_done">Hidden. To bring it back choose ⋮ → Choose what to show.</string>
     <string name="cda_rename">Change name</string>

@@ -28,6 +28,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
     private lateinit var episodeAdapter: EpisodeAdapter
     private val loader = XtreamLoader(this)
     private val detailsLoader = XtreamLoader(this)
+    private val namesLoader = XtreamLoader(this)
     /** null unless this is a phone */
     private var phonePage: PhonePage? = null
 
@@ -35,6 +36,9 @@ class XtreamSeriesActivity : AppCompatActivity() {
     private val name get() = item.name
     private var details: TitleDetails? = null
     private var plotFromTmdb = ""
+    /** The episodes as they're called by the provider */
+    private var ownSeasons = emptyList<XtreamSeason>()
+    private var episodeNames: EpisodeNames? = null
     private var seasons = emptyList<XtreamSeason>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +54,7 @@ class XtreamSeriesActivity : AppCompatActivity() {
         createViews()
         detailsLoader.load({ TitleIndexer.getDetails(this, item) }) { result ->
             result.onSuccess(::showDetails)
+            loadEpisodeNames()
         }
         load()
     }
@@ -150,6 +155,27 @@ class XtreamSeriesActivity : AppCompatActivity() {
         }
     }
 
+    /** To be called when it's known which series this is. */
+    private fun loadEpisodeNames() {
+        namesLoader.load({ TitleIndexer.getSavedEpisodeNames(this, item) }) { saved ->
+            saved.onSuccess(::showEpisodeNames)
+            namesLoader.load({ TitleIndexer.getNewEpisodeNames(this, item) }) { new ->
+                new.onSuccess(::showEpisodeNames)
+            }
+        }
+    }
+
+    private fun showEpisodeNames(names: EpisodeNames?) {
+        if (names == null || names.isEmpty)
+            return
+        episodeNames = names
+        if (ownSeasons.isEmpty())
+            return
+        seasons = names.apply(name, ownSeasons)
+        // only the names are different
+        episodeAdapter.updateNames(seasons[seasonAdapter.selected.coerceAtLeast(0)].episodes)
+    }
+
     private fun load() {
         showState(loading = true)
         loader.load({
@@ -176,9 +202,10 @@ class XtreamSeriesActivity : AppCompatActivity() {
 
     private fun showSeries(series: XtreamSeries) {
         binding.plot.text = plotFromTmdb.ifEmpty { series.plot }
-        seasons = series.seasons.map { season ->
+        ownSeasons = series.seasons.map { season ->
             season.copy(episodes = season.episodes.map { it.copy(title = cleanTitle(it)) })
         }
+        seasons = episodeNames?.apply(name, ownSeasons) ?: ownSeasons
         if (seasons.isEmpty()) {
             binding.message.setText(R.string.xtream_no_episodes)
             showState(message = true)

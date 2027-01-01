@@ -7,12 +7,15 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.cda.CdaShareDialog
+import `is`.xyz.mpv.cda.VideoListObserver
 import `is`.xyz.mpv.cover.CoverDialog
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
 import `is`.xyz.mpv.look.AppLook
@@ -50,6 +53,7 @@ class RecentFragment : Fragment() {
     var focusWhenLoaded = true
 
     private val onSynced = ::load
+    private val listObserver by lazy { VideoListObserver(requireContext().applicationContext, { host.onOpenScreen() }, ::load) }
 
     private val handler = Handler(Looper.getMainLooper())
     /** [TitleStore.version] that is shown */
@@ -92,10 +96,12 @@ class RecentFragment : Fragment() {
         // something may have been watched
         load()
         ProgressSync.addListener(onSynced)
+        listObserver.start()
         handler.postDelayed(updateRunnable, UPDATE_INTERVAL)
     }
 
     override fun onPause() {
+        listObserver.stop()
         ProgressSync.removeListener(onSynced)
         handler.removeCallbacks(updateRunnable)
         super.onPause()
@@ -169,6 +175,10 @@ class RecentFragment : Fragment() {
             actions.add((if (isListed) R.string.my_list_remove else R.string.my_list_add) to
                     { MyList.set(context, item.item, !isListed) })
             actions.add(R.string.user_folder_add to { UserFolderDialogs.chooseFolder(context, item.item, null) {} })
+            if (item.item.source.site != null)
+                actions.add(R.string.cda_go_to_list to {
+                    CdaShareDialog.showSource(requireActivity() as AppCompatActivity, item.item)
+                })
             actions.add(R.string.cover_choose to { CoverDialog.show(context, item.item, ::updateCovers) })
         }
         // files on the device itself can't be seen by others

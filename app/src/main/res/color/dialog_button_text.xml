@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- on bg_dialog_button -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="#59FFFFFF" android:state_enabled="false" />
+    <item android:color="?attr/dialogOnFocusColor" android:state_focused="true" />
+    <item android:color="?attr/dialogOnFocusColor" android:state_pressed="true" />
+    <item android:color="#FFFFFF" />
+</selector>

@@ -1,5 +1,7 @@
 package `is`.xyz.mpv.cda
 
+import android.content.Context
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import `is`.xyz.mpv.R
@@ -61,4 +63,47 @@ interface VideoSync {
 
     /** Gives up the update, the old list stays. */
     fun cancel()
+}
+
+/**
+ * For screens with titles from several sites, where the links can be changed too, see [CdaShareDialog.showSource].
+ * They don't show how an update is going, so this only tells when one starts.
+ * @param onOpenScreen see [VideoSync.onOpenScreen]
+ * @param onChange called when one of the lists has changed
+ */
+class VideoListObserver(private val context: Context, private val onOpenScreen: (() -> Unit)?, private val onChange: () -> Unit) {
+    private val observers = mutableMapOf<VideoSite, () -> Unit>()
+    private val versions = mutableMapOf<VideoSite, Int>()
+
+    /** Has to be called when the screen is resumed. */
+    fun start() = VideoSite.entries.forEach { site ->
+        var wasRunning = site.sync.isRunning
+        val observer: () -> Unit = {
+            val isRunning = site.sync.isRunning
+            if (isRunning && !wasRunning)
+                site.sync.status?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+            wasRunning = isRunning
+            val version = site.list.version
+            if (versions.put(site, version) != version)
+                onChange()
+        }
+        observers[site] = observer
+        site.sync.onChange = observer
+        site.sync.onOpenScreen = onOpenScreen
+        // it can have changed on a screen that was opened from here
+        if (versions.getOrPut(site) { site.list.version } != site.list.version)
+            observer()
+    }
+
+    /** Has to be called when the screen is paused. */
+    fun stop() {
+        for ((site, observer) in observers) {
+            // another screen can have taken over
+            if (site.sync.onChange !== observer)
+                continue
+            site.sync.onChange = null
+            site.sync.onOpenScreen = null
+        }
+        observers.clear()
+    }
 }
