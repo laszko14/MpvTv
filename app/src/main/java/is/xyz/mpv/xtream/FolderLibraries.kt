@@ -1,7 +1,6 @@
 package `is`.xyz.mpv.xtream
 
 import android.content.Context
-import `is`.xyz.mpv.cda.CdaList
 import java.io.IOException
 
 /** Libraries that are needed to show what is in a [UserFolder], which can be from all of them */
@@ -34,9 +33,8 @@ class FolderLibraries private constructor(private val entries: Map<TitlePlace, E
 
     private fun getVersion(context: Context, place: TitlePlace) = listOf(
         TitleChanges.load(context, place.source, place.kind),
-        if (place.source == TitleSource.CDA) CdaList.load(context)
-            else XtreamAccountStore.loadFolders(context, place.kind),
-        if (place.source == TitleSource.CDA) 0 else XtreamItemCache.generation)
+        place.source.site.let { if (it == null) XtreamAccountStore.loadFolders(context, place.kind) else it.list.load(context) },
+        if (place.source.site == null) XtreamItemCache.generation else 0)
 
     /** Everything in the folder, each place has its own order */
     fun select(context: Context, folder: UserFolder): List<XtreamItem> = TitlePlace.entries.flatMap { place ->

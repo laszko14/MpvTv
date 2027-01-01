@@ -58,7 +58,7 @@ object TitleNames {
      * Whether an item with the same ID is also the same title. At another provider it can be another one.
      * @param key what [XtreamItem.key] was
      */
-    private fun isSame(item: XtreamItem, key: String) = item.source == TitleSource.CDA || item.key == key
+    private fun isSame(item: XtreamItem, key: String) = item.source.site != null || item.key == key
 
     /** @param item an [XtreamItem.original] */
     fun rename(item: XtreamItem, search: String, name: String, year: Int): XtreamItem {
@@ -77,11 +77,12 @@ object TitleNames {
         val original = new.original
         val source = original.source
         /** Whether a name for the same key was for a title that isn't there anymore */
-        fun isGone(id: String) = when (source) {
-            TitleSource.CDA -> CdaCatalog.load(context).getItem(original.kind, id) == null
-            // its folder may just not be chosen, but otherwise the name could not be forgotten
-            TitleSource.ACCOUNT -> new == original
-        }
+        fun isGone(id: String) =
+            if (source.site != null)
+                CdaCatalog.load(context, source.site).getItem(original.kind, id) == null
+            else
+                // its folder may just not be chosen, but otherwise the name could not be forgotten
+                new == original
         val others = load(context, source, original.kind).filterNot {
             it.id == original.id || (it.key == original.key && isGone(it.id))
         }

@@ -188,7 +188,7 @@ class CoverAdapter(
         }
         Showcase.bind(binding.root, Showcase.Subject.Title(item))
         binding.source.isVisible = showSource
-        binding.source.setText(if (item.source == TitleSource.CDA) R.string.cda_title else R.string.source_online)
+        binding.source.setText(item.source.label)
         val info = TitleStore.get(binding.root.context)[item]
         // the one from the provider may be missing
         loadCover(binding, item)

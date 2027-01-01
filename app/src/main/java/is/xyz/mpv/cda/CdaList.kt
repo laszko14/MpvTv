@@ -11,23 +11,22 @@ import `is`.xyz.mpv.tv.TvChannels
 import org.json.JSONArray
 import org.json.JSONException
 
+object CdaList : VideoList(VideoSite.CDA)
+
+object ViderList : VideoList(VideoSite.VIDER)
+
 /**
  * The user's videos on cda.pl. They come from the site or from a file, a copy is kept in the app.
- * After them are the folders of others that the user has added, see [CdaShare].
+ * After them are the folders of others that the user has added, see [CdaShare]. On other sites there
+ * is nothing else.
  */
-object CdaList {
-    private const val TAG = "mpv"
-    private const val PREFS_NAME = "cda"
-
-    /** What [getSource] is if the list is from the site, see [CdaSync] */
-    const val ACCOUNT = "account"
-
+abstract class VideoList(val site: VideoSite) {
     private var folders: List<CdaFolder>? = null
     /** Also the empty ones */
     private var allFolders = emptyList<CdaFolder>()
 
     private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(site.prefs, Context.MODE_PRIVATE)
 
     /** @return empty if there is no list yet */
     @Synchronized
@@ -50,7 +49,10 @@ object CdaList {
         if (all.any { it.isForeign }) {
             val (foreign, own) = all.partition { it.isForeign }
             val seen = own.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
-            return (own + foreign.map { folder -> folder.copy(videos = folder.videos.filter { seen.add(it.url) }) })
+            // a series that the user has marked is complete, also if everything of that person was added before
+            val left = foreign.sortedByDescending { it.isSeries }
+                .associate { folder -> folder.key to folder.copy(videos = folder.videos.filter { seen.add(it.url) }) }
+            return (own + foreign.mapNotNull { left[it.key] })
                 .filter { it.videos.isNotEmpty() }
         }
         return all.filter { it.videos.isNotEmpty() }
@@ -93,12 +95,16 @@ object CdaList {
         ProgressSync.onChanged(context)
     }
 
-    /** @param new all folders of the share, empty to remove it */
-    fun saveShare(context: Context, share: CdaShare, new: List<CdaFolder>) {
+    /**
+     * @param new all folders of the share, empty to remove it
+     * @param isSeries see [CdaFolder.isSeries], null to leave it as it was
+     */
+    fun saveShare(context: Context, share: CdaShare, new: List<CdaFolder>, isSeries: Boolean? = null) {
         synchronized(this) {
             // in the order in which they were added
             val groups = loadAll(context).groupByTo(LinkedHashMap()) { CdaShare.of(it) }
-            groups[share] = new.toMutableList()
+            val mark = isSeries ?: groups[share].orEmpty().any { it.isSeries }
+            groups[share] = new.mapTo(mutableListOf()) { it.copy(isSeries = mark) }
             val own = groups.remove(null).orEmpty()
             save(context, own + groups.values.flatten(), getSource(context).orEmpty(), System.currentTimeMillis())
         }
@@ -113,7 +119,7 @@ object CdaList {
     fun saveVideos(context: Context, new: List<CdaVideo>) {
         synchronized(this) {
             val (own, foreign) = loadAll(context).filter { it.key != CdaShare.VIDEOS }.partition { !it.isForeign }
-            val name = CdaShare.createName(context.getString(R.string.cda_videos), "CDA")
+            val name = CdaShare.createName(context.getString(R.string.cda_videos), context.getString(site.title))
             val folder = if (new.isEmpty()) emptyList() else listOf(CdaFolder(name, new, CdaShare.VIDEOS))
             save(context, own + folder + foreign, getSource(context).orEmpty(), System.currentTimeMillis())
         }
@@ -134,11 +140,6 @@ object CdaList {
     }
 
     // Synchronization
-
-    /** Key of the value that says which folders there are */
-    const val ORDER = "order"
-    /** What the keys of folders start with */
-    const val FOLDER = "f:"
 
     /** What [exportAll] has made of a list, which can be a lot to do again each time */
     private var exported: Pair<List<CdaFolder>, Map<String, String>>? = null
@@ -219,9 +220,12 @@ object CdaList {
         val array = JSONArray()
         for (folder in folders) {
             val videos = JSONArray()
-            for (video in folder.videos)
-                videos.put(JSONArray().put(video.url.id).put(video.title).put(video.duration))
-            array.put(JSONArray().put(folder.name).put(videos).put(folder.key).put(folder.count))
+            for (video in folder.videos) {
+                val values = JSONArray().put(video.url.id).put(video.title).put(video.duration)
+                videos.put(if (video.added == 0L) values else values.put(video.added))
+            }
+            val values = JSONArray().put(folder.name).put(videos).put(folder.key).put(folder.count)
+            array.put(if (folder.isSeries) values.put(true) else values)
         }
         return array.toString()
     }
@@ -234,11 +238,22 @@ object CdaList {
             val videos = folder.getJSONArray(1)
             CdaFolder(folder.getString(0), List(videos.length()) {
                 val video = videos.getJSONArray(it)
-                CdaVideo(CdaUrl(video.getString(0)), video.getString(1), video.getLong(2))
-            }, folder.optString(2), folder.optInt(3, -1))
+                CdaVideo(CdaUrl(video.getString(0), site), video.getString(1), video.getLong(2), video.optLong(3))
+            }, folder.optString(2), folder.optInt(3, -1), folder.optBoolean(4))
         }
     } catch (e: JSONException) {
         Log.w(TAG, "Failed to read the list of videos", e)
         emptyList()
+    }
+
+    companion object {
+        private const val TAG = "mpv"
+
+        /** What [getSource] is if the list is from the site, see [CdaSync] */
+        const val ACCOUNT = "account"
+        /** Key of the value that says which folders there are */
+        const val ORDER = "order"
+        /** What the keys of folders start with */
+        const val FOLDER = "f:"
     }
 }

@@ -23,7 +23,7 @@ object HiddenTitles {
 
         operator fun contains(item: XtreamItem) = titles.isNotEmpty() && when (source) {
             // the ID of a movie depends on which one of its copies is used
-            TitleSource.CDA -> item.id in ids || item.key in keys
+            TitleSource.CDA, TitleSource.VIDER -> item.id in ids || item.key in keys
             // here each copy is a title, and at another provider the same ID can be another one
             TitleSource.ACCOUNT -> item.id in ids && Title(item.id, item.key) in titles
         }

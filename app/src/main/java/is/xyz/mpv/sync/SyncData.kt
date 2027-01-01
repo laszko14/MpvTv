@@ -3,6 +3,8 @@ package `is`.xyz.mpv.sync
 import android.content.Context
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.cda.VideoList
+import `is`.xyz.mpv.cda.ViderList
 import `is`.xyz.mpv.cover.CustomCovers
 import `is`.xyz.mpv.tv.TvListStore
 import `is`.xyz.mpv.xtream.HiddenTitles
@@ -27,7 +29,10 @@ import java.security.MessageDigest
  * - "n:", a kind and an ID: the name of a title from CDA, see [TitleNames.exportAll]
  * - "h:", a kind and an ID: a title from CDA that is hidden, see [HiddenTitles.exportAll]
  * - "an:" and "ah:": the same for titles of the account. Up to version 0.37 the app would have taken them for removed.
- * - "l:": the list of videos on CDA, see [CdaList.exportAll]
+ * - "l:": the list of videos on CDA, see [VideoList.exportAll]
+ * - "vn:", "vh:" and "vl:": the same as "n:", "h:" and "l:" for Vider. Up to version 0.40 the app would have taken
+ *   them for removed.
+ * - "vd:": a folder of the user with titles from Vider, like "d:"
  * - "m:", where it is and an ID: a title on My List, see [MyList.exportAll]
  * - "o:", a [TitleSource] and a name: folders and orders, see [XtreamAccountStore.exportChoices]
  * - "p:" and an ID: a cover that the user has chosen, see [CustomCovers.exportAll]
@@ -44,16 +49,23 @@ object SyncData {
     private const val ACCOUNT_NAME = "an:"
     private const val ACCOUNT_HIDDEN = "ah:"
     private const val VIDEOS = "l:"
+    private const val VIDER_NAME = "vn:"
+    private const val VIDER_HIDDEN = "vh:"
+    private const val VIDER_VIDEOS = "vl:"
+    private const val VIDER_FOLDER = "vd:"
     private const val MY_LIST = "m:"
     private const val CHOICE = "o:"
     private const val COVER = "p:"
 
-    private val OTHERS = arrayOf(CHANNELS, FOLDER, FOLDER_COMMON, NAME, HIDDEN, ACCOUNT_NAME, ACCOUNT_HIDDEN, VIDEOS, MY_LIST, CHOICE, COVER)
+    private val OTHERS = arrayOf(CHANNELS, FOLDER, FOLDER_COMMON, NAME, HIDDEN, ACCOUNT_NAME, ACCOUNT_HIDDEN, VIDEOS,
+        VIDER_NAME, VIDER_HIDDEN, VIDER_VIDEOS, VIDER_FOLDER, MY_LIST, CHOICE, COVER)
     /** Those where "null" stands for what was taken back */
-    private val CHANGES = arrayOf(NAME, HIDDEN, ACCOUNT_NAME, ACCOUNT_HIDDEN, COVER)
+    private val CHANGES = arrayOf(NAME, HIDDEN, ACCOUNT_NAME, ACCOUNT_HIDDEN, VIDER_NAME, VIDER_HIDDEN, COVER)
+    /** Those with a [VideoList] */
+    private val LISTS = arrayOf(VIDEOS, VIDER_VIDEOS)
 
     /** To be increased with each new kind of data, so that what an older version has left out is read then */
-    const val FORMAT = 5
+    const val FORMAT = 6
 
     /** Files on the device itself aren't anywhere else. */
     private fun isShared(path: String) = !path.startsWith("/") && WatchProgress.isSupported(path)
@@ -76,6 +88,9 @@ object SyncData {
             HIDDEN to HiddenTitles.exportAll(context, TitleSource.CDA),
             ACCOUNT_NAME to TitleNames.exportAll(context, TitleSource.ACCOUNT),
             ACCOUNT_HIDDEN to HiddenTitles.exportAll(context, TitleSource.ACCOUNT), VIDEOS to CdaList.exportAll(context),
+            VIDER_NAME to TitleNames.exportAll(context, TitleSource.VIDER),
+            VIDER_HIDDEN to HiddenTitles.exportAll(context, TitleSource.VIDER),
+            VIDER_VIDEOS to ViderList.exportAll(context), VIDER_FOLDER to UserFolders.exportVider(context),
             MY_LIST to MyList.exportAll(context), CHOICE to XtreamAccountStore.exportChoices(context),
             COVER to CustomCovers.exportAll(context))) {
             for ((key, value) in values)
@@ -101,10 +116,10 @@ object SyncData {
      */
     fun getRemoved(key: String, items: Map<String, String>) = when {
         key.startsWith(PROGRESS) -> WatchProgress.NOTHING
-        key.startsWith(FOLDER) || key.startsWith(FOLDER_COMMON) -> UserFolders.getRemoved(key)
+        key.startsWith(FOLDER) || key.startsWith(FOLDER_COMMON) || key.startsWith(VIDER_FOLDER) -> UserFolders.getRemoved(key)
         CHANGES.any { key.startsWith(it) } -> "null"
         // without any list nothing was removed from it
-        key.startsWith(VIDEOS + CdaList.FOLDER) && VIDEOS + CdaList.ORDER in items -> "null"
+        LISTS.any { key.startsWith(it + VideoList.FOLDER) && it + VideoList.ORDER in items } -> "null"
         else -> null
     }
 
@@ -126,19 +141,22 @@ object SyncData {
         for (source in TitleSource.entries)
             XtreamAccountStore.importRecentSeries(context, source, select("$SERIES$source:"))
         TvListStore.importChannels(context, select(CHANNELS))
-        UserFolders.importAll(context, select(FOLDER) + select(FOLDER_COMMON))
+        UserFolders.importAll(context, select(FOLDER) + select(FOLDER_COMMON) + select(VIDER_FOLDER))
         TitleNames.importAll(context, TitleSource.CDA, select(NAME))
         HiddenTitles.importAll(context, TitleSource.CDA, select(HIDDEN))
         TitleNames.importAll(context, TitleSource.ACCOUNT, select(ACCOUNT_NAME))
         HiddenTitles.importAll(context, TitleSource.ACCOUNT, select(ACCOUNT_HIDDEN))
         CdaList.importAll(context, select(VIDEOS))
+        TitleNames.importAll(context, TitleSource.VIDER, select(VIDER_NAME))
+        HiddenTitles.importAll(context, TitleSource.VIDER, select(VIDER_HIDDEN))
+        ViderList.importAll(context, select(VIDER_VIDEOS))
         MyList.importAll(context, select(MY_LIST))
         XtreamAccountStore.importChoices(context, select(CHOICE))
         CustomCovers.importAll(context, select(COVER))
     }
 
     /** Whether all changes of this kind have to arrive together: a list without its folders would lose them. */
-    fun belongsTogether(key: String) = key.startsWith(VIDEOS)
+    fun belongsTogether(key: String) = LISTS.any { key.startsWith(it) }
 
     /**
      * What has to be remembered of a value to notice changes. That is saved again each time something is
@@ -148,7 +166,7 @@ object SyncData {
         if (!isBig(key) || value == "null") value else
             MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private fun isBig(key: String) = key.startsWith(VIDEOS + CdaList.FOLDER) || key.startsWith(COVER)
+    private fun isBig(key: String) = LISTS.any { key.startsWith(it + VideoList.FOLDER) } || key.startsWith(COVER)
 
     /** Whether only some of these can be sent at once */
     fun isPicture(key: String) = key.startsWith(COVER)
@@ -165,6 +183,7 @@ object SyncData {
         TitleNames.clear(context)
         HiddenTitles.clear(context)
         CdaList.clear(context)
+        ViderList.clear(context)
         MyList.clear(context)
         XtreamAccountStore.clearChoices(context)
         CustomCovers.clear(context)

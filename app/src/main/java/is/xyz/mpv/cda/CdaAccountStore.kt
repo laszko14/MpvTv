@@ -74,7 +74,7 @@ object CdaAccountStore {
     fun canCheck(context: Context): Boolean {
         val age = System.currentTimeMillis() - prefs(context).getLong("read_all", 0)
         // the clock of a TV can be wrong for a while after it's turned on
-        return CdaList.getSource(context) == CdaList.ACCOUNT && hasCounts(context) && age in 0..READ_ALL_AFTER
+        return CdaList.getSource(context) == VideoList.ACCOUNT && hasCounts(context) && age in 0..READ_ALL_AFTER
     }
 
     private fun hasCounts(context: Context): Boolean {

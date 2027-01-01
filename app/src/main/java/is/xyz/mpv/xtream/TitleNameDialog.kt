@@ -47,8 +47,11 @@ object TitleNameDialog {
         }
         builder.setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
         if (item != original)
-            builder.setNeutralButton(if (item.source == TitleSource.CDA) R.string.cda_rename_reset else
-                R.string.xtream_rename_reset) { _, _ ->
+            builder.setNeutralButton(when (item.source) {
+                TitleSource.CDA -> R.string.cda_rename_reset
+                TitleSource.VIDER -> R.string.vider_rename_reset
+                TitleSource.ACCOUNT -> R.string.xtream_rename_reset
+            }) { _, _ ->
                 TitleNames.save(context, original)
                 onChanged()
             }

@@ -10,10 +10,10 @@ import `is`.xyz.mpv.xtream.XtreamSeason
 import `is`.xyz.mpv.xtream.XtreamSeries
 
 /**
- * Tells movies and series on the list from CDA apart. There is nothing but the names of folders,
+ * Tells movies and series on the list from a [VideoSite] apart. There is nothing but the names of folders,
  * titles and durations, see [CdaTitle].
  */
-class CdaCatalog internal constructor(folders: List<CdaFolder>) {
+class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site: VideoSite) {
     /**
      * @param season null if unknown, [SPECIALS] for what isn't part of one
      * @param number 0 if there is none
@@ -45,17 +45,27 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
     /** The movie, or the series that this is an episode of */
     fun getItem(url: CdaUrl): XtreamItem? = itemsByVideo[url]
 
+    /**
+     * Like [getItems] for a part of the list.
+     * @param all folders with all of their videos, [load] may have left out some that are in others too
+     */
+    fun getItems(kind: XtreamKind, all: List<CdaFolder>): Map<String, List<XtreamItem>> = all.associate { folder ->
+        folder.name to folder.videos.mapNotNull { getItem(it.url) }.filter { it.kind == kind }.distinctBy { it.id }
+    }.filterValues { it.isNotEmpty() }
+
     fun getDuration(item: XtreamItem) = durations[item.id] ?: 0
 
     init {
         val parts = mutableListOf<Part>()
         val movieVideos = mutableListOf<Pair<String, CdaVideo>>()
-        val seriesFolders = folders.filter { it.key != CdaShare.VIDEOS && isSeries(it.videos) }.mapTo(mutableSetOf()) { it.name }
+        val seriesFolders = folders.filter { it.isSeries || (it.key != CdaShare.VIDEOS && isSeries(it.videos)) }.mapTo(mutableSetOf()) { it.name }
         // "Name 1" and "Name 2" are the same series, but "The 100" alone is a name
         val bases = folders.filter { it.name in seriesFolders }.map { it.title }.distinctBy { TitleName.normalize(it) }
             .groupingBy { TitleName.normalize(splitNumber(it).first) }.eachCount()
         for (folder in folders) {
-            if (folder.name in seriesFolders) {
+            if (folder.isSeries) {
+                addMarkedFolder(folder, folders, parts)
+            } else if (folder.name in seriesFolders) {
                 val (base, number) = splitNumber(folder.title)
                 val isShared = bases.getValue(TitleName.normalize(base)) > 1
                 val (name, season) = SEASON_FOLDER.matchEntire(folder.title)
@@ -69,6 +79,40 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
         addSeries(parts)
         addMovies(movieVideos)
         itemsById = (movies.values + series.values).flatten().associateBy { it.kind to it.id }
+    }
+
+    /** The user knows better: everything in it is an episode, and the series is called like the folder. */
+    private fun addMarkedFolder(folder: CdaFolder, folders: List<CdaFolder>, parts: MutableList<Part>) {
+        val season = SEASON_FOLDER.matchEntire(folder.title)
+        val onlySeason = ONLY_SEASON.matchEntire(folder.title)
+        val name = when {
+            season != null -> season.groupValues[1]
+            onlySeason != null -> CdaShare.of(folder)?.let { share ->
+                folders.find { it.key == share.prefix + share.folder }?.title
+            } ?: folder.title
+            else -> folder.title
+        }
+        val number = season?.groupValues?.get(2)?.toInt() ?: onlySeason?.groupValues?.get(1)?.toInt()
+        val found = folder.videos.map { video ->
+            val episode = CdaTitle.parseEpisode(video.title)
+            val numbered = CdaTitle.parseNumbered(video.title)
+            val last = CdaTitle.parseNumberLast(video.title)
+            when {
+                episode != null -> Episode(episode.season ?: number, episode.number, episode.last,
+                    removeName(episode.after, name), video)
+                numbered != null -> Episode(number, numbered.first, numbered.first,
+                    CdaTitle.cleanEpisodeTitle(removeName(numbered.second, name)), video)
+                last != null -> Episode(number, last.second, last.second, "", video)
+                else -> Episode(SPECIALS, 0, 0, CdaTitle.cleanEpisodeTitle(removeName(video.title, name)), video)
+            }
+        }
+        val episodes = if (found.count { it.season != SPECIALS } * 2 > found.size)
+            found
+        else
+            // in the order of the folder
+            found.mapIndexed { i, it -> it.copy(season = number, number = i + 1, last = i + 1,
+                title = CdaTitle.cleanEpisodeTitle(removeName(it.video.title, name))) }
+        parts.add(Part(folder.name, number, name, "", episodes))
     }
 
     private fun addSeriesFolder(folder: CdaFolder, folderName: String, number: Int?,
@@ -87,6 +131,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
         }?.let { CdaTitle.parseMovie(it).name }.orEmpty()
         val name = if (isGeneric(folderName) && written.isNotEmpty()) written else folderName
         val episodes = mutableListOf<Episode>()
+        val isCounted = hasCounter(folder.videos)
         for (video in folder.videos) {
             val episode = CdaTitle.parseEpisode(video.title)
             // a movie among the episodes
@@ -100,14 +145,19 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
                 continue
             }
             val numbered = CdaTitle.parseNumbered(video.title)
+            val last = if (isCounted) CdaTitle.parseNumberLast(video.title)?.second else null
             if (numbered != null)
                 episodes.add(Episode(null, numbered.first, numbered.first,
                     CdaTitle.cleanEpisodeTitle(removeName(numbered.second, name)), video))
+            else if (last != null)
+                episodes.add(Episode(null, last, last, "", video))
             else
                 episodes.add(Episode(SPECIALS, 0, 0,
                     CdaTitle.cleanEpisodeTitle(removeName(video.title, name)), video))
         }
-        val other = if (TitleName.normalize(written) == TitleName.normalize(name)) "" else written
+        // on Vider folders have the year, without it another series with this name could be found
+        val plain = if (site == VideoSite.VIDER) CdaTitle.parseMovie(name).name else name
+        val other = if (TitleName.normalize(written) == TitleName.normalize(plain)) "" else written
         parts.add(Part(folder.name, number, name, other, episodes))
     }
 
@@ -138,7 +188,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
         for ((key, group) in groups) {
             val first = group.find { TitleName.normalize(it.name) == key } ?: group.first()
             val list = merge(group)
-            val item = XtreamItem(XtreamKind.SERIES, ID_PREFIX + key.replace(',', '_'), first.name, null, "",
+            val item = XtreamItem(XtreamKind.SERIES, site.itemPrefix + key.replace(',', '_'), first.name, null, "",
                 0, list.maxOf { getAdded(it.video) }, "", 0, first.otherName)
             episodes[item.id] = list
             for (part in group)
@@ -154,7 +204,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
         // of two copies the one that is complete is better
         for ((_, video) in videos.sortedByDescending { it.second.duration > 0 }) {
             val movie = CdaTitle.parseMovie(video.title)
-            val item = XtreamItem(XtreamKind.MOVIES, ID_PREFIX + video.url.id, movie.name, null, "", movie.year,
+            val item = XtreamItem(XtreamKind.MOVIES, site.itemPrefix + video.url.id, movie.name, null, "", movie.year,
                 getAdded(video), "", 0, movie.otherName)
             byVideo[video.url] = byKey.getOrPut(item.key) {
                 durations[item.id] = video.duration
@@ -187,8 +237,6 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
     }
 
     companion object {
-        /** IDs of items from here begin with this, those from an account are numbers */
-        const val ID_PREFIX = "cda:"
         /** Season with everything that isn't a regular episode */
         const val SPECIALS = 0
 
@@ -201,24 +249,26 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
         private const val BROKEN = MINUTE
 
         private val SEASON_FOLDER = Regex("(.*\\p{L}.*?)[\\s,:–-]+(?:sezon|season|s)\\s*(\\d{1,2})", RegexOption.IGNORE_CASE)
+        private val ONLY_SEASON = Regex("(?:sezon|season|s)\\s*(\\d{1,2})", RegexOption.IGNORE_CASE)
         private val FOLDER_NUMBER = Regex("(.*\\S)\\s+(\\d{1,2})")
         private val GENERIC = setOf("", "folderglowny", "seriale", "serial", "inne", "pozostale", "rozne",
             "bajki", "anime", "pojedyncze", "series")
 
-        private var last: Pair<List<CdaFolder>, CdaCatalog>? = null
+        private val last = mutableMapOf<VideoSite, Pair<List<CdaFolder>, CdaCatalog>>()
 
         /** Blocks for a moment if the list has changed. */
-        fun load(context: Context): CdaCatalog = synchronized(this) {
-            val folders = CdaList.load(context)
-            last?.let { if (it.first === folders) return it.second }
-            CdaCatalog(folders).also { last = folders to it }
+        fun load(context: Context, site: VideoSite): CdaCatalog = synchronized(this) {
+            val folders = site.list.load(context)
+            last[site]?.let { if (it.first === folders) return it.second }
+            CdaCatalog(folders, site).also { last[site] = folders to it }
         }
 
         /** ID of a movie that is saved under this in the watch progress */
-        fun getId(url: String) = CdaUrl.parse(url)?.let { ID_PREFIX + it.id }
+        fun getId(url: String) = CdaUrl.parse(url)?.let { it.site.itemPrefix + it.id }
 
         /** IDs on CDA are a growing number and two digits that depend on it. */
-        private fun getAdded(video: CdaVideo) = video.url.id.dropLast(2).toLongOrNull() ?: 0
+        private fun getAdded(video: CdaVideo) =
+            if (video.added != 0L) video.added else video.url.id.dropLast(2).toLongOrNull() ?: 0
 
         private fun isGeneric(name: String) = TitleName.toWords(name).replace(" ", "") in GENERIC
 
@@ -231,9 +281,16 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
             // collections of movies are numbered too, but there are fewer and they have a year
             val durations = videos.map { it.duration }.filter { it > 0 }.sorted()
             return videos.size >= MIN_NUMBERED &&
-                    videos.count { CdaTitle.parseNumbered(it.title) != null } >= videos.size * 0.8 &&
+                    (videos.count { CdaTitle.parseNumbered(it.title) != null } >= videos.size * 0.8 || hasCounter(videos)) &&
                     videos.count { CdaTitle.hasYear(it.title) } <= videos.size * 0.2 &&
                     (durations.isEmpty() || durations[durations.size / 2] < MAX_EPISODE)
+        }
+
+        /** Whether the titles are the same but for the number at the end: "Name 001", "Name 002" */
+        private fun hasCounter(videos: List<CdaVideo>): Boolean {
+            val names = videos.mapNotNull { CdaTitle.parseNumberLast(it.title)?.first }
+                .groupingBy { TitleName.normalize(it) }.eachCount()
+            return (names.values.maxOrNull() ?: 0) >= videos.size * 0.8
         }
 
         /** Removes the name of the series and what comes before it. */

@@ -1,7 +1,10 @@
 package `is`.xyz.mpv.xtream
 
 import android.net.Uri
+import androidx.annotation.StringRes
+import `is`.xyz.mpv.R
 import `is`.xyz.mpv.cda.CdaCatalog
+import `is`.xyz.mpv.cda.VideoSite
 import java.io.Serializable
 
 /** @param server address without a trailing slash, see [XtreamAccount.parseServer] */
@@ -31,13 +34,27 @@ enum class XtreamKind { MOVIES, SERIES }
 /**
  * Where titles are from. Each has its own order, My List and list of watched series.
  * @param prefs name of the preferences
+ * @param site where the videos are, null for the account
  * @param choicePrefs those for [TitleNames] and [HiddenTitles]. They aren't lost if the address of the account changes.
  */
-enum class TitleSource(val prefs: String, val choicePrefs: String) {
+enum class TitleSource(val prefs: String, val choicePrefs: String, val site: VideoSite? = null) {
     /** The Xtream account */
     ACCOUNT("xtream", "my_list"),
     /** The user's list from cda.pl, see [CdaCatalog] */
-    CDA("cda_library", "cda_library"),
+    CDA("cda_library", "cda_library", VideoSite.CDA),
+    /** The same from vider.info */
+    VIDER("vider_library", "vider_library", VideoSite.VIDER);
+
+    /** What to call it */
+    @get:StringRes
+    val label get() = site?.title ?: R.string.source_online
+
+    @StringRes
+    fun getTitle(kind: XtreamKind) = when (this) {
+        ACCOUNT -> if (kind == XtreamKind.MOVIES) R.string.xtream_movies else R.string.xtream_series
+        CDA -> if (kind == XtreamKind.MOVIES) R.string.cda_movies else R.string.cda_series
+        VIDER -> if (kind == XtreamKind.MOVIES) R.string.vider_movies else R.string.vider_series
+    }
 }
 
 /** Called "folder" everywhere in the UI */
@@ -65,7 +82,11 @@ data class XtreamItem(
     @Transient
     private var savedKey: String? = null
 
-    val source get() = if (id.startsWith(CdaCatalog.ID_PREFIX)) TitleSource.CDA else TitleSource.ACCOUNT
+    val source get() = when {
+        id.startsWith(VideoSite.CDA.itemPrefix) -> TitleSource.CDA
+        id.startsWith(VideoSite.VIDER.itemPrefix) -> TitleSource.VIDER
+        else -> TitleSource.ACCOUNT
+    }
 
     /** Without the name that the user has given it, see [TitleNames] */
     val original: XtreamItem get() = renamedFrom ?: this

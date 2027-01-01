@@ -28,9 +28,10 @@ class CdaChoiceActivity : AppCompatActivity() {
     /**
      * @param folders everything there is
      * @param locked names of folders that need a password
+     * @param isSeries see [VideoList.saveShare]
      */
     private class Question(val share: CdaShare, val password: String, val folders: List<CdaFolder>,
-        val locked: List<String>)
+        val locked: List<String>, val isSeries: Boolean?)
 
     /**
      * @param videos what it stands for, several if it's a folder
@@ -101,7 +102,7 @@ class CdaChoiceActivity : AppCompatActivity() {
             }
         }
         // what was added before
-        checked = CdaList.loadAll(this).filter { CdaShare.of(it) == question.share }
+        checked = question.share.site.list.loadAll(this).filter { CdaShare.of(it) == question.share }
             .flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
         showRows()
         focusFirstRow()
@@ -197,19 +198,21 @@ class CdaChoiceActivity : AppCompatActivity() {
     }
 
     private fun save() {
+        val share = question.share
+        // on Vider only the folder of the link says what it's called
         val folders = question.folders.map { folder ->
             folder.copy(videos = folder.videos.filter { it.url in checked }
                 // like everywhere else, whatever the order of the site is
                 .sortedWith { a, b -> naturalCompare(TitleName.toWords(a.title), TitleName.toWords(b.title)) },
                 count = CdaFolder.CHOSEN)
-        }.filter { it.videos.isNotEmpty() }
-        if (folders.isEmpty()) {
+        }.filter { it.videos.isNotEmpty() || (share.site == VideoSite.VIDER && it.key == share.prefix + share.folder) }
+        if (folders.all { it.videos.isEmpty() }) {
             Toast.makeText(this, R.string.cda_choice_empty, Toast.LENGTH_LONG).show()
             return
         }
-        CdaShareStore.setPassword(this, question.share, question.password)
-        CdaList.saveShare(this, question.share, folders)
-        Toast.makeText(applicationContext, getString(R.string.cda_choice_saved, CdaShareDialog.countVideos(folders)),
+        CdaShareStore.setPassword(this, share, question.password)
+        share.site.list.saveShare(this, share, folders, question.isSeries)
+        Toast.makeText(applicationContext, getString(R.string.cda_choice_saved, CdaShareDialog.countVideos(folders), getString(share.site.title)),
             Toast.LENGTH_LONG).show()
         finish()
     }
@@ -226,8 +229,9 @@ class CdaChoiceActivity : AppCompatActivity() {
         /** Too large for an intent */
         private var pending: Question? = null
 
-        fun start(context: Context, share: CdaShare, password: String, result: List<CdaFolder>, locked: List<String>) {
-            pending = Question(share, password, result, locked)
+        fun start(context: Context, share: CdaShare, password: String, result: List<CdaFolder>, locked: List<String>,
+            isSeries: Boolean?) {
+            pending = Question(share, password, result, locked, isSeries)
             context.startActivity(Intent(context, CdaChoiceActivity::class.java))
         }
 

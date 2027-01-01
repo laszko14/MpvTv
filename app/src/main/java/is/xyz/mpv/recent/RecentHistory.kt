@@ -4,6 +4,7 @@ import android.content.Context
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.cda.CdaUrl
+import `is`.xyz.mpv.cda.VideoSite
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.TitleStore
@@ -73,7 +74,7 @@ object RecentHistory {
         private class Watched(val path: String, val entry: WatchProgress.Entry, val time: Long)
 
         private val libraries = mutableMapOf<Pair<TitleSource, XtreamKind>, XtreamLibrary?>()
-        private val catalog by lazy { CdaCatalog.load(context) }
+        private val catalogs = mutableMapOf<VideoSite, CdaCatalog>()
         private val episodes by lazy { XtreamAccountStore.loadEpisodes(context) }
 
         fun load(): List<RecentItem> {
@@ -96,7 +97,8 @@ object RecentHistory {
         /** @return kind and ID of a title, or [VideoSeries.id] or the path for other videos. null if it can't be shown. */
         private fun getGroup(path: String): Any? {
             CdaUrl.parse(path)?.let { url ->
-                return catalog.getItem(url)?.let { Triple(TitleSource.CDA, it.kind, it.id) }
+                val catalog = catalogs.getOrPut(url.site) { CdaCatalog.load(context, url.site) }
+                return catalog.getItem(url)?.let { Triple(it.source, it.kind, it.id) }
             }
             XtreamUrl.parse(path)?.let { url ->
                 return if (url.type == "movie") Triple(TitleSource.ACCOUNT, XtreamKind.MOVIES, url.id)

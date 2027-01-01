@@ -7,11 +7,13 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -27,7 +29,7 @@ import `is`.xyz.mpv.smb.SmbSettingsDialog
 import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.XtreamLoader
 
-/** Section of the main screen with the folders of the user on cda.pl. */
+/** Section of the main screen with the folders on a [VideoSite], where links are added. */
 class CdaFragment : Fragment() {
     /** Implemented by the parent fragment */
     interface Host {
@@ -42,6 +44,7 @@ class CdaFragment : Fragment() {
     private lateinit var loader: XtreamLoader
     private lateinit var filePicker: ActivityResultLauncher<Intent>
 
+    val site by lazy { VideoSite.valueOf(requireArguments().getString("site")!!) }
     private val host get() = requireParentFragment() as Host
 
     /** null until loaded */
@@ -66,16 +69,27 @@ class CdaFragment : Fragment() {
         folders = null
         adapter = CdaFolderAdapter {
             host.onOpenScreen()
-            startActivity(CdaFolderActivity.createIntent(requireContext(), it))
+            startActivity(CdaFolderActivity.createIntent(requireContext(), it, site))
         }
         with (binding) {
+            // not on the phone, whose layout has the same IDs
+            view.findViewWithTag<TextView>("siteTitle")?.setText(site.title)
+            sharedBtn.setText(if (site == VideoSite.CDA) R.string.cda_shared else R.string.vider_shared)
+            accountBtn.isVisible = site == VideoSite.CDA
+            chooseBtn.isVisible = site == VideoSite.CDA
+            listBtn.setOnClickListener {
+                ShownLists.showDialog(requireContext(), site) {
+                    show(loadShown())
+                    takeFocus()
+                }
+            }
             list.layoutManager = FocusGridLayoutManager(requireContext(), FOLDERS_PER_ROW,
                 minWidth = PhoneLook.getItemWidth(requireContext(), R.dimen.phone_tile_width))
             list.setHasFixedSize(true)
             list.adapter = adapter
             chooseBtn.setOnClickListener { chooseSource() }
             sharedBtn.setOnClickListener {
-                CdaShareDialog.show(requireActivity() as AppCompatActivity)
+                CdaShareDialog.show(requireActivity() as AppCompatActivity, site)
             }
             accountBtn.setOnClickListener {
                 CdaAccountDialog.show(requireContext()) {
@@ -83,17 +97,21 @@ class CdaFragment : Fragment() {
                 }
             }
             refreshBtn.setOnClickListener {
-                val file = CdaList.getFile(requireContext())
-                if (file == null || CdaAccountStore.exists(requireContext()))
+                val file = site.list.getFile(requireContext())
+                if (site.sync.isRunning)
+                    site.sync.cancel()
+                else if (site != VideoSite.CDA)
+                    site.sync.start(requireActivity() as AppCompatActivity)
+                else if (file == null || CdaAccountStore.exists(requireContext()))
                     CdaSync.start(requireActivity() as AppCompatActivity)
                 else
                     read(file)
             }
         }
         val context = requireContext().applicationContext
-        loader.load({ CdaList.load(context) }) { result ->
+        loader.load({ site.list.load(context) }) { result ->
             result.onSuccess {
-                show(it)
+                show(loadShown())
                 if (host.canTakeFocus())
                     takeFocus()
             }
@@ -103,15 +121,15 @@ class CdaFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         adapter.updateProgress()
-        CdaSync.onChange = ::showSync
-        CdaSync.onOpenScreen = host::onOpenScreen
+        site.sync.onChange = ::showSync
+        site.sync.onOpenScreen = host::onOpenScreen
         ProgressSync.addListener(onSynced)
         showSync()
     }
 
     override fun onPause() {
-        CdaSync.onChange = null
-        CdaSync.onOpenScreen = null
+        site.sync.onChange = null
+        site.sync.onOpenScreen = null
         ProgressSync.removeListener(onSynced)
         super.onPause()
     }
@@ -121,8 +139,8 @@ class CdaFragment : Fragment() {
     /** Shows how the update is going and what it has changed. */
     private fun showSync() {
         val old = folders ?: return
-        val new = CdaList.load(requireContext())
-        if (new !== old) {
+        val new = loadShown()
+        if (new != old) {
             val hadFocus = binding.list.hasFocus()
             show(new)
             // the focused view is gone
@@ -130,24 +148,32 @@ class CdaFragment : Fragment() {
                 takeFocus()
         }
         showButtons()
-        showMessage(CdaSync.status
-            ?: if (new.isEmpty()) getString(R.string.cda_no_list) else null)
+        showMessage(site.sync.status ?: if (new.isEmpty()) getString(noListText) else null)
     }
 
     private fun showButtons() {
         val context = requireContext()
         val hasAccount = CdaAccountStore.exists(context)
+        binding.listBtn.isVisible = ShownLists.hasSeveral(context, site)
+        val shown = ShownLists.getName(context, site)
+        binding.listBtn.text = if (shown == null) getString(R.string.shown_list) else getString(R.string.shown_list_name, shown)
+        binding.listBtn.isSelected = shown != null
         binding.accountBtn.setText(if (hasAccount) R.string.cda_account else R.string.cda_login)
-        binding.refreshBtn.setText(if (hasAccount) R.string.cda_sync else R.string.cda_refresh)
-        binding.refreshBtn.isVisible = hasAccount || CdaList.getFile(context) != null ||
-                CdaShare.listComplete(context).isNotEmpty()
+        binding.refreshBtn.setText(when {
+            site.sync.isRunning -> R.string.video_sync_cancel
+            site == VideoSite.VIDER -> R.string.vider_sync
+            hasAccount -> R.string.cda_sync
+            else -> R.string.cda_refresh
+        })
+        binding.refreshBtn.isVisible = site.sync.isRunning || CdaShare.listComplete(context, site).isNotEmpty() ||
+                (site == VideoSite.CDA && (hasAccount || CdaList.getFile(context) != null))
     }
 
     /** Moves the focus from the menu into this section. */
     fun takeFocus() {
         val current = folders ?: return
         if (current.isEmpty()) {
-            binding.accountBtn.requestFocus()
+            (if (site == VideoSite.CDA) binding.accountBtn else binding.sharedBtn).requestFocus()
             return
         }
         with (binding.list) {
@@ -157,12 +183,20 @@ class CdaFragment : Fragment() {
         }
     }
 
+    private val noListText get() = if (site == VideoSite.CDA) R.string.cda_no_list else R.string.vider_no_list
+
+    /** The folders, or only those of the list that the user has chosen */
+    private fun loadShown(): List<CdaFolder> {
+        val context = requireContext()
+        val id = ShownLists.get(context, site) ?: return site.list.load(context)
+        return ShownLists.select(context, site, id).filter { it.videos.isNotEmpty() }
+    }
+
     private fun show(new: List<CdaFolder>) {
         folders = new
         adapter.set(new)
         showButtons()
-        showMessage(CdaSync.status
-            ?: if (new.isEmpty()) getString(R.string.cda_no_list) else null)
+        showMessage(site.sync.status ?: if (new.isEmpty()) getString(noListText) else null)
     }
 
     private fun showMessage(text: String?) {
@@ -176,7 +210,7 @@ class CdaFragment : Fragment() {
         showMessage(getString(R.string.cda_loading))
         loader.load({ CdaList.read(context, source) }) { result ->
             result.onSuccess { new ->
-                show(new)
+                show(loadShown())
                 // there is nothing else that updates those
                 if (CdaShare.listComplete(context).isNotEmpty())
                     activity?.let { CdaSync.start(it as AppCompatActivity) }
@@ -218,5 +252,7 @@ class CdaFragment : Fragment() {
     companion object {
         private const val TAG = "mpv"
         private const val FOLDERS_PER_ROW = 3
+
+        fun newInstance(site: VideoSite) = CdaFragment().apply { arguments = bundleOf("site" to site.name) }
     }
 }

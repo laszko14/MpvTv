@@ -16,6 +16,7 @@ import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.cda.ViderList
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
 import `is`.xyz.mpv.look.PhoneLook
 
@@ -96,6 +97,7 @@ class UserFolderActivity : AppCompatActivity() {
         TitleSource.ACCOUNT -> XtreamAccountStore.loadField(this, "server").isNotEmpty() &&
                 !XtreamAccountStore.loadFolders(this, place.kind).isNullOrEmpty()
         TitleSource.CDA -> CdaList.getSource(this) != null
+        TitleSource.VIDER -> ViderList.load(this).isNotEmpty()
     }
 
     /** Lets the user add titles from elsewhere to the same folder. */

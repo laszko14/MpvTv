@@ -37,7 +37,7 @@ import org.json.JSONTokener
  * Only for the UI thread. An update is given up when the user leaves the screen, for example to
  * watch something.
  */
-object CdaSync {
+object CdaSync : VideoSync {
     enum class Failure(@param:StringRes val message: Int) {
         LOGIN(R.string.cda_sync_error_login),
         CHECK(R.string.cda_sync_error_check),
@@ -60,19 +60,15 @@ object CdaSync {
 
     private var session: Session? = null
 
-    /** Called when something about the update has changed, or the list */
-    var onChange: (() -> Unit)? = null
+    override var onChange: (() -> Unit)? = null
 
-    /** Called before another screen of the app is opened, so that the user can come back to this one */
-    var onOpenScreen: (() -> Unit)? = null
+    override var onOpenScreen: (() -> Unit)? = null
 
-    val isRunning get() = session != null
+    override val isRunning get() = session != null
 
-    /** What to show about the update, null for nothing */
-    val status: String? get() = session?.getStatus()
+    override val status: String? get() = session?.getStatus()
 
-    /** Only called when the user asks for it, this is a lot of work for a TV. */
-    fun start(activity: AppCompatActivity) = start(activity, isVisible = false)
+    override fun start(activity: AppCompatActivity) = start(activity, isVisible = false)
 
     private fun start(activity: AppCompatActivity, isVisible: Boolean) {
         if (session != null)
@@ -83,16 +79,15 @@ object CdaSync {
             start(Session(activity, account, shares, isNew = false), isVisible)
     }
 
-    /**
-     * Adds folders of somebody else, or reads them again.
-     * @param password empty if there is none
-     * @param choose whether to ask which of the videos to add
-     */
-    fun add(activity: AppCompatActivity, share: CdaShare, password: String, choose: Boolean = false) {
+    override fun add(activity: AppCompatActivity, share: CdaShare, password: String, choose: Boolean, isSeries: Boolean?) {
         if (session == null)
-            start(Session(activity, null, listOf(share to password), isNew = true, choose), isVisible = false)
+            start(Session(activity, null, listOf(share to password), isNew = true, choose, isSeries), isVisible = false)
         else
             Toast.makeText(activity, R.string.cda_share_busy, Toast.LENGTH_LONG).show()
+    }
+
+    override fun cancel() {
+        session?.finish()
     }
 
     private fun start(new: Session, isVisible: Boolean) {
@@ -109,10 +104,11 @@ object CdaSync {
      * @param shares with their passwords
      * @param isNew whether the user has asked for this share, and wants to know what is wrong with it
      * @param choose see [add]
+     * @param isSeries see [add]
      */
     private class Session(private val activity: AppCompatActivity, private val account: CdaAccount?,
         shares: List<Pair<CdaShare, String>>, private val isNew: Boolean,
-        private val choose: Boolean = false) : DefaultLifecycleObserver {
+        private val choose: Boolean = false, private val isSeries: Boolean? = null) : DefaultLifecycleObserver {
         private val handler = Handler(Looper.getMainLooper())
         private val script = activity.assets.open("cda_sync.js").bufferedReader().use { it.readText() }
         private val home = "$SITE/${account?.user}/folder-glowny"
@@ -130,6 +126,9 @@ object CdaSync {
         private var done = 0
         private var total = 0
         private var pages = 0
+        /** As far as it's known, this grows */
+        private var allPages = 0
+        private var videos = 0
 
         private val shares = ArrayDeque(shares)
         private var added = 0
@@ -137,10 +136,12 @@ object CdaSync {
         /** Shares that could not be read */
         private val failed = mutableListOf<CdaShare>()
 
-        fun getStatus(): String = if ((step == Step.SCAN || step == Step.SCAN_SHARE) && total > 0)
-            activity.getString(R.string.cda_sync_folders, done, total)
-        else
-            activity.getString(R.string.cda_sync_connecting)
+        fun getStatus(): String = when {
+            (step != Step.SCAN && step != Step.SCAN_SHARE) || total == 0 -> activity.getString(R.string.cda_sync_connecting)
+            // everything can be in one folder with hundreds of pages
+            total == 1 && allPages > 0 -> activity.getString(R.string.cda_sync_pages, pages + 1, allPages + 1, videos)
+            else -> activity.getString(R.string.cda_sync_folders, done, total, videos)
+        }
 
         fun start(isVisible: Boolean) {
             val view = try {
@@ -153,6 +154,8 @@ object CdaSync {
                 return
             }
             webView = view
+            // the update ends when the screen turns off
+            view.keepScreenOn = true
             activity.lifecycle.addObserver(this)
             account?.let { CdaAccountStore.prepareSession(activity, it) }
             if (isVisible) showWindow(view) else hide(view)
@@ -315,6 +318,8 @@ object CdaSync {
             done = 0
             total = 0
             pages = 0
+            allPages = 0
+            videos = 0
             view.loadUrl(SITE + shares.first().first.path)
         }
 
@@ -365,12 +370,12 @@ object CdaSync {
             if (choose) {
                 finish()
                 onOpenScreen?.invoke()
-                CdaChoiceActivity.start(activity, share, password, result.folders, result.locked)
+                CdaChoiceActivity.start(activity, share, password, result.folders, result.locked, isSeries)
                 return
             }
             // otherwise it's better to keep the old ones
             if (result.folders.any { it.videos.isNotEmpty() }) {
-                CdaList.saveShare(activity, share, result.folders)
+                CdaList.saveShare(activity, share, result.folders, isSeries)
                 added += result.added
                 removed += result.removed
             } else {
@@ -404,8 +409,9 @@ object CdaSync {
         private fun askPassword(share: CdaShare, password: String) {
             finish()
             if (!activity.isFinishing)
-                CdaShareDialog.ask(activity, share, password, activity.getString(
-                    if (password.isEmpty()) R.string.cda_share_locked else R.string.cda_share_wrong_password))
+                CdaShareDialog.ask(activity, share.site, share, password, activity.getString(
+                    if (password.isEmpty()) R.string.cda_share_locked else R.string.cda_share_wrong_password),
+                    isSeries == true)
         }
 
         private fun finishAll() {
@@ -445,17 +451,17 @@ object CdaSync {
                 fail(Failure.CONNECTION)
                 return
             }
-            if (json.optInt("pages") != pages) {
-                // a large folder takes a while
-                pages = json.optInt("pages")
+            val before = getStatus()
+            // a large folder takes a while
+            if (json.optInt("pages") != pages || json.optInt("done") != done || json.optInt("total") != total)
                 stepTime = now()
-            }
-            if (json.optInt("done") != done || json.optInt("total") != total) {
-                done = json.optInt("done")
-                total = json.optInt("total")
-                stepTime = now()
+            pages = json.optInt("pages")
+            allPages = json.optInt("allPages")
+            videos = json.optInt("videos")
+            done = json.optInt("done")
+            total = json.optInt("total")
+            if (getStatus() != before)
                 onChange?.invoke()
-            }
             val error = json.optString("error")
             val result = json.optJSONObject("result")
             when {
@@ -472,7 +478,7 @@ object CdaSync {
                 fail(Failure.FOLDERS)
                 return
             }
-            CdaList.save(activity, result.folders, CdaList.ACCOUNT)
+            CdaList.save(activity, result.folders, VideoList.ACCOUNT)
             if (result.full) {
                 CdaAccountStore.onAllRead(activity)
             } else if (result.added == 0 && result.removed == 0) {
@@ -502,7 +508,7 @@ object CdaSync {
                 if (failure == Failure.CHECK || failure == Failure.LOGIN || failure == Failure.FOLDERS)
                     setNeutralButton(R.string.cda_sync_show) { _, _ ->
                         if (isNew && session == null)
-                            start(Session(activity, null, shares, isNew = true, choose), isVisible = true)
+                            start(Session(activity, null, shares, isNew = true, choose, isSeries), isVisible = true)
                         else
                             start(activity, isVisible = true)
                     }
@@ -526,7 +532,10 @@ object CdaSync {
             onChange?.invoke()
         }
 
-        override fun onPause(owner: LifecycleOwner) = finish()
+        override fun onPause(owner: LifecycleOwner) {
+            finish()
+            Toast.makeText(activity.applicationContext, R.string.cda_sync_stopped, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun now() = android.os.SystemClock.elapsedRealtime()

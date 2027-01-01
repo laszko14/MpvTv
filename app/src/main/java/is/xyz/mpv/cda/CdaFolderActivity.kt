@@ -16,7 +16,6 @@ import `is`.xyz.mpv.databinding.ActivityCdaFolderBinding
 import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.xtream.TitleNameDialog
 import `is`.xyz.mpv.xtream.TitleNames
-import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamKind
 import `is`.xyz.mpv.xtream.XtreamLoader
@@ -27,6 +26,7 @@ class CdaFolderActivity : AppCompatActivity() {
     private lateinit var binding: ActivityCdaFolderBinding
     private lateinit var adapter: CdaVideoAdapter
     private lateinit var folder: CdaFolder
+    private val site by lazy { VideoSite.valueOf(intent.getStringExtra("site")!!) }
     private val loader = XtreamLoader(this)
 
     /** What the videos are part of, with the names from the user. Empty until loaded. */
@@ -41,7 +41,9 @@ class CdaFolderActivity : AppCompatActivity() {
         Utils.handleInsetsAsPadding(binding.root)
 
         val name = intent.getStringExtra("folder")
-        folder = CdaList.load(this).find { it.name == name } ?: CdaFolder("", emptyList())
+        // if only one list is shown, its folders also have the videos that are in others too
+        val folders = if (ShownLists.get(this, site) == null) site.list.load(this) else site.list.loadAll(this)
+        folder = folders.find { it.name == name } ?: CdaFolder("", emptyList())
         adapter = CdaVideoAdapter(folder.videos, { getMovieName(it) ?: it.title }, ::play, ::showMenu)
         if (folder.videos.isEmpty()) {
             finish()
@@ -62,11 +64,11 @@ class CdaFolderActivity : AppCompatActivity() {
 
     /** Finds out which titles the videos belong to. */
     private fun loadItems() = loader.load({
-        val catalog = CdaCatalog.load(this)
+        val catalog = CdaCatalog.load(this, site)
         val originals = folder.videos.mapNotNull { video -> catalog.getItem(video.url)?.let { video to it } }.toMap()
         originals to XtreamKind.entries.flatMap { kind ->
             // names can only be told apart if all titles are there
-            TitleNames.apply(catalog.getItems(kind), TitleNames.load(this, TitleSource.CDA, kind)).values.flatten()
+            TitleNames.apply(catalog.getItems(kind), TitleNames.load(this, site.source, kind)).values.flatten()
         }.associateBy { it.kind to it.id }
     }) { result ->
         result.onSuccess { (originals, all) ->
@@ -130,7 +132,7 @@ class CdaFolderActivity : AppCompatActivity() {
     }
 
     companion object {
-        fun createIntent(context: Context, folder: CdaFolder): Intent =
-            Intent(context, CdaFolderActivity::class.java).putExtra("folder", folder.name)
+        fun createIntent(context: Context, folder: CdaFolder, site: VideoSite): Intent =
+            Intent(context, CdaFolderActivity::class.java).putExtra("folder", folder.name).putExtra("site", site.name)
     }
 }

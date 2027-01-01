@@ -39,6 +39,13 @@
                     app:drawableStartCompat="@drawable/ic_search" />
 
                 <TextView
+                    android:id="@+id/listBtn"
+                    style="@style/PhoneIconButton"
+                    android:contentDescription="@string/shown_list"
+                    android:visibility="gone"
+                    app:drawableStartCompat="@drawable/ic_shown_list" />
+
+                <TextView
                     android:id="@+id/sortBtn"
                     style="@style/PhoneIconButton"
                     android:contentDescription="@string/sort"

@@ -1,5 +1,6 @@
 package `is`.xyz.mpv
 
+import `is`.xyz.mpv.cda.VideoSite
 import `is`.xyz.mpv.databinding.PlayerBinding
 import `is`.xyz.mpv.MPVLib.MpvEvent
 import android.animation.Animator
@@ -62,9 +63,7 @@ import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SubtitleFinder
 import `is`.xyz.mpv.sync.ProgressSync
-import `is`.xyz.mpv.cda.CdaClient
 import `is`.xyz.mpv.cda.CdaLink
-import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.cda.CdaUrl
 import `is`.xyz.mpv.xtream.TitleIndexer
 import `is`.xyz.mpv.xtream.XtreamAccountStore
@@ -2019,13 +2018,13 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         MPVLib.setPropertyString("stream-open-filename", url.resolve(account))
     }
 
-    /** Where the current video from cda.pl is, null if it's something else */
+    /** Where the current video from a [VideoSite] is, null if it's something else */
     private var cdaLink: CdaLink? = null
     /** Where to go on in ms if the video is opened again because of its address, otherwise null */
     private var cdaResumeAt: Long? = null
 
     /**
-     * Points mpv to the current address of a video from cda.pl.
+     * Points mpv to the current address of a video from a [VideoSite].
      * @warning Call from event thread, not UI thread
      */
     private fun resolveCdaUrl() {
@@ -2033,14 +2032,16 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         val resumeAt = cdaResumeAt
         cdaResumeAt = null
         val url = MPVLib.getPropertyString("path")?.let { CdaUrl.parse(it) } ?: return
-        openError = R.string.cda_error_play
+        openError = url.site.playError
         if (resumeAt != null)
             MPVLib.command(arrayOf("set", "file-local-options/start", "${resumeAt / 1000.0}"))
-        (XtreamPlayer.getTitle(url.toString()) ?: CdaList.getTitle(this, url))?.let {
+        (XtreamPlayer.getTitle(url.toString()) ?: url.site.list.getTitle(this, url))?.let {
             MPVLib.command(arrayOf("set", "file-local-options/force-media-title", it))
         }
         try {
-            val link = CdaClient.getLink(url) { isFinishing || isDestroyed }
+            val link = url.site.getLink(url) { isFinishing || isDestroyed }
+            if (link.referrer.isNotEmpty())
+                MPVLib.command(arrayOf("set", "file-local-options/referrer", link.referrer))
             MPVLib.setPropertyString("stream-open-filename", link.address)
             cdaLink = link
         } catch (e: IOException) {

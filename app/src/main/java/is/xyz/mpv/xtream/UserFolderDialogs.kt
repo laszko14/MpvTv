@@ -58,7 +58,7 @@ object UserFolderDialogs {
         fun findTitles(titles: List<UserFolder.Title>) = if (library != null)
             titles.zip(library.findTitles(titles)).filter { (_, found) -> found?.id == item.id }.map { it.first }
         else
-            titles.filter { it.id == item.id && (item.source == TitleSource.CDA || it.key == title.key) }
+            titles.filter { it.id == item.id && (item.source.site != null || it.key == title.key) }
 
         chooseFolder(context, place, { findTitles(it.titles[place].orEmpty()).isNotEmpty() }, { key, isIn ->
             UserFolders.updateTitles(context, key, place) { old ->

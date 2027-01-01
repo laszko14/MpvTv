@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -16,8 +17,9 @@ import java.util.concurrent.TimeoutException
 /**
  * Address of a video file, which works only for a limited time
  * @param deadline when it stops working, compare to [SystemClock.elapsedRealtime]
+ * @param referrer the page that the server wants to be asked from, empty if it doesn't care
  */
-class CdaLink(val address: String, private val deadline: Long) {
+class CdaLink(val address: String, private val deadline: Long, val referrer: String = "") {
     /** @param time for how long it's still needed, in ms */
     fun isUsableFor(time: Long) = SystemClock.elapsedRealtime() + time < deadline
 }
@@ -39,10 +41,11 @@ object CdaClient {
 
     /**
      * Blocks until there is an address, any failure is an [IOException].
+     * @param find blocks too
      * @param isCancelled asked regularly, since the user may not want to wait for a slow connection
      */
-    fun getLink(url: CdaUrl, isCancelled: () -> Boolean): CdaLink {
-        val request = executor.submit<CdaLink> { requestLink(url) }
+    fun getLink(find: () -> CdaLink, isCancelled: () -> Boolean): CdaLink {
+        val request = executor.submit(Callable { find() })
         while (true) {
             try {
                 return request.get(100, TimeUnit.MILLISECONDS)
@@ -78,7 +81,7 @@ object CdaClient {
         return JSONObject(unescape(data)).getJSONObject("video")
     }
 
-    private fun requestLink(url: CdaUrl): CdaLink {
+    internal fun requestLink(url: CdaUrl): CdaLink {
         val page = request(url, null)
         try {
             val video = getPlayerVideo(page)
