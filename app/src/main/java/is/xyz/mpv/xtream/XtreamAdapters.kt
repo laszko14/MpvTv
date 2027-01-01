@@ -392,11 +392,13 @@ class EpisodeAdapter(
 /**
  * Folders that can be checked.
  * @param onLongClick null if there is nothing else to do
+ * @param isCheckable false for a list in which they are only opened
  */
 class FolderAdapter(
     private val onLongClick: ((XtreamCategory) -> Unit)? = null,
     /** Another icon at the end, 0 for none */
     private val getIcon: (XtreamCategory) -> Int = { 0 },
+    private val isCheckable: Boolean = true,
     private val onClick: (XtreamCategory) -> Unit,
 ) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
     var folders = emptyList<XtreamCategory>()
@@ -433,7 +435,7 @@ class FolderAdapter(
         with (holder.binding) {
             text = folder.name
             isSelected = folder.id in checked
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_folder_check, 0, getIcon(folder), 0)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(if (isCheckable) R.drawable.ic_folder_check else 0, 0, getIcon(folder), 0)
             setOnClickListener { onClick(folder) }
             onLongClick?.let { setOnLongClickListener { _ -> it(folder); true } }
         }

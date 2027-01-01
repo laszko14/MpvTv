@@ -627,6 +627,41 @@
     <string name="cda_merge_season">Sezon %1$d:  %2$s</string>
     <string name="cda_merge_seasons">Sezony %1$s:  %2$s</string>
     <string name="cda_merge_hint">Najpierw zaznacz foldery tego samego serialu, na przykład wszystkie sezony</string>
+    <string name="cda_fix">Popraw odcinki</string>
+    <string name="cda_fix_options">Zmień zasady</string>
+    <string name="cda_fix_saved">Poprawki zapisane</string>
+    <string name="cda_fix_hint">Wybierz odcinek, żeby go poprawić.</string>
+    <string name="cda_fix_season_count">Sezon %1$d: %2$d</string>
+    <string name="cda_fix_season_missing">Sezon %1$d: %2$d (brak %3$s)</string>
+    <string name="cda_fix_repeated_count">Powtórki: %1$d</string>
+    <string name="cda_fix_unknown_count">Bez numeru: %1$d</string>
+    <string name="cda_fix_repeated">powtórka</string>
+    <string name="cda_fix_copy">kopia, pokaże się raz</string>
+    <string name="cda_fix_unknown">bez numeru</string>
+    <string name="cda_fix_all_folders">Wszystkie foldery</string>
+    <string name="cda_fix_reading">Co oznaczają liczby</string>
+    <string name="cda_fix_reading_auto">Automatycznie</string>
+    <string name="cda_fix_reading_season_first">Pierwsza to sezon, ostatnia to odcinek</string>
+    <string name="cda_fix_reading_episode_first">Pierwsza to odcinek, ostatnia to sezon</string>
+    <string name="cda_fix_reading_only_last">Ostatnia to odcinek, resztę pomiń</string>
+    <string name="cda_fix_reading_only_first">Pierwsza to odcinek, resztę pomiń</string>
+    <string name="cda_fix_reading_order">Numeruj po kolei według nazw</string>
+    <string name="cda_fix_season">Wszystko do jednego sezonu</string>
+    <string name="cda_fix_season_auto">Nie, sezony z nazw</string>
+    <string name="cda_fix_season_number">Numer sezonu (puste = z nazw)</string>
+    <string name="cda_fix_replace">Zamień tekst w nazwach</string>
+    <string name="cda_fix_replace_none">Bez zmian</string>
+    <string name="cda_fix_replace_value">„%1$s” na „%2$s”</string>
+    <string name="cda_fix_replace_find">Znajdź</string>
+    <string name="cda_fix_replace_with">Zamień na (puste = usuń)</string>
+    <string name="cda_fix_reset">Cofnij wszystkie poprawki</string>
+    <string name="cda_fix_episode_season">Sezon (0 = dodatki)</string>
+    <string name="cda_fix_episode_number">Odcinek</string>
+    <string name="cda_fix_episode_title">Tytuł odcinka</string>
+    <string name="cda_fix_episode_count">Ile odcinków od tego miejsca ponumerować po kolei</string>
+    <string name="cda_fix_episode_reset">Cofnij</string>
+    <string name="cda_fix_leave">Zapisać poprawki?</string>
+    <string name="cda_fix_discard">Nie zapisuj</string>
     <string name="cda_choice_summary">Dodadzą się tylko zaznaczone. Wybrane: %1$d z %2$d</string>
     <string name="cda_choice_empty">Zaznacz co najmniej jedno wideo</string>
     <string name="cda_choice_saved">Wybrane wideo: %1$d. Są już w %2$s.</string>

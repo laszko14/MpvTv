@@ -82,7 +82,7 @@ object DialogMenu {
         R.string.cda_folders, R.string.vider_folders, R.string.xtream_choose_folders -> R.drawable.ic_dialog_folder
         R.string.cda_share_start -> R.drawable.ic_dialog_download
         R.string.cda_share_choose -> R.drawable.ic_dialog_choose
-        R.string.cda_share_series_on, R.string.cda_merge -> R.drawable.ic_main_series
+        R.string.cda_share_series_on, R.string.cda_merge, R.string.cda_fix -> R.drawable.ic_main_series
         R.string.cda_choice_files, R.string.cda_merge_split -> R.drawable.ic_dialog_folder
         R.string.cda_share_series_off -> R.drawable.ic_main_movies
         R.string.cda_share_remove -> R.drawable.ic_dialog_remove
