@@ -4,15 +4,19 @@ import java.io.IOException
 
 /**
  * Reads a folder from vider.info with everything that is in it, which can be more than a thousand pages.
- * The site gives only a few at once, so this waits each time until there are more.
+ * The site gives only a few at once, for more the user has to enter a code or wait.
  * @param share what to read
  * @param old folders from before that belong to it, those with as many videos as then aren't opened
  * @param onPart called with what is there so far before it waits, if that is more than the last time
+ * @param askCode blocks until the user has entered the code, false to wait instead. It gets whether that was
+ * already done for the same page, which means that the code was wrong.
  * @param getPage see [ViderClient.getPage]
  * @param sleep waits for some ms
  */
 internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
-    private val onPart: (Result) -> Unit = {}, private val getPage: (String) -> ViderPage = ViderClient::getPage,
+    private val onPart: (Result) -> Unit = {},
+    private val askCode: (ViderClient.LimitException, Boolean) -> Boolean = { _, _ -> false },
+    private val getPage: (String) -> ViderPage = ViderClient::getPage,
     private val sleep: (Long) -> Unit = Thread::sleep) {
     /**
      * @param user whom the folders belong to
@@ -49,8 +53,17 @@ internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
     var waiting = 0
         private set
 
+    /** Whether the user would rather wait than enter the code */
+    @Volatile
+    private var isDeclined = false
+
     fun cancel() {
         isCancelled = true
+    }
+
+    /** Stops waiting, the user wants to enter the code. */
+    fun resume() {
+        isDeclined = false
     }
 
     /**
@@ -117,6 +130,7 @@ internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
      */
     private fun waitForPage(node: Node, onWait: () -> Unit): ViderPage {
         var tries = 0
+        var isAnswered = false
         while (true) {
             if (isCancelled)
                 throw IOException("cancelled")
@@ -125,14 +139,22 @@ internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
             } catch (e: ViderClient.LimitException) {
                 if (tries == MAX_WAITS)
                     throw e
+                if (tries == 0 && !isAnswered)
+                    onWait()
+                if (!isDeclined) {
+                    if (isCancelled || askCode(e, isAnswered)) {
+                        isAnswered = true
+                        continue
+                    }
+                    isDeclined = true
+                }
             }
-            if (tries == 0)
-                onWait()
             try {
                 for (i in (if (tries++ == 0) FIRST_WAIT else WAIT) downTo 1) {
                     waiting = i
-                    if (!isCancelled)
-                        sleep(1000)
+                    if (isCancelled || !isDeclined)
+                        break
+                    sleep(1000)
                 }
             } finally {
                 waiting = 0

@@ -19,6 +19,8 @@ object CdaShareDialog {
         val actions = mutableListOf<Pair<String, () -> Unit>>(activity.getString(R.string.cda_share_add) to { add(activity, site) })
         if (site.sync.isRunning)
             actions.add(activity.getString(R.string.video_sync_cancel) to { site.sync.cancel() })
+        if (site == VideoSite.VIDER && ViderSync.isWaiting)
+            actions.add(activity.getString(R.string.vider_code_enter) to { ViderSync.enterCode(activity) })
         val (foreign, own) = site.list.loadAll(activity).partition { it.isForeign }
         if (site == VideoSite.CDA && (own.isNotEmpty() || CdaAccountStore.exists(activity))) {
             val user = CdaAccountStore.loadUser(activity)
@@ -162,7 +164,7 @@ object CdaShareDialog {
             return
         }
         tell(context.getString(R.string.cda_video_loading))
-        XtreamLoader(activity).load({ url.site.getVideo(url) }) { result ->
+        loadVideo(activity, url, false) { result ->
             result.onSuccess { video ->
                 list.saveVideos(context, list.loadVideos(context).filter { it.url != url } + video)
                 url.site.sync.onChange?.invoke()
@@ -173,6 +175,18 @@ object CdaShareDialog {
                 it is ViderClient.LimitException -> R.string.vider_error_limit
                 else -> R.string.vider_video_error
             })) }
+        }
+    }
+
+    /** @param isAnswered whether the user has just entered a code for it */
+    private fun loadVideo(activity: AppCompatActivity, url: CdaUrl, isAnswered: Boolean, onDone: (Result<CdaVideo>) -> Unit) {
+        XtreamLoader(activity).load({ url.site.getVideo(url) }) { result ->
+            val limit = result.exceptionOrNull() as? ViderClient.LimitException
+            if (limit == null) {
+                onDone(result)
+                return@load
+            }
+            ViderCodeDialog(activity, limit, isAnswered) { if (it) loadVideo(activity, url, true, onDone) else onDone(result) }
         }
     }
 

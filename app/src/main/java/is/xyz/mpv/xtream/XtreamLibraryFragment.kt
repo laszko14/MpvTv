@@ -392,6 +392,8 @@ class XtreamLibraryFragment : Fragment() {
         val context = requireContext()
         val activity = requireActivity() as AppCompatActivity
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
+        if (ViderSync.isWaiting)
+            actions.add(R.string.vider_code_enter to { ViderSync.enterCode(activity) })
         if (ViderSync.isRunning)
             actions.add(R.string.video_sync_cancel to ViderSync::cancel)
         else if (CdaShare.listComplete(context, VideoSite.VIDER).isNotEmpty())

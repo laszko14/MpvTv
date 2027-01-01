@@ -13,7 +13,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import `is`.xyz.mpv.R
 import java.io.IOException
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Reads the folders from vider.info that the user has added with links. Unlike [CdaSync] this needs no
@@ -56,12 +58,20 @@ object ViderSync : VideoSync {
         session?.cancel()
     }
 
+    /** Whether it waits for the site although the user could enter the code from the picture */
+    val isWaiting get() = session?.isWaiting == true
+
+    /** Asks for the code again. */
+    fun enterCode(activity: AppCompatActivity) {
+        session?.enterCode(activity)
+    }
+
     /**
      * @param isNew whether the user has asked for this share, then all of it is read and it says what is wrong
      * @param choose see [VideoSync.add]
      * @param isSeries see [VideoSync.add]
      */
-    private class Session(private val activity: AppCompatActivity, private val shares: List<CdaShare>,
+    private class Session(@Volatile private var activity: AppCompatActivity, private val shares: List<CdaShare>,
         private val isNew: Boolean, private val choose: Boolean, private val isSeries: Boolean? = null) {
         private val context: Context = activity.applicationContext
         @Volatile
@@ -69,6 +79,10 @@ object ViderSync : VideoSync {
         @Volatile
         private var isCancelled = false
         private var shown = ""
+        private var codeDialog: ViderCodeDialog? = null
+        @Volatile
+        private var isAsking = false
+        val isWaiting get() = (reader?.waiting ?: 0) > 0
 
         private var added = 0
         private var removed = 0
@@ -79,6 +93,7 @@ object ViderSync : VideoSync {
             val reader = reader
             return when {
                 reader == null -> context.getString(R.string.vider_connecting)
+                isAsking -> context.getString(R.string.vider_code_needed)
                 reader.waiting > 0 -> context.getString(R.string.vider_waiting, reader.waiting, reader.done, reader.total)
                 reader.total <= 1 -> context.getString(R.string.vider_connecting)
                 else -> context.getString(R.string.cda_sync_folders, reader.done, reader.total, reader.videos)
@@ -94,7 +109,7 @@ object ViderSync : VideoSync {
                         // what is there can be watched while it waits for the rest
                         if (!choose)
                             handler.post { if (!isCancelled) save(share, part) }
-                    })
+                    }, ::askCode)
                     this.reader = reader
                     val result = try {
                         if (isCancelled)
@@ -108,6 +123,31 @@ object ViderSync : VideoSync {
                 handler.post { if (session === this) finishAll() }
             }
             handler.postDelayed(::showProgress, INTERVAL)
+        }
+
+        fun enterCode(activity: AppCompatActivity) {
+            this.activity = activity
+            reader?.resume()
+        }
+
+        /** Blocks until the user has answered, see [ViderReader]. */
+        private fun askCode(limit: ViderClient.LimitException, isWrong: Boolean): Boolean {
+            val answer = ArrayBlockingQueue<Boolean>(1)
+            isAsking = true
+            handler.post {
+                whenResumed {
+                    if (isAsking && !isCancelled)
+                        codeDialog = ViderCodeDialog(activity, limit, isWrong) { answer.offer(it) }
+                }
+            }
+            try {
+                while (!isCancelled && activity.lifecycle.currentState != Lifecycle.State.DESTROYED)
+                    answer.poll(INTERVAL, TimeUnit.MILLISECONDS)?.let { return it }
+                return false
+            } finally {
+                isAsking = false
+                handler.post { codeDialog?.close() }
+            }
         }
 
         private fun showProgress() {
