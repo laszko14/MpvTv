@@ -58,8 +58,9 @@ object BackdropArt {
 
     fun fromTitleCover(context: Context, item: XtreamItem): BackdropView.Art? {
         val poster = TitleStore.get(context)[item]?.poster.orEmpty()
-        return item.cover?.let { fromCover(context, it) }
-            ?: if (poster.isEmpty()) null else fromCover(context, TmdbClient.getPosterUrl(poster))
+        val urls = listOfNotNull(item.cover, if (poster.isEmpty()) null else TmdbClient.getPosterUrl(poster))
+        // same as CoverAdapter.loadCover
+        return (if (item.isCorrected) urls.reversed() else urls).firstNotNullOfOrNull { fromCover(context, it) }
     }
 
     private fun <T> load(context: Context, model: Any, width: Int, height: Int, use: (Bitmap) -> T): T? {

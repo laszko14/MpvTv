@@ -8,15 +8,21 @@ import android.widget.LinearLayout
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updateMargins
+import androidx.core.view.updatePadding
 import `is`.xyz.mpv.databinding.FragmentMainScreenBinding
 import `is`.xyz.mpv.databinding.PhoneMenuItemBinding
 import `is`.xyz.mpv.look.PhoneLook
 
 /**
  * Menu of the main screen on a phone: below the content, or at the left when the phone is held
- * horizontally, because there isn't much height then. What is in a group is chosen in [SectionSwitch].
+ * horizontally, because there isn't much height then. Its background reaches the edges of the screen, so
+ * this also keeps everything away from the system bars and the camera. What is in a group is chosen in [SectionSwitch].
  */
 class PhoneMenu(private val binding: FragmentMainScreenBinding, private val host: MainMenu.Host) : ScreenMenu {
     private val context = binding.root.context
@@ -25,10 +31,19 @@ class PhoneMenu(private val binding: FragmentMainScreenBinding, private val host
     private val buttons = order.associateWith { createButton(getLabel(it), it.icon) }
     /** What was open last in each group */
     private val lastSections = mutableMapOf<MenuGroup, MainSection>()
+    /** Space taken by the system bars and the camera */
+    private var insets = Insets.NONE
+    /** The content has a margin of its own, next to the camera both together would be too much */
+    private var spareRight = 0
 
     /** At the bottom there is no room for it, it's in the headers then */
     override val settingsButton = createButton(R.string.action_settings, R.drawable.ic_main_settings)
-    override var isVisible by bar::isVisible
+    override var isVisible
+        get() = bar.isVisible
+        set(value) {
+            bar.isVisible = value
+            arrangeEdges()
+        }
     override val needsBack get() = false
 
     init {
@@ -44,6 +59,16 @@ class PhoneMenu(private val binding: FragmentMainScreenBinding, private val host
         for ((group, button) in buttons)
             button.setOnClickListener { onGroupClick(group) }
         arrange()
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, all ->
+            val bars = all.getInsets(WindowInsetsCompat.Type.systemBars())
+            val camera = all.getInsets(WindowInsetsCompat.Type.displayCutout())
+            insets = Insets.max(bars, camera)
+            spareRight = if (bars.right > 0) 0 else
+                context.resources.getDimensionPixelSize(R.dimen.phone_margin).coerceAtMost(camera.right)
+            arrangeEdges()
+            all
+        }
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     private fun createButton(@StringRes label: Int, @DrawableRes icon: Int): View {
@@ -76,12 +101,32 @@ class PhoneMenu(private val binding: FragmentMainScreenBinding, private val host
             }
         }
         content.removeView(bar)
+        // the size is set below
+        content.addView(bar, if (isLandscape) 0 else -1, LinearLayout.LayoutParams(match, match))
+        arrangeEdges()
+    }
+
+    /** The menu takes the space at the edges that it touches, the content the rest. */
+    private fun arrangeEdges() {
+        val isLandscape = PhoneLook.isLandscape(context)
+        val isLeft = isLandscape && bar.isVisible
+        val isBottom = !isLandscape && bar.isVisible
         val size = context.resources.getDimensionPixelSize(
             if (isLandscape) R.dimen.phone_menu_width else R.dimen.phone_menu_height)
-        if (isLandscape)
-            content.addView(bar, 0, LinearLayout.LayoutParams(size, match))
-        else
-            content.addView(bar, LinearLayout.LayoutParams(match, size))
+        bar.updateLayoutParams<LinearLayout.LayoutParams> {
+            width = if (isLandscape) size + insets.left else ViewGroup.LayoutParams.MATCH_PARENT
+            height = if (isLandscape) ViewGroup.LayoutParams.MATCH_PARENT else size + insets.bottom
+        }
+        bar.updatePadding(left = if (isLandscape) insets.left else 0, top = if (isLandscape) insets.top else 0,
+            bottom = insets.bottom)
+        for (view in arrayOf<View>(binding.smbContainer, binding.libraryContainer, binding.tvContainer)) {
+            view.updateLayoutParams<LinearLayout.LayoutParams> {
+                updateMargins(top = if (isLeft) insets.top else 0, bottom = if (isLeft) insets.bottom else 0)
+            }
+        }
+        binding.root.setPadding(if (isLeft) 0 else insets.left, if (isLeft) 0 else insets.top,
+            if (isLeft) insets.right - spareRight else insets.right,
+            if (isLeft || isBottom) 0 else insets.bottom)
     }
 
     private fun onGroupClick(group: MenuGroup) {

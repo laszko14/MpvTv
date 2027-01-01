@@ -73,8 +73,8 @@ class XtreamSearchActivity : AppCompatActivity() {
 
     private fun showItemMenu(item: XtreamItem) = XtreamPlayer.showMenu(this, item, libraries?.get(item.kind)) {
         shelfAdapter.updateState()
-        // the title may have been hidden, for others there would be requests
-        if (source == TitleSource.CDA)
+        // the title may have been hidden or renamed
+        if (libraries.orEmpty().any { (kind, library) -> library.changes != TitleChanges.load(this, source, kind) })
             loadLibraries()
     }
 

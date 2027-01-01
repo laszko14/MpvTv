@@ -56,6 +56,7 @@ import java.io.IOException
 import java.lang.IllegalArgumentException
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SubtitleFinder
@@ -217,6 +218,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             forward30Btn.setOnClickListener { seekBy(30) }
             forward60Btn.setOnClickListener { seekBy(60) }
             cycleSpeedBtn.setOnClickListener { cycleSpeed() }
+            topCloseBtn.setOnClickListener { finishWithResult(RESULT_OK, true) }
             topLockBtn.setOnClickListener { lockUI() }
             topPiPBtn.setOnClickListener { goIntoPiP() }
             topMenuBtn.setOnClickListener { openPlayerMenu() }
@@ -302,6 +304,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             binding.topPiPBtn.visibility = View.GONE
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN))
             binding.topLockBtn.visibility = View.GONE
+        // going back closes the controls first
+        binding.topCloseBtn.isVisible = PhoneLook.isPhone(this)
 
         if (showMediaTitle)
             binding.controlsTitleGroup.visibility = View.VISIBLE

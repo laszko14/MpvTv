@@ -1,4 +1,4 @@
-package `is`.xyz.mpv.cda
+package `is`.xyz.mpv.xtream
 
 import android.content.Context
 import android.view.LayoutInflater
@@ -7,14 +7,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.LifecycleOwner
 import `is`.xyz.mpv.R
-import `is`.xyz.mpv.databinding.DialogCdaNameBinding
-import `is`.xyz.mpv.xtream.TitleIndexer
-import `is`.xyz.mpv.xtream.XtreamItem
-import `is`.xyz.mpv.xtream.XtreamKind
-import `is`.xyz.mpv.xtream.XtreamLoader
+import `is`.xyz.mpv.databinding.DialogTitleNameBinding
 
 /** Lets the user correct the name of a title, so that it is recognized. */
-object CdaNameDialog {
+object TitleNameDialog {
     private val YEARS = 1870..2100
 
     fun getLabel(kind: XtreamKind) =
@@ -26,9 +22,9 @@ object CdaNameDialog {
      * @param onChanged called when the name was saved, and again when the search for it has ended
      */
     fun show(context: Context, item: XtreamItem, onChanged: () -> Unit) {
-        val original = CdaCatalog.load(context).getItem(item.kind, item.id) ?: return
+        val original = item.original
         val builder = AlertDialog.Builder(context)
-        val binding = DialogCdaNameBinding.inflate(LayoutInflater.from(builder.context))
+        val binding = DialogTitleNameBinding.inflate(LayoutInflater.from(builder.context))
         binding.search.setText(item.searchName.ifEmpty { item.name })
         binding.search.setSelection(binding.search.length())
         if (item.searchName.isNotEmpty())
@@ -47,12 +43,13 @@ object CdaNameDialog {
         builder.setPositiveButton(R.string.dialog_save) { _, _ ->
             val search = binding.search.text.toString().trim()
             val name = binding.name.text.toString().trim().ifEmpty { search }
-            save(context, original, CdaNames.rename(original, search, name, readYear() ?: 0), onChanged)
+            save(context, TitleNames.rename(original, search, name, readYear() ?: 0), onChanged)
         }
         builder.setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
         if (item != original)
-            builder.setNeutralButton(R.string.cda_rename_reset) { _, _ ->
-                CdaNames.save(context, original, original)
+            builder.setNeutralButton(if (item.source == TitleSource.CDA) R.string.cda_rename_reset else
+                R.string.xtream_rename_reset) { _, _ ->
+                TitleNames.save(context, original)
                 onChanged()
             }
         val dialog = builder.create()
@@ -67,9 +64,9 @@ object CdaNameDialog {
         dialog.show()
     }
 
-    private fun save(context: Context, original: XtreamItem, new: XtreamItem, onChanged: () -> Unit) {
+    private fun save(context: Context, new: XtreamItem, onChanged: () -> Unit) {
         val appContext = context.applicationContext
-        CdaNames.save(context, original, new)
+        TitleNames.save(context, new)
         onChanged()
         XtreamLoader(context as LifecycleOwner).load({ TitleIndexer.lookUpNow(appContext, new) }) { result ->
             val found = result.getOrNull()

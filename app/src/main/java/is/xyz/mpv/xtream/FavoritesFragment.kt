@@ -197,7 +197,7 @@ class FavoritesFragment : Fragment() {
         if (name == null) {
             return MyList.sortByTime(context, parts.flatMap { part ->
                 part.library?.selectMyList(context, kind, TitleOrder.ADDED, TitleFilter())
-                    ?: MyList.list(context, part.source, kind)
+                    ?: XtreamLibrary.loadMyList(context, part.source, kind)
             })
         }
         return parts.flatMap { part ->

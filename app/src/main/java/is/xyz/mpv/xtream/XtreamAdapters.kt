@@ -167,10 +167,11 @@ class CoverAdapter(
 
     private fun loadCover(binding: XtreamCoverItemBinding, item: XtreamItem) {
         val poster = TitleStore.get(binding.root.context)[item]?.poster.orEmpty()
+        val tag = poster to item.isCorrected
         // nothing new
-        if (binding.cover.tag == poster)
+        if (binding.cover.tag == tag)
             return
-        binding.cover.tag = poster
+        binding.cover.tag = tag
         loadCover(binding.cover, item, poster)
     }
 
@@ -217,14 +218,16 @@ class CoverAdapter(
 
         fun formatRating(rating: Float) = String.format(Locale.getDefault(), "%.1f", rating)
 
-        /** @param poster path at TMDB, used if the provider has no usable cover */
+        /** @param poster path at TMDB, used if the provider has no usable cover or the user has corrected the title */
         fun loadCover(view: ImageView, item: XtreamItem, poster: String) {
             val url = if (poster.isEmpty()) null else TmdbClient.getPosterUrl(poster)
             val request = Glide.with(view)
-            if (item.cover == null)
-                request.load(url).centerCrop().into(view)
+            // the provider can have the cover of a wrong title
+            val urls = if (item.isCorrected) listOfNotNull(url, item.cover) else listOfNotNull(item.cover, url)
+            if (urls.size < 2)
+                request.load(urls.firstOrNull()).centerCrop().into(view)
             else
-                request.load(item.cover).centerCrop().error(request.load(url).centerCrop()).into(view)
+                request.load(urls[0]).centerCrop().error(request.load(urls[1]).centerCrop()).into(view)
         }
     }
 }
@@ -379,7 +382,8 @@ class FolderAdapter(
     private val onLongClick: ((XtreamCategory) -> Unit)? = null,
     private val onClick: (XtreamCategory) -> Unit,
 ) : RecyclerView.Adapter<XtreamViewHolder<TextView>>() {
-    private var folders = emptyList<XtreamCategory>()
+    var folders = emptyList<XtreamCategory>()
+        private set
     private var checked = emptySet<String>()
 
     fun set(folders: List<XtreamCategory>, checked: Set<String>) {

@@ -138,7 +138,7 @@ object TitleIndexer {
         try {
             var found = TmdbClient.find(item)
             if (found.first.tmdbId == 0L && item.kind == XtreamKind.MOVIES &&
-                item.source == TitleSource.ACCOUNT)
+                item.source == TitleSource.ACCOUNT && !item.isCorrected)
                 found = lookUpAtProvider(context, item) ?: found
             val (info, details) = found
             // keep showing the old rating until there is a new one

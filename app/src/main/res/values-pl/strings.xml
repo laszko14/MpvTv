@@ -389,6 +389,7 @@
     <string name="color_purple">Fioletowy</string>
     <string name="color_pink">Różowy</string>
     <string name="color_white">Biały</string>
+    <string name="player_close">Zamknij film</string>
     <string name="player_menu_title">Ustawienia filmu</string>
     <string name="menu_subtitles">Napisy</string>
     <string name="menu_picture">Obraz</string>
@@ -533,6 +534,7 @@
     <string name="cda_rename_name_hint">Zostaw puste, jeśli ma być taka sama</string>
     <string name="cda_rename_year_hint">Niekonieczny, ale pomaga znaleźć właściwy tytuł</string>
     <string name="cda_rename_reset">Nazwa z CDA</string>
+    <string name="xtream_rename_reset">Nazwa od dostawcy</string>
     <string name="cda_rename_found">Rozpoznano: %s</string>
     <string name="cda_rename_unknown">Nazwa zapisana, ale nie znaleziono takiego tytułu. Sprawdź pisownię i rok.</string>
     <string name="cda_rename_later">Nazwa zapisana. Nie udało się teraz pobrać okładki i opisu.</string>

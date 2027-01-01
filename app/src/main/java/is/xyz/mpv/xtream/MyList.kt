@@ -10,6 +10,7 @@ import org.json.JSONObject
 /**
  * Movies and series the user has put on their list, the last added one first.
  * Everything about them is saved, so they stay available if their folder isn't chosen anymore.
+ * Names from the user aren't part of it, see [XtreamLibrary.loadMyList].
  */
 object MyList {
     // read for every cover that is shown
@@ -24,7 +25,7 @@ object MyList {
     @Synchronized
     fun set(context: Context, item: XtreamItem, listed: Boolean) {
         val others = load(context, item.source, item.kind).filter { it.id != item.id }
-        save(context, item.source, item.kind, if (listed) listOf(item) + others else others)
+        save(context, item.source, item.kind, if (listed) listOf(item.original) + others else others)
         setTimes(context, mapOf(getTimeKey(item) to (listed to System.currentTimeMillis())))
         ProgressSync.onChanged(context)
     }

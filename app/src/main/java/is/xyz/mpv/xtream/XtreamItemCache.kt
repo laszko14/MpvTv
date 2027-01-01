@@ -18,6 +18,8 @@ object XtreamItemCache {
     class Entry(val items: List<XtreamItem>, private val time: Long) {
         // the clock of a TV can be wrong for a while after it's turned on
         val isOutdated get() = abs(System.currentTimeMillis() - time) > MAX_AGE
+
+        fun copy(items: List<XtreamItem>) = Entry(items, time)
     }
 
     private const val TAG = "mpv"

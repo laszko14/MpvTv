@@ -25,11 +25,8 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.cda.CdaAccountDialog
 import `is`.xyz.mpv.cda.CdaAccountStore
 import `is`.xyz.mpv.cda.CdaFolder
-import `is`.xyz.mpv.cda.CdaHidden
 import `is`.xyz.mpv.cda.CdaList
-import `is`.xyz.mpv.cda.CdaNames
 import `is`.xyz.mpv.cda.CdaSync
-import `is`.xyz.mpv.cda.CdaTitlesActivity
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
@@ -54,10 +51,6 @@ class XtreamLibraryFragment : Fragment() {
     }
 
     private enum class State { LOGIN, LOADING, MESSAGE, CONTENT }
-
-    /** What the user has hidden and renamed */
-    private data class CdaChanges(val hidden: List<CdaHidden.Title> = emptyList(),
-        val names: List<CdaNames.Name> = emptyList())
 
     private sealed interface Tab {
         data object Start : Tab
@@ -87,8 +80,6 @@ class XtreamLibraryFragment : Fragment() {
     private var library: XtreamLibrary? = null
     /** What the library was made of, see [showCdaSync] */
     private var cdaFolders: List<CdaFolder>? = null
-    /** What [library] was made with, see [updateChanged] */
-    private var cdaChanges = CdaChanges()
     private var tabs = listOf<Tab>(Tab.Start)
     /** Those in the row below the others */
     private var folderTabs = emptyList<Tab>()
@@ -203,9 +194,9 @@ class XtreamLibraryFragment : Fragment() {
         if (isCda) {
             CdaSync.onChange = ::showCdaSync
             showCdaSync()
-            // titles can also be hidden and renamed on other screens
-            updateChanged()
         }
+        // titles can also be hidden and renamed on other screens
+        updateChanged()
     }
 
     override fun onPause() {
@@ -229,8 +220,12 @@ class XtreamLibraryFragment : Fragment() {
                 return
             }
         }
-        if ((state != State.CONTENT && state != State.MESSAGE) || !hasTitles())
+        if (state != State.CONTENT && state != State.MESSAGE)
             return
+        if (!hasTitles()) {
+            updateChanged()
+            return
+        }
         coverAdapter.updateState()
         val old = tab
         val oldFolder = getUserFolder()
@@ -240,8 +235,7 @@ class XtreamLibraryFragment : Fragment() {
             tab == Tab.Start -> shelfAdapter.update(createShelves())
             tab == Tab.MyList || getUserFolder() != oldFolder -> updateSelection()
         }
-        if (isCda)
-            updateChanged()
+        updateChanged()
     }
 
     /** Moves the focus from the menu into this section. */
@@ -383,20 +377,14 @@ class XtreamLibraryFragment : Fragment() {
     }
 
     /** Opens the list where titles can be hidden and shown again. */
-    private fun chooseTitles() = startScreen(CdaTitlesActivity.createIntent(requireContext(), kind))
+    private fun chooseTitles() = startScreen(HiddenTitlesActivity.createIntent(requireContext(), source, kind))
 
-    private fun isAllHidden() = isCda && library?.items?.isEmpty() == true &&
-            cdaChanges.hidden.isNotEmpty() && !cdaFolders.isNullOrEmpty()
-
-    private fun loadCdaChanges(): CdaChanges {
-        val context = requireContext()
-        return if (isCda) CdaChanges(CdaHidden.load(context, kind), CdaNames.load(context, kind)) else CdaChanges()
-    }
+    private fun isAllHidden() = library?.let { it.items.isEmpty() && it.hasHidden } == true
 
     /** Shows what was hidden, restored or renamed since the library was made. */
     private fun updateChanged() {
         val old = library ?: return
-        if (cdaChanges == loadCdaChanges())
+        if (state == State.LOGIN || old.changes == TitleChanges.load(requireContext(), source, kind))
             return
         if (old.items.isEmpty())
             loadLibrary()
@@ -428,6 +416,8 @@ class XtreamLibraryFragment : Fragment() {
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
         if (hasTitles())
             actions.add(R.string.user_folder_new to { createFolder() })
+        if (!folders.isNullOrEmpty())
+            actions.add(R.string.cda_choose_titles to ::chooseTitles)
         actions.add(R.string.xtream_choose_folders to ::chooseFolders)
         actions.add(R.string.xtream_refresh to {
             XtreamClient.clearCache()
@@ -553,7 +543,6 @@ class XtreamLibraryFragment : Fragment() {
         cancelRefresh()
         val context = requireContext().applicationContext
         val moveOn = binding.retryBtn.hasFocus()
-        val changes = loadCdaChanges()
         library = null
         showState(State.LOADING)
         updateSummary()
@@ -566,15 +555,14 @@ class XtreamLibraryFragment : Fragment() {
             result.onSuccess { (new, folders) ->
                 library = new
                 cdaFolders = folders
-                cdaChanges = changes
                 // it can have changed again by now
-                if (isCda)
-                    handler.post {
-                        if (isResumed) {
+                handler.post {
+                    if (isResumed) {
+                        if (isCda)
                             showCdaSync()
-                            updateChanged()
-                        }
+                        updateChanged()
                     }
+                }
                 TitleIndexer.start(context, new.items)
                 if (new.items.isEmpty()) {
                     hideTabs()
@@ -618,21 +606,19 @@ class XtreamLibraryFragment : Fragment() {
      */
     private fun refreshLibrary(readAgain: Boolean, updateTab: Boolean = false) {
         val context = requireContext().applicationContext
-        val changes = loadCdaChanges()
-        // this can replace a refresh that was meant to do it
-        val updateAll = updateTab || changes != cdaChanges
         refreshing = true
         refresher.load({ XtreamLibrary.load(context, source, kind, readAgain) }) { result ->
             refreshing = false
             // if it fails the old list is still good, the next try is when this is opened again
             val new = result.getOrNull() ?: return@load
+            // this can have replaced a refresh that was meant to do it
+            val updateAll = updateTab || new.changes != library?.changes
             if (new.items.isEmpty()) {
                 if (updateAll)
                     loadLibrary()
                 return@load
             }
             library = new
-            cdaChanges = changes
             if (isCda && new.folders.none { it.id == filter.folder })
                 filter = filter.copy(folder = null)
             TitleIndexer.start(context, new.items)
@@ -643,6 +629,9 @@ class XtreamLibraryFragment : Fragment() {
                 // otherwise shown when the tab is opened again, nothing should move while browsing
                 else -> if (updateAll) updateCovers(selectTitles(new))
             }
+            // the other way around
+            if (!readAgain)
+                refreshOutdated()
         }
     }
 
@@ -904,8 +893,7 @@ class XtreamLibraryFragment : Fragment() {
 
     private fun updateItems() {
         // for the rating of a title that was just found
-        if (isCda)
-            library?.let { TitleIndexer.start(requireContext(), it.items) }
+        library?.let { TitleIndexer.start(requireContext(), it.items) }
         coverAdapter.updateState()
         if (tab == Tab.Start)
             shelfAdapter.update(createShelves())
