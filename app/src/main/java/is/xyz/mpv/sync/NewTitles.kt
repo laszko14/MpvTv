@@ -25,6 +25,8 @@ object NewTitles {
     private const val TAG = "mpv"
     /** How often the titles of the account are checked, there can be many thousands */
     private const val ACCOUNT_AFTER = 3600_000L
+    /** How long the first run waits in ms, so that the screen is there before */
+    private const val START_DELAY = 3000L
 
     /**
      * @param status whether other devices could be asked
@@ -34,8 +36,12 @@ object NewTitles {
     class Result(val status: ProgressSync.Status, val added: Int, val missing: List<XtreamItem>)
 
     private val executor: ExecutorService = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue()) {
-        Thread(it, "new titles").apply { priority = Thread.MIN_PRIORITY }
+        // Not with a low priority: others wait for the lists while this loads them, and Android hardly
+        // gives any time to such threads. Looking up the titles is done by those of TitleIndexer.
+        Thread(it, "new titles")
     }
+    /** Only used by the executor */
+    private var wasStarted = false
     private val isWaiting = AtomicBoolean()
 
     /** When the account was checked, null if it wasn't since the app was started */
@@ -48,6 +54,10 @@ object NewTitles {
             return
         val appContext = context.applicationContext
         executor.execute {
+            if (!wasStarted) {
+                wasStarted = true
+                Thread.sleep(START_DELAY)
+            }
             // what is added from now on needs another run
             isWaiting.set(false)
             try {

@@ -149,7 +149,7 @@ object TitleIndexer {
     /** @return null if nothing is known about the series or its episodes yet */
     fun getSavedEpisodeNames(context: Context, item: XtreamItem): EpisodeNames? {
         val store = TitleStore.get(context)
-        store.load()
+        store.load(listOf(item))
         return store[item]?.tmdbId?.takeIf { it > 0 }?.let(store::getEpisodeNames)
     }
 
@@ -187,7 +187,7 @@ object TitleIndexer {
     /** Information for the page of a title, requested right now if necessary. */
     fun getDetails(context: Context, item: XtreamItem): TitleDetails? {
         val store = TitleStore.get(context)
-        store.load()
+        store.load(listOf(item))
         if (store[item] == null && TmdbClient.isAvailable && !keyRefused) {
             try {
                 lookUp(context, store, item)

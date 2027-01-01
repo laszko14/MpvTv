@@ -91,10 +91,17 @@ internal object CdaTitle {
      * @return a function like [parseEpisode] that also knows what is only clear if most titles are written like that
      */
     fun getParser(titles: List<String>): (String) -> Episode? {
-        val count = titles.count { DOTTED.containsMatchIn(it) && parseEpisode(it) == null }
+        // each of them is asked for several times
+        val known = HashMap<String, Episode?>()
+        fun parse(text: String): Episode? {
+            if (text !in known)
+                known[text] = parseEpisode(text)
+            return known[text]
+        }
+        val count = titles.count { DOTTED.containsMatchIn(it) && parse(it) == null }
         if (count < MIN_DOTTED || count < titles.size * 0.7)
-            return ::parseEpisode
-        return { text -> parseEpisode(text) ?: DOTTED.find(text)?.let { match ->
+            return ::parse
+        return { text -> parse(text) ?: DOTTED.find(text)?.let { match ->
             val (season, number, last) = match.destructured
             createEpisode(text, match.range, season.toInt(), number.toInt(),
                 last.toIntOrNull()?.takeIf { it > number.toInt() } ?: number.toInt())
@@ -103,6 +110,9 @@ internal object CdaTitle {
 
     /** @return null if the title doesn't look like an episode */
     fun parseEpisode(text: String): Episode? {
+        // much faster than to try all of them
+        if (text.none { it.isDigit() })
+            return null
         for (regex in arrayOf(SEASON_LAST, NUMBERS_FIRST)) {
             val match = regex.find(text) ?: continue
             val (first, second) = match.destructured.toList().map { it.toInt() }
@@ -130,7 +140,9 @@ internal object CdaTitle {
 
     /** @return what comes before the number that the title ends with, like "Name 012", and that number */
     fun parseNumberLast(text: String): Pair<String, Int>? =
-        NUMBER_LAST.matchEntire(EXTENSION.replace(text.trim(), ""))?.let { it.groupValues[1] to it.groupValues[2].toInt() }
+        // the expression tries each letter with each separator before it gives up
+        EXTENSION.replace(text.trim(), "").takeIf { it.lastOrNull()?.isDigit() == true }
+            ?.let { NUMBER_LAST.matchEntire(it) }?.let { it.groupValues[1] to it.groupValues[2].toInt() }
 
     fun hasYear(text: String) = ANY_YEAR.containsMatchIn(text)
 

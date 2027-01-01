@@ -34,6 +34,9 @@ class TitleStore private constructor(context: Context) :
     SQLiteOpenHelper(context, "titles.db", null, 5) {
     private val infos = ConcurrentHashMap<String, TitleInfo>()
     private val episodes = ConcurrentHashMap<Long, EpisodeState>()
+    /** Not this object, which is also needed to open the database */
+    private val loadLock = Any()
+    @Volatile
     private var loaded = false
 
     /**
@@ -74,24 +77,39 @@ class TitleStore private constructor(context: Context) :
     }
 
     /** Has to be called once before [get], not on the UI thread. */
-    @Synchronized
-    fun load() {
+    fun load(): Unit = synchronized(loadLock) {
         if (loaded)
             return
-        readableDatabase.rawQuery("SELECT key, tmdb, imdb, words, year, genres, poster, rating, " +
-                "votes, checked, rated FROM titles", null).use {
-            while (it.moveToNext()) {
-                val genres = it.getString(5).split(',')
-                infos[it.getString(0)] = TitleInfo(it.getLong(1), it.getString(2), it.getString(3),
-                    it.getInt(4), Genre.entries.filter { g -> g.name in genres }.toSet(),
-                    it.getString(6), it.getFloat(7), it.getInt(8), it.getLong(9), it.getInt(10) != 0)
-            }
-        }
+        readInfos("", null)
         readableDatabase.rawQuery("SELECT tmdb, checked, ongoing FROM episodes", null).use {
             while (it.moveToNext())
                 episodes[it.getLong(0)] = EpisodeState(it.getLong(1), it.getInt(2) != 0)
         }
         loaded = true
+    }
+
+    /**
+     * Enough for [get] with just these titles. Takes no time, while [load] can need several seconds on a TV.
+     * Not for the UI thread.
+     */
+    fun load(items: List<XtreamItem>) {
+        if (loaded)
+            return
+        for (keys in items.map { it.key }.distinct().filterNot(infos::containsKey).chunked(MAX_KEYS))
+            readInfos("WHERE key IN (${keys.joinToString(",") { "?" }})", keys.toTypedArray())
+    }
+
+    private fun readInfos(where: String, args: Array<String>?) {
+        readableDatabase.rawQuery("SELECT key, tmdb, imdb, words, year, genres, poster, rating, " +
+                "votes, checked, rated FROM titles $where", args).use {
+            while (it.moveToNext()) {
+                val genres = it.getString(5).split(',')
+                // what is there already may have been saved after this was read
+                infos.putIfAbsent(it.getString(0), TitleInfo(it.getLong(1), it.getString(2), it.getString(3),
+                    it.getInt(4), Genre.entries.filter { g -> g.name in genres }.toSet(),
+                    it.getString(6), it.getFloat(7), it.getInt(8), it.getLong(9), it.getInt(10) != 0))
+            }
+        }
     }
 
     operator fun get(item: XtreamItem): TitleInfo? = infos[item.key]
@@ -190,6 +208,9 @@ class TitleStore private constructor(context: Context) :
     }
 
     companion object {
+        /** SQLite can't have more than 999 in a query */
+        private const val MAX_KEYS = 500
+
         @Volatile
         private var instance: TitleStore? = null
 

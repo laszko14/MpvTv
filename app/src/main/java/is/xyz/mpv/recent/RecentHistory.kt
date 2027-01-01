@@ -55,7 +55,34 @@ object RecentHistory {
     /** Blocks. The last one comes first. */
     fun load(context: Context): List<RecentItem> {
         TitleStore.get(context).load()
-        return Loader(context).load()
+        return Loader(context).load().also { RecentCache.save(context, it) }
+    }
+
+    /**
+     * What [load] has found the last time, with the current progress. That one needs all lists of titles,
+     * which takes long after the app was started.
+     * @return empty if nothing is known
+     */
+    fun loadSaved(context: Context): List<RecentItem> {
+        val saved = RecentCache.load(context)
+        if (saved.isEmpty())
+            return saved
+        val watched = WatchProgress.listRecent(context).associateBy { it.first }
+        val items = saved.mapNotNull { item ->
+            // those without a path are from before 0.28
+            if (item is RecentItem.Title && item.paths.isEmpty())
+                return@mapNotNull item
+            val paths = if (item is RecentItem.Title) item.paths else (item as RecentItem.Video).paths
+            // what was removed since then has no time
+            val (path, entry, time) = paths.mapNotNull { watched[it] }.maxByOrNull { it.third }
+                ?: return@mapNotNull null
+            when (item) {
+                is RecentItem.Title -> item.copy(progress = entry.takeIf { item.item.kind == XtreamKind.MOVIES }, time = time)
+                is RecentItem.Video -> item.copy(path = path, progress = entry, time = time, series = VideoSeries.find(path))
+            }
+        }.sortedByDescending { it.time }
+        TitleStore.get(context).load(items.filterIsInstance<RecentItem.Title>().map { it.item })
+        return items
     }
 
     /** Takes it out until it's watched again. Videos still continue where they were left. */

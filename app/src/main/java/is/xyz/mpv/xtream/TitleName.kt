@@ -19,8 +19,6 @@ class TitleName private constructor(val name: String, val year: Int?) {
                 "1080[pi]|720p|2160p|blu-?ray|brrip|bdrip|web-?rip|web-?dl|dvdrip|hdtv|remux|" +
                 "lektor|napisy|dubbing|pl|pldub|plsub|dubpl|subpl)\\s*$", RegexOption.IGNORE_CASE)
         private val YEAR = Regex("\\s*(?:[(\\[]((?:19|20)\\d{2})[)\\]]|\\s-\\s+((?:19|20)\\d{2}))\\s*$")
-        private val MARKS = Regex("\\p{M}+")
-        private val SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
 
         fun parse(text: String): TitleName {
             var name = removePrefix(text)
@@ -46,9 +44,38 @@ class TitleName private constructor(val name: String, val year: Int?) {
             PREFIX.replace(text, "").trim().ifEmpty { text.trim() }
 
         /** Lower case words without accents, for searching */
-        fun toWords(text: String): String =
-            Normalizer.normalize(text.lowercase().replace('ł', 'l'), Normalizer.Form.NFD)
-                .replace(MARKS, "").replace(SEPARATORS, " ").trim()
+        fun toWords(text: String): String {
+            val lower = text.lowercase().replace('ł', 'l')
+            val plain = if (lower.all { it.code < 128 }) lower else Normalizer.normalize(lower, Normalizer.Form.NFD)
+            // without regular expressions, because this is needed many thousand times after the start
+            val result = StringBuilder(plain.length)
+            var isSeparated = false
+            var i = 0
+            while (i < plain.length) {
+                val char = plain.codePointAt(i)
+                i += Character.charCount(char)
+                if (Character.isLetter(char) || isNumber(char)) {
+                    if (isSeparated && result.isNotEmpty())
+                        result.append(' ')
+                    isSeparated = false
+                    result.appendCodePoint(char)
+                } else if (!isMark(char)) {
+                    isSeparated = true
+                }
+            }
+            return result.toString()
+        }
+
+        private fun isNumber(char: Int) = when (Character.getType(char).toByte()) {
+            Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true
+            else -> false
+        }
+
+        /** Accents and such */
+        private fun isMark(char: Int) = when (Character.getType(char).toByte()) {
+            Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> true
+            else -> false
+        }
 
         /** Only equal for the same title, no matter how it's written */
         fun normalize(text: String) = toWords(text).replace(" ", "").ifEmpty { text.trim() }
