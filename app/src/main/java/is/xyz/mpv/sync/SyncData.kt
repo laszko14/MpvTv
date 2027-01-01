@@ -2,22 +2,30 @@ package `is`.xyz.mpv.sync
 
 import android.content.Context
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.cda.CdaHidden
+import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.cda.CdaNames
 import `is`.xyz.mpv.tv.TvListStore
+import `is`.xyz.mpv.xtream.MyList
 import `is`.xyz.mpv.xtream.TitleSource
 import `is`.xyz.mpv.xtream.UserFolders
 import `is`.xyz.mpv.xtream.XtreamAccountStore
 import `is`.xyz.mpv.xtream.XtreamUrl
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * What is the same on all devices of a user, as keys and values:
  * - "w:" and a path: the [WatchProgress] of a video
  * - "e:" and an address: [XtreamAccountStore.SeriesEpisode], needed to know which series was watched
  * - "r:", a [TitleSource] and an ID: a series that was watched, whether it's hidden and when
- * - "c:", what it is and a list: the order of channels, or the favorites, see [TvListStore.exportChannels]
+ * - "c:", what it is and a list: the order of channels, the favorites or groups, see [TvListStore.exportChannels]
  * - "d:", where it is and an ID: a folder of the user, or the order of them, see [UserFolders.exportAll]
  * - "n:", a kind and an ID: the name of a title from CDA, see [CdaNames.exportAll]
+ * - "h:", a kind and an ID: a title from CDA that is hidden, see [CdaHidden.exportAll]
+ * - "l:": the list of videos on CDA, see [CdaList.exportAll]
+ * - "m:", where it is and an ID: a title on My List, see [MyList.exportAll]
+ * - "o:", a [TitleSource] and a name: folders and orders, see [XtreamAccountStore.exportChoices]
  */
 object SyncData {
     private const val PROGRESS = "w:"
@@ -26,9 +34,15 @@ object SyncData {
     private const val CHANNELS = "c:"
     private const val FOLDER = "d:"
     private const val NAME = "n:"
+    private const val HIDDEN = "h:"
+    private const val VIDEOS = "l:"
+    private const val MY_LIST = "m:"
+    private const val CHOICE = "o:"
+
+    private val OTHERS = arrayOf(CHANNELS, FOLDER, NAME, HIDDEN, VIDEOS, MY_LIST, CHOICE)
 
     /** To be increased with each new kind of data, so that what an older version has left out is read then */
-    const val FORMAT = 2
+    const val FORMAT = 3
 
     /** Files on the device itself aren't anywhere else. */
     private fun isShared(path: String) = !path.startsWith("/") && WatchProgress.isSupported(path)
@@ -46,7 +60,9 @@ object SyncData {
                 items["$SERIES$source:$id"] = value
         }
         for ((prefix, values) in arrayOf(CHANNELS to TvListStore.exportChannels(context),
-            FOLDER to UserFolders.exportAll(context), NAME to CdaNames.exportAll(context))) {
+            FOLDER to UserFolders.exportAll(context), NAME to CdaNames.exportAll(context),
+            HIDDEN to CdaHidden.exportAll(context), VIDEOS to CdaList.exportAll(context),
+            MY_LIST to MyList.exportAll(context), CHOICE to XtreamAccountStore.exportChoices(context))) {
             for ((key, value) in values)
                 items[prefix + key] = value
         }
@@ -65,12 +81,15 @@ object SyncData {
     /**
      * What it means that something isn't there anymore. Progress is gone if a video was left right after
      * its start, folders and names if the user has deleted them. The others are only removed to save space,
-     * or together with a list of channels.
+     * or together with a list of channels. My List says by itself what was removed.
+     * @param items everything there is, see [load]
      */
-    fun getRemoved(key: String) = when {
+    fun getRemoved(key: String, items: Map<String, String>) = when {
         key.startsWith(PROGRESS) -> WatchProgress.NOTHING
         key.startsWith(FOLDER) -> UserFolders.getRemoved(key)
-        key.startsWith(NAME) -> "null"
+        key.startsWith(NAME) || key.startsWith(HIDDEN) -> "null"
+        // without any list nothing was removed from it
+        key.startsWith(VIDEOS + CdaList.FOLDER) && VIDEOS + CdaList.ORDER in items -> "null"
         else -> null
     }
 
@@ -78,7 +97,7 @@ object SyncData {
     fun isKnown(key: String, value: String) = when {
         key.startsWith(PROGRESS) -> isShared(key.substring(PROGRESS.length)) && WatchProgress.isValid(value)
         key.startsWith(EPISODE) -> XtreamUrl.parse(key.substring(EPISODE.length)) != null
-        key.startsWith(CHANNELS) || key.startsWith(FOLDER) || key.startsWith(NAME) -> true
+        OTHERS.any { key.startsWith(it) } -> true
         else -> TitleSource.entries.any { key.startsWith("$SERIES$it:") }
     }
 
@@ -94,7 +113,22 @@ object SyncData {
         TvListStore.importChannels(context, select(CHANNELS))
         UserFolders.importAll(context, select(FOLDER))
         CdaNames.importAll(context, select(NAME))
+        CdaHidden.importAll(context, select(HIDDEN))
+        CdaList.importAll(context, select(VIDEOS))
+        MyList.importAll(context, select(MY_LIST))
+        XtreamAccountStore.importChoices(context, select(CHOICE))
     }
+
+    /** Whether all changes of this kind have to arrive together: a list without its folders would lose them. */
+    fun belongsTogether(key: String) = key.startsWith(VIDEOS)
+
+    /**
+     * What has to be remembered of a value to notice changes. That is saved again each time something is
+     * watched, and a folder can have thousands of videos.
+     */
+    fun toBase(key: String, value: String): String =
+        if (!key.startsWith(VIDEOS + CdaList.FOLDER) || value == "null") value else
+            MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** When something was watched or marked, 0 if unknown. Only for values of the same key. */
     fun getTime(value: String?) = value?.substringAfterLast(';', "")?.toLongOrNull() ?: 0L
@@ -106,6 +140,10 @@ object SyncData {
         TvListStore.clearChannels(context)
         UserFolders.clear(context)
         CdaNames.clear(context)
+        CdaHidden.clear(context)
+        CdaList.clear(context)
+        MyList.clear(context)
+        XtreamAccountStore.clearChoices(context)
         // mpv has the positions, too
         File(context.filesDir, "watch_later").deleteRecursively()
     }

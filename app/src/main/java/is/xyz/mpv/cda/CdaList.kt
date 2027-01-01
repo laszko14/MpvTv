@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SmbPickerFragment
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.tv.TvChannels
 import org.json.JSONArray
 import org.json.JSONException
@@ -49,8 +50,11 @@ object CdaList {
         folders = null
     }
 
-    /** Where the list was read from, null if there is none yet */
+    /** Where the list was read from, null if there is none yet, empty if that is a file on another device */
     fun getSource(context: Context): String? = prefs(context).getString("source", null)
+
+    /** The file that the list can be read from again, null if there is none */
+    fun getFile(context: Context) = getSource(context)?.takeIf { it != ACCOUNT && it.isNotEmpty() }
 
     fun getTitle(context: Context, url: CdaUrl): String? =
         load(context).firstNotNullOfOrNull { folder -> folder.videos.find { it.url == url } }?.title
@@ -69,8 +73,13 @@ object CdaList {
         return new
     }
 
-    @Synchronized
     fun save(context: Context, new: List<CdaFolder>, source: String) {
+        save(context, new, source, System.currentTimeMillis())
+        ProgressSync.onChanged(context)
+    }
+
+    @Synchronized
+    private fun save(context: Context, new: List<CdaFolder>, source: String, time: Long) {
         load(context)
         if (new != allFolders)
             folders = removeEmpty(new)
@@ -78,7 +87,80 @@ object CdaList {
         prefs(context).edit {
             putString("folders", format(new))
             putString("source", source)
+            putLong("time", time)
         }
+    }
+
+    // Synchronization
+
+    /** Key of the value that says which folders there are */
+    const val ORDER = "order"
+    /** What the keys of folders start with */
+    const val FOLDER = "f:"
+
+    /** What [exportAll] has made of a list, which can be a lot to do again each time */
+    private var exported: Pair<List<CdaFolder>, Map<String, String>>? = null
+
+    /** On all devices, whoever has read the list from the site */
+    private fun getId(folder: CdaFolder) = folder.key.ifEmpty { folder.name }
+
+    /** For [ProgressSync]: each folder, and where the list is from, which folders it has and since when */
+    @Synchronized
+    fun exportAll(context: Context): Map<String, String> {
+        val all = loadAll(context)
+        if (all.isEmpty())
+            return emptyMap()
+        val folders = exported?.takeIf { it.first === all }?.second
+            ?: all.associate { FOLDER + getId(it) to format(listOf(it)) }.also { exported = all to it }
+        val source = getSource(context)?.takeIf(::isShared).orEmpty()
+        val order = JSONArray().put(source).put(JSONArray(all.map(::getId)))
+        return folders + (ORDER to "$order;${prefs(context).getLong("time", 0)}")
+    }
+
+    /** Whether other devices can read from there */
+    private fun isShared(source: String) = source == ACCOUNT || SmbPath.isSmbUrl(source)
+
+    /** Opposite of [exportAll] for what has changed */
+    @Synchronized
+    fun importAll(context: Context, values: Map<String, String>) {
+        if (values.isEmpty())
+            return
+        val old = loadAll(context)
+        val folders = old.associateByTo(HashMap(), ::getId)
+        for ((key, value) in values) {
+            if (!key.startsWith(FOLDER))
+                continue
+            val id = key.substring(FOLDER.length)
+            // empty for "null", which stands for a folder that is gone
+            val folder = if (value == "null") null else parse(value).singleOrNull() ?: continue
+            if (folder != null) folders[id] = folder else folders -= id
+        }
+        var ids = old.map(::getId)
+        var source = getSource(context).orEmpty()
+        var time = prefs(context).getLong("time", 0)
+        values[ORDER]?.let { value ->
+            try {
+                with (JSONArray(value.substringBeforeLast(';'))) {
+                    val new = getString(0)
+                    // a file that is only here can still be read again
+                    if (new.isNotEmpty() || isShared(source))
+                        source = new
+                    ids = getJSONArray(1).let { array -> List(array.length()) { array.getString(it) } }
+                }
+                time = value.substringAfterLast(';').toLongOrNull() ?: 0
+            } catch (_: JSONException) {
+                // not saved by this app
+            }
+        }
+        val new = ids.distinct().mapNotNull { folders[it] }
+        if (new.isNotEmpty())
+            save(context, new, source, time)
+    }
+
+    @Synchronized
+    fun clear(context: Context) {
+        prefs(context).edit { clear() }
+        folders = null
     }
 
     fun describeError(context: Context, source: String, error: Throwable): String = when {

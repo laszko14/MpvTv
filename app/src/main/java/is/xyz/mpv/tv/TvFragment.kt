@@ -887,7 +887,22 @@ class TvFragment : Fragment(), TvGuideAdapter.Host {
     /** Shows the order and favorites that were changed on another device. */
     private fun updateSynced() {
         val list = list ?: return
-        if (state != State.CONTENT || isSorting || source == null)
+        if (isSorting)
+            return
+        // not while watching, the channels could change
+        if (isActive && !isFullscreen) {
+            val source = source
+            val chosen = TvListStore.loadChosenGroups(requireContext(), list)?.map { it.id }
+            if (list.type == TvListType.XTREAM && !chosen.isNullOrEmpty() && chosen != source?.groups?.map { it.id }) {
+                open(list)
+                return
+            }
+            if (source != null && TvListStore.loadHiddenGroups(requireContext(), list) != hiddenGroups) {
+                show(source)
+                return
+            }
+        }
+        if (state != State.CONTENT || source == null)
             return
         val oldOrder = playlist.channels.map { it.key }
         val newFavorites = TvListStore.loadFavorites(requireContext(), list)

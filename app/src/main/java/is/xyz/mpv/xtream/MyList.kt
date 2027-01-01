@@ -2,6 +2,7 @@ package `is`.xyz.mpv.xtream
 
 import android.content.Context
 import androidx.core.content.edit
+import `is`.xyz.mpv.sync.ProgressSync
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -24,9 +25,23 @@ object MyList {
     fun set(context: Context, item: XtreamItem, listed: Boolean) {
         val others = load(context, item.source, item.kind).filter { it.id != item.id }
         save(context, item.source, item.kind, if (listed) listOf(item) + others else others)
+        setTimes(context, mapOf(getTimeKey(item) to (listed to System.currentTimeMillis())))
+        ProgressSync.onChanged(context)
+    }
+
+    /** @param changes whether a title is on the list now, and since when it is or isn't */
+    private fun setTimes(context: Context, changes: Map<String, Pair<Boolean, Long>>) {
         val times = loadTimes(context)
-        if (listed) times.put(item.id, System.currentTimeMillis()) else times.remove(item.id)
-        prefs(context).edit { putString("times", times.toString()) }
+        val removed = loadTimes(context, REMOVED)
+        for ((key, change) in changes) {
+            val (listed, time) = change
+            (if (listed) times else removed).put(key, time)
+            (if (listed) removed else times).remove(key)
+        }
+        prefs(context).edit {
+            putString(TIMES, times.toString())
+            putString(REMOVED, removed.toString())
+        }
     }
 
     /**
@@ -35,11 +50,21 @@ object MyList {
      */
     fun sortByTime(context: Context, items: List<XtreamItem>): List<XtreamItem> {
         val times = loadTimes(context)
-        return items.sortedByDescending { times.optLong(it.id) }
+        return items.sortedByDescending { getTime(times, it) }
     }
 
-    private fun loadTimes(context: Context) = try {
-        JSONObject(prefs(context).getString("times", null) ?: "{}")
+    private const val TIMES = "times"
+    /** When titles were taken off the list, other devices have to know */
+    private const val REMOVED = "removed"
+
+    private fun getTimeKey(item: XtreamItem) = "${getKey(item.source, item.kind)}:${item.id}"
+
+    /** Up to version 0.36 only the ID was saved, which a movie and a series can have in common */
+    private fun getTime(times: JSONObject, item: XtreamItem) =
+        times.optLong(getTimeKey(item), times.optLong(item.id))
+
+    private fun loadTimes(context: Context, name: String = TIMES) = try {
+        JSONObject(prefs(context).getString(name, null) ?: "{}")
     } catch (_: JSONException) {
         JSONObject()
     }
@@ -50,6 +75,12 @@ object MyList {
         for (kind in XtreamKind.entries)
             save(context, TitleSource.ACCOUNT, kind,
                 load(context, TitleSource.ACCOUNT, kind).map { it.copy(id = "") })
+        val removed = loadTimes(context, REMOVED)
+        for (key in removed.keys().asSequence().toList()) {
+            if (XtreamKind.entries.any { key.startsWith(getKey(TitleSource.ACCOUNT, it) + ":") })
+                removed.remove(key)
+        }
+        prefs(context).edit { putString(REMOVED, removed.toString()) }
     }
 
     /** Finds titles from another account by their names. */
@@ -64,9 +95,91 @@ object MyList {
                 return@map item
             val found = byName[TitleName.normalize(item.name)].orEmpty()
             found.find { it.year == item.year } ?: found.find { it.year == 0 || item.year == 0 } ?: item
+        }.let { all ->
+            // another device may have added it already
+            val ids = mutableSetOf<String>()
+            all.filter { it.id.isEmpty() || ids.add(it.id) }
         }
         if (new != old)
             save(context, TitleSource.ACCOUNT, kind, new)
+    }
+
+    // Synchronization
+
+    /**
+     * For [ProgressSync], by where it is and the ID: everything about a title, or "null" if it was taken
+     * off the list, and when that was
+     */
+    @Synchronized
+    fun exportAll(context: Context): Map<String, String> {
+        val values = HashMap<String, String>()
+        val removed = loadTimes(context, REMOVED)
+        for (key in removed.keys())
+            values[key] = "null;${removed.optLong(key)}"
+        val times = loadTimes(context)
+        // providers can put the login into any address
+        val login by lazy {
+            XtreamAccountStore.load(context)?.let { listOf(it.user, it.password) }.orEmpty().filter { it.isNotEmpty() }
+        }
+        for (source in TitleSource.entries) {
+            for (kind in XtreamKind.entries) {
+                for (item in list(context, source, kind)) {
+                    val cover = item.cover?.takeIf { source == TitleSource.CDA || login.none(it::contains) }
+                    values[getTimeKey(item)] = JSONArray().put(item.name).put(cover.orEmpty()).put(item.extension)
+                        .put(item.year).put(item.added).put(item.genres).put(item.tmdbId).put(item.otherName)
+                        .toString() + ";" + getTime(times, item)
+                }
+            }
+        }
+        return values
+    }
+
+    /** Opposite of [exportAll] for some titles, the others stay as they are */
+    @Synchronized
+    fun importAll(context: Context, values: Map<String, String>) {
+        val changes = HashMap<String, Pair<Boolean, Long>>()
+        val lists = TitleSource.entries.flatMap { source -> XtreamKind.entries.map { source to it } }
+        for ((source, kind) in lists) {
+            val prefix = getKey(source, kind) + ":"
+            val items = load(context, source, kind).toMutableList()
+            val changed = values.filterKeys { it.startsWith(prefix) && it.length > prefix.length }
+            if (changed.isEmpty())
+                continue
+            for ((key, value) in changed) {
+                val id = key.substring(prefix.length)
+                val text = value.substringBeforeLast(';')
+                val item = if (text == "null") null else try {
+                    with (JSONArray(text)) {
+                        XtreamItem(kind, id, getString(0), getString(1).ifEmpty { null }, getString(2), getInt(3),
+                            getLong(4), getString(5), getLong(6), getString(7))
+                    }
+                } catch (_: JSONException) {
+                    // not saved by this app
+                    continue
+                }
+                // it has no ID yet if the account was changed here
+                items.removeAll { it.id == id || (it.id.isEmpty() && it.key == item?.key) }
+                item?.let { items.add(it) }
+                changes[key] = (item != null) to (value.substringAfterLast(';').toLongOrNull() ?: 0)
+            }
+            val times = loadTimes(context)
+            save(context, source, kind, items.sortedByDescending {
+                changes[getTimeKey(it)]?.second ?: getTime(times, it)
+            })
+        }
+        if (changes.isNotEmpty())
+            setTimes(context, changes)
+    }
+
+    @Synchronized
+    fun clear(context: Context) {
+        prefs(context).edit {
+            for (source in TitleSource.entries)
+                XtreamKind.entries.forEach { remove(getKey(source, it)) }
+            remove(TIMES)
+            remove(REMOVED)
+        }
+        cache.clear()
     }
 
     /** To be called when what is saved was replaced. */

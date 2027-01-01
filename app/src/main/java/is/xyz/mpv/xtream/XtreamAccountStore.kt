@@ -25,8 +25,9 @@ object XtreamAccountStore {
     fun loadField(context: Context, key: String) = prefs(context).getString(key, "")!!
 
     fun save(context: Context, account: XtreamAccount) {
-        val isOther = loadField(context, "server") != account.server ||
-                loadField(context, "user") != account.user
+        // without an account before, what is there already is from other devices
+        val isOther = loadField(context, "server").isNotEmpty() &&
+                (loadField(context, "server") != account.server || loadField(context, "user") != account.user)
         if (isOther) {
             MyList.forgetIds(context)
             TvListStore.onAccountChanged(context)
@@ -61,7 +62,40 @@ object XtreamAccountStore {
         val array = JSONArray()
         for (folder in folders)
             array.put(JSONObject().put("id", folder.id).put("name", folder.name))
-        prefs(context).edit { putString("folders_$kind", array.toString()) }
+        saveChoice(context, TitleSource.ACCOUNT, "folders_$kind", array.toString())
+    }
+
+    private fun saveChoice(context: Context, source: TitleSource, name: String, value: String) {
+        prefs(context, source).edit { putString(name, value) }
+        ProgressSync.onChanged(context)
+    }
+
+    /** Names of what [exportChoices] has */
+    private val CHOICES = XtreamKind.entries.flatMap { listOf("folders_$it", "order_$it", "my_list_order_$it") }
+
+    /** For [ProgressSync]: the chosen folders and the orders of titles, such as "ACCOUNT:order_MOVIES" */
+    fun exportChoices(context: Context): Map<String, String> {
+        val values = HashMap<String, String>()
+        for (source in TitleSource.entries) {
+            for (name in CHOICES)
+                // leaving the screen for folders without choosing any shouldn't hide those on other devices
+                prefs(context, source).getString(name, null)?.takeIf { it != "[]" }?.let { values["$source:$name"] = it }
+        }
+        return values
+    }
+
+    /** Opposite of [exportChoices] */
+    fun importChoices(context: Context, values: Map<String, String>) {
+        for (source in TitleSource.entries) {
+            val changed = CHOICES.mapNotNull { name -> values["$source:$name"]?.let { name to it } }
+            if (changed.isNotEmpty())
+                prefs(context, source).edit { changed.forEach { (name, value) -> putString(name, value) } }
+        }
+    }
+
+    fun clearChoices(context: Context) {
+        for (source in TitleSource.entries)
+            prefs(context, source).edit { CHOICES.forEach { remove(it) } }
     }
 
     /** IDs of the series that were watched last, newest first */
@@ -193,7 +227,7 @@ object XtreamAccountStore {
         .let { name -> TitleOrder.GENERAL.find { it.name == name } } ?: TitleOrder.ADDED
 
     fun saveOrder(context: Context, source: TitleSource, kind: XtreamKind, order: TitleOrder) =
-        prefs(context, source).edit { putString("order_$kind", order.name) }
+        saveChoice(context, source, "order_$kind", order.name)
 
     /** Same for My List, which has its own order */
     fun loadMyListOrder(context: Context, source: TitleSource, kind: XtreamKind) = prefs(context, source)
@@ -202,7 +236,7 @@ object XtreamAccountStore {
         ?: if (kind == XtreamKind.SERIES) TitleOrder.WATCHED else TitleOrder.ADDED
 
     fun saveMyListOrder(context: Context, source: TitleSource, kind: XtreamKind, order: TitleOrder) =
-        prefs(context, source).edit { putString("my_list_order_$kind", order.name) }
+        saveChoice(context, source, "my_list_order_$kind", order.name)
 
     private fun prefs(context: Context, source: TitleSource = TitleSource.ACCOUNT) =
         context.getSharedPreferences(source.prefs, Context.MODE_PRIVATE)
