@@ -33,6 +33,7 @@ import `is`.xyz.mpv.cda.CdaTitlesActivity
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
+import `is`.xyz.mpv.sync.ProgressSync
 
 /**
  * Section of the main screen with the movies or series of the account, or the login form.
@@ -198,6 +199,7 @@ class XtreamLibraryFragment : Fragment() {
         library?.let { TitleIndexer.start(requireContext(), it.items) }
         refreshOutdated()
         handler.post(updateRunnable)
+        ProgressSync.addListener(onSynced)
         if (isCda) {
             CdaSync.onChange = ::showCdaSync
             showCdaSync()
@@ -208,9 +210,29 @@ class XtreamLibraryFragment : Fragment() {
 
     override fun onPause() {
         handler.removeCallbacks(updateRunnable)
+        ProgressSync.removeListener(onSynced)
         if (isCda)
             CdaSync.onChange = null
         super.onPause()
+    }
+
+    private val onSynced = ::updateSynced
+
+    /** Shows what was changed on another device. */
+    private fun updateSynced() {
+        if ((state != State.CONTENT && state != State.MESSAGE) || !hasTitles())
+            return
+        coverAdapter.updateState()
+        val old = tab
+        val oldFolder = getUserFolder()
+        showTabs(keepFocus = true)
+        when {
+            tab != old -> showTab(false)
+            tab == Tab.Start -> shelfAdapter.update(createShelves())
+            getUserFolder() != oldFolder -> updateCovers(selectTitles(library ?: return))
+        }
+        if (isCda)
+            updateChanged()
     }
 
     /** Moves the focus from the menu into this section. */
@@ -429,7 +451,7 @@ class XtreamLibraryFragment : Fragment() {
             if (library == null)
                 return@askName
             val folder = UserFolder(UserFolders.createId(), name, emptyList())
-            UserFolders.save(context, source, kind, userFolders + folder)
+            UserFolders.save(context, source, kind, UserFolders.load(context, source, kind) + folder)
             tab = Tab.OfFolder(folder.id)
             showTabs(keepFocus = true)
             if (isPhone)
@@ -463,7 +485,8 @@ class XtreamLibraryFragment : Fragment() {
         R.string.user_folder_delete to {
             val context = requireContext()
             UserFolderDialogs.confirmDelete(context, folder) {
-                UserFolders.save(context, source, kind, userFolders.filter { it.id != folder.id })
+                UserFolders.save(context, source, kind,
+                    UserFolders.load(context, source, kind).filter { it.id != folder.id })
                 val wasOpen = tab == Tab.OfFolder(folder.id)
                 showTabs(keepFocus = true)
                 if (wasOpen)
@@ -476,7 +499,10 @@ class XtreamLibraryFragment : Fragment() {
         val context = requireContext()
         val others = userFolders - folder
         UserFolderDialogs.askPosition(context, others, userFolders.indexOf(folder)) { position ->
-            UserFolders.save(context, source, kind, others.take(position) + folder + others.drop(position))
+            // another device may have changed them in the meantime
+            val (moved, rest) = UserFolders.load(context, source, kind).partition { it.id == folder.id }
+            val index = if (position == 0) 0 else rest.indexOfFirst { it.id == others[position - 1].id } + 1
+            UserFolders.save(context, source, kind, rest.take(index) + moved + rest.drop(index))
             showTabs(keepFocus = true)
         }
     }

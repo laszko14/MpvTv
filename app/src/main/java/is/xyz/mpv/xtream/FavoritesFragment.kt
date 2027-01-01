@@ -23,6 +23,7 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
+import `is`.xyz.mpv.sync.ProgressSync
 import java.io.IOException
 
 /**
@@ -117,13 +118,17 @@ class FavoritesFragment : Fragment() {
         super.onResume()
         // anything may have been changed on other screens
         load()
+        ProgressSync.addListener(onSynced)
         handler.postDelayed(updateRunnable, UPDATE_INTERVAL)
     }
 
     override fun onPause() {
+        ProgressSync.removeListener(onSynced)
         handler.removeCallbacks(updateRunnable)
         super.onPause()
     }
+
+    private val onSynced = ::load
 
     private fun load() {
         val context = requireContext()

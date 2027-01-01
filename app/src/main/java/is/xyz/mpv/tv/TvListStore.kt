@@ -3,6 +3,7 @@ package `is`.xyz.mpv.tv
 import android.content.Context
 import androidx.core.content.edit
 import `is`.xyz.mpv.SecretStore
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.XtreamAccountStore
 import `is`.xyz.mpv.xtream.XtreamCategory
 import org.json.JSONArray
@@ -69,7 +70,7 @@ object TvListStore {
 
     private fun forget(context: Context, id: String) {
         prefs(context).edit {
-            for (field in arrayOf("chosen", "hidden", "order", "favorites", "channel", "group"))
+            for (field in arrayOf("chosen", "hidden", "order", "favorites", "channel", "group", "sync"))
                 remove("${field}_$id")
         }
         TvChannels.forget(context, id)
@@ -113,13 +114,13 @@ object TvListStore {
     fun loadFavorites(context: Context, list: TvList) = loadStrings(context, "favorites_${list.id}")
 
     fun saveFavorites(context: Context, list: TvList, keys: List<String>) =
-        saveStrings(context, "favorites_${list.id}", keys)
+        saveStrings(context, "favorites_${list.id}", keys).also { ProgressSync.onChanged(context) }
 
     /** @return see [TvOrder.arrange], empty if the user hasn't changed anything */
     fun loadOrder(context: Context, list: TvList) = loadStrings(context, "order_${list.id}")
 
     fun saveOrder(context: Context, list: TvList, keys: List<String>) =
-        saveStrings(context, "order_${list.id}", keys)
+        saveStrings(context, "order_${list.id}", keys).also { ProgressSync.onChanged(context) }
 
     /** @return whether it is one now */
     fun toggleFavorite(context: Context, list: TvList, channel: TvChannel): Boolean {
@@ -127,6 +128,82 @@ object TvListStore {
         val add = channel.key !in old
         saveFavorites(context, list, if (add) old + channel.key else old - channel.key)
         return add
+    }
+
+    // Synchronization. The same file can be added on several devices, where each gives it another ID.
+
+    /** What the list is called on all devices, null if that isn't known yet */
+    private fun getSyncId(context: Context, list: TvList) = if (list.type == TvListType.XTREAM) XTREAM_ID
+        else prefs(context).getString("sync_${list.id}", null)
+
+    private val SYNCED = arrayOf("order", "favorites")
+
+    /** Orders and favorites for [ProgressSync], such as "order:xtream" */
+    fun exportChannels(context: Context): Map<String, String> {
+        val values = HashMap<String, String>()
+        for (list in load(context)) {
+            val id = getSyncId(context, list) ?: continue
+            for (field in SYNCED)
+                prefs(context).getString("${field}_${list.id}", null)?.let { values["$field:$id"] = it }
+        }
+        return values
+    }
+
+    /** Opposite of [exportChannels]. Lists that aren't on this device are left out. */
+    fun importChannels(context: Context, values: Map<String, String>) {
+        if (values.isEmpty())
+            return
+        val lists = load(context).associateBy { getSyncId(context, it) }
+        prefs(context).edit {
+            for ((key, value) in values)
+                lists[key.substringAfter(':')]?.let { putString("${key.substringBefore(':')}_${it.id}", value) }
+        }
+    }
+
+    /**
+     * Finds out which lists here are the same as those on other devices: they have the same channels.
+     * Not for the UI thread.
+     * @param values everything that is known from [exportChannels] of other devices
+     * @return keys of the values that are needed here because of that
+     */
+    fun findSynced(context: Context, values: Map<String, String>): Set<String> {
+        val lists = load(context).filter { it.type != TvListType.XTREAM }
+        val (linked, others) = lists.partition { getSyncId(context, it) != null }
+        if (others.isEmpty())
+            return emptySet()
+        val available = values.entries.groupBy({ it.key.substringAfter(':') }, { parseStrings(it.value) })
+            .mapValues { it.value.flatten().toSet() }.filterValues { it.isNotEmpty() }.toMutableMap()
+        available -= linked.map { getSyncId(context, it)!! }.toSet() + XTREAM_ID
+        val found = mutableSetOf<String>()
+        for (list in others) {
+            var id: String? = null
+            if (available.isNotEmpty()) {
+                // it's found later if it wasn't loaded yet
+                val channels = TvChannels.getSaved(context, list)?.playlist?.channels ?: continue
+                val keys = channels.mapTo(HashSet()) { it.key }
+                id = available.mapValues { (_, known) -> known.count { it in keys }.toFloat() / known.size }
+                    .filterValues { it >= MIN_SAME }.maxByOrNull { it.value }?.key
+            }
+            if (id != null) {
+                available -= id
+                SYNCED.mapTo(found) { "$it:$id" }
+            } else if (SYNCED.any { loadStrings(context, "${it}_${list.id}").isNotEmpty() }) {
+                id = list.id
+            }
+            if (id != null)
+                prefs(context).edit { putString("sync_${list.id}", id) }
+        }
+        return found
+    }
+
+    /** Which part of the channels must be the same in two versions of a list */
+    private const val MIN_SAME = 0.5f
+
+    fun clearChannels(context: Context) = prefs(context).edit {
+        for (list in load(context)) {
+            for (field in SYNCED + "sync")
+                remove("${field}_${list.id}")
+        }
     }
 
     /** ID of the list that is open */
@@ -146,9 +223,12 @@ object TvListStore {
     fun saveLastGroup(context: Context, list: TvList, group: String?) =
         prefs(context).edit { putString("group_${list.id}", group) }
 
-    private fun loadStrings(context: Context, name: String): List<String> {
+    private fun loadStrings(context: Context, name: String) =
+        parseStrings(prefs(context).getString(name, null) ?: "[]")
+
+    private fun parseStrings(text: String): List<String> {
         val array = try {
-            JSONArray(prefs(context).getString(name, null) ?: return emptyList())
+            JSONArray(text)
         } catch (_: JSONException) {
             return emptyList()
         }

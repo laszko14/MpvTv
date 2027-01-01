@@ -47,6 +47,7 @@ import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.smb.SmbSettingsDialog
+import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.XtreamAccountStore
 import `is`.xyz.mpv.xtream.XtreamLoader
 import java.text.SimpleDateFormat
@@ -215,6 +216,8 @@ class TvFragment : Fragment(), TvGuideAdapter.Host {
 
     override fun onResume() {
         super.onResume()
+        ProgressSync.addListener(onSynced)
+        updateSynced()
         if (!isActive)
             return
         // groups or accounts may have been changed on another screen
@@ -226,6 +229,7 @@ class TvFragment : Fragment(), TvGuideAdapter.Host {
     }
 
     override fun onPause() {
+        ProgressSync.removeListener(onSynced)
         finishSorting()
         savedPosition = seekTarget ?: player.position
         seekTarget = null
@@ -861,8 +865,9 @@ class TvFragment : Fragment(), TvGuideAdapter.Host {
             favorites = TvOrder.merge(favorites, keys)
             TvListStore.saveFavorites(context, list, favorites)
         } else {
-            val all = TvOrder.arrange(source.channels, TvListStore.loadOrder(context, list)).map { it.key }
-            TvListStore.saveOrder(context, list, TvOrder.merge(all, keys))
+            val old = TvListStore.loadOrder(context, list)
+            val all = TvOrder.arrange(source.channels, old).map { it.key }
+            TvListStore.saveOrder(context, list, TvOrder.addMissing(TvOrder.merge(all, keys), old))
             updatePlaylist()
         }
         updatePlayingFrom()
@@ -875,6 +880,23 @@ class TvFragment : Fragment(), TvGuideAdapter.Host {
         updatePlayingFrom()
         if (state == State.CONTENT)
             showGroup(group, currentChannel()?.key)
+    }
+
+    private val onSynced = ::updateSynced
+
+    /** Shows the order and favorites that were changed on another device. */
+    private fun updateSynced() {
+        val list = list ?: return
+        if (state != State.CONTENT || isSorting || source == null)
+            return
+        val oldOrder = playlist.channels.map { it.key }
+        val newFavorites = TvListStore.loadFavorites(requireContext(), list)
+        updatePlaylist()
+        if (playlist.channels.map { it.key } == oldOrder && newFavorites == favorites)
+            return
+        favorites = newFavorites
+        updatePlayingFrom()
+        showGroup(group, currentChannel()?.key)
     }
 
     /** The next channel is the one that now comes next. */
