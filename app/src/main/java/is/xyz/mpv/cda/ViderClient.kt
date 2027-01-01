@@ -3,9 +3,11 @@ package `is`.xyz.mpv.cda
 import android.os.SystemClock
 import android.util.Base64
 import `is`.xyz.mpv.xtream.TitleName
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -22,8 +24,8 @@ internal class ViderPage(val path: List<String>, val folders: List<Folder>, val 
 }
 
 /**
- * Reads the pages of vider.info, which needs no account. After about eight pages the site answers for some
- * minutes that none exists, see [LimitException]. This is not so for the files.
+ * Reads the pages of vider.info, which needs no account. After about eight pages the site wants to know
+ * whether a person is asking, see [LimitException]. This is not so for the files.
  */
 internal object ViderClient {
     const val SITE = "https://vider.info"
@@ -31,8 +33,12 @@ internal object ViderClient {
     /** The server says that there is no such page. */
     class MissingException : IOException("no such page")
 
-    /** The site gives no more pages for now, asking again only makes sense after a while. */
-    class LimitException : IOException("too many pages, try again in a few minutes")
+    /**
+     * The site gives no more pages until the user has entered the code from a picture, or for some minutes.
+     * @param page what was asked for
+     * @param picture address of the one with the code
+     */
+    class LimitException(val page: String = "", val picture: String = "") : IOException("the site asks for a code")
 
     private const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
@@ -42,6 +48,9 @@ internal object ViderClient {
     private const val DIGITS = "mnxse815cv"
     private const val MAX_WAIT = 2000L
     private const val MAX_TITLE = 1000
+    private const val MAX_PICTURE = 2_000_000
+    private val PICTURE = Regex("<img\\s+src=\"(/streaming/[^\"]{1,200})\"")
+    private const val CODE_FIELD = "name=\"captcha\""
     // there is nothing in the address that says for how long it works
     private const val LIFETIME = 12 * 3600_000L
 
@@ -199,7 +208,8 @@ internal object ViderClient {
         open(address) { connection ->
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_NOT_FOUND)
-                throw if (isLimited()) LimitException() else MissingException()
+                throw findLimit(address, connection.errorStream?.use { it.bufferedReader().readText() }.orEmpty())
+                    ?: MissingException()
             if (code != HttpURLConnection.HTTP_OK)
                 throw IOException("server answered $code")
             val text = connection.inputStream.use { it.bufferedReader().readText() }
@@ -209,8 +219,60 @@ internal object ViderClient {
         }
     }
 
-    /** The first page of the site is there for sure. */
-    private fun isLimited() = open("$SITE/") { it.responseCode == HttpURLConnection.HTTP_NOT_FOUND }
+    /** The page with the code is also the one for what doesn't exist, only the form tells them apart. */
+    internal fun findLimit(address: String, html: String): LimitException? {
+        if (CODE_FIELD !in html)
+            return null
+        // the logo is there too, the one with the code is right before the field
+        val picture = PICTURE.findAll(html.substringBefore(CODE_FIELD)).lastOrNull()
+        return LimitException(address, picture?.let { SITE + unescape(it.groupValues[1]) }.orEmpty())
+    }
+
+    /** Blocks. @return the picture with the code */
+    fun loadPicture(limit: LimitException): ByteArray = open(limit.picture, referrer = limit.page) { connection ->
+        if (connection.responseCode != HttpURLConnection.HTTP_OK)
+            throw IOException("server answered ${connection.responseCode}")
+        val bytes = connection.inputStream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (out.size() <= MAX_PICTURE) {
+                val count = input.read(buffer)
+                if (count == -1)
+                    break
+                out.write(buffer, 0, count)
+            }
+            out.toByteArray()
+        }
+        if (bytes.size > MAX_PICTURE)
+            throw IOException("too large")
+        bytes
+    }
+
+    /** Blocks. Whether the [code] was right shows the next page that is asked for. */
+    fun sendCode(limit: LimitException, code: String) {
+        val text = "captcha=" + URLEncoder.encode(code, "UTF-8")
+        open(limit.page, text, limit.page) { connection ->
+            if (connection.responseCode >= 500)
+                throw IOException("server answered ${connection.responseCode}")
+        }
+    }
+
+    // The site knows by these who has entered the code. They're only needed for as long as the app runs.
+    private val cookies = mutableMapOf<String, String>()
+
+    private fun saveCookies(connection: HttpURLConnection) = synchronized(cookies) {
+        // it sends the same ones several times, the last one counts
+        for (i in generateSequence(0) { it + 1 }.takeWhile { connection.getHeaderField(it) != null }) {
+            if (!connection.getHeaderFieldKey(i).equals("Set-Cookie", true))
+                continue
+            val parts = connection.getHeaderField(i).split(';')
+            val name = parts[0].substringBefore('=').trim()
+            if (parts.any { it.trim().equals("Max-Age=0", true) })
+                cookies -= name
+            else
+                cookies[name] = parts[0].substringAfter('=', "").trim()
+        }
+    }
 
     private fun <T> retry(action: () -> T): T {
         for (i in 1..MAX_TRIES) {
@@ -230,8 +292,11 @@ internal object ViderClient {
         throw IOException()
     }
 
-    /** A connection that has worked is used again, so that not every page needs a new one. */
-    private fun <T> open(address: String, action: (HttpURLConnection) -> T): T {
+    /**
+     * A connection that has worked is used again, so that not every page needs a new one.
+     * @param form sent if not null
+     */
+    private fun <T> open(address: String, form: String? = null, referrer: String = "$SITE/", action: (HttpURLConnection) -> T): T {
         val connection = URL(address).openConnection() as HttpURLConnection
         var isGood = false
         try {
@@ -240,7 +305,20 @@ internal object ViderClient {
                 readTimeout = TIMEOUT
                 instanceFollowRedirects = false
                 setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Referer", "$SITE/")
+                setRequestProperty("Referer", referrer)
+                // those of the files need none
+                if (address.startsWith("$SITE/")) {
+                    val text = synchronized(cookies) { cookies.entries.joinToString("; ") { "${it.key}=${it.value}" } }
+                    if (text.isNotEmpty())
+                        setRequestProperty("Cookie", text)
+                }
+                if (form != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    outputStream.use { it.write(form.toByteArray()) }
+                }
+                if (address.startsWith("$SITE/"))
+                    saveCookies(this)
             }
             return action(connection).also { isGood = connection.responseCode == HttpURLConnection.HTTP_OK }
         } finally {
