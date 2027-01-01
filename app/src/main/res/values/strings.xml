@@ -334,7 +334,8 @@
     <string name="user_folder_move">Change position</string>
     <string name="user_folder_delete">Delete folder</string>
     <string name="user_folder_delete_title">Delete “%s”?</string>
-    <string name="user_folder_delete_message">The folder disappears from all sections. The titles themselves stay.</string>
+    <string name="user_folder_delete_message">The folder disappears. The titles themselves stay.</string>
+    <string name="user_folder_where">You will find the folder in “My favorites”</string>
     <string name="user_folder_empty">This folder is empty. Hold OK on its name and choose “Choose titles”, or hold OK on a movie, a series or a file on the computer and choose “Add to folder”.</string>
     <string name="user_folder_exists">There already is a folder “%s”</string>
     <string name="user_folder_place">From: %s</string>
@@ -559,8 +560,12 @@
     <string name="vider_share_link_hint">vider.info/dir/+abcde</string>
     <string name="vider_rename_reset">Name from Vider</string>
     <string name="vider_error_play">This video couldn’t be played. It may not be on Vider anymore, or there is no connection.</string>
+    <string name="video_error_file">The player couldn’t open the file</string>
+    <string name="video_error_address">No address of the file: %s</string>
     <string name="vider_video_error">This video couldn’t be added. It may be gone, or Vider doesn’t answer. Try again in a moment.</string>
-    <string name="vider_error_missing">Vider says that there is no such folder. Check the link and try again in a moment, this site sometimes says so by mistake.</string>
+    <string name="vider_error_missing">Vider says that there is no such folder. Check the link.</string>
+    <string name="vider_error_limit">Vider gives only a few pages at a time and has used that up for now. Try again in a few minutes.</string>
+    <string name="vider_waiting">Vider has paused, going on in %1$d s. Folders %2$d of %3$d</string>
     <string name="vider_error_connection">No connection to Vider, or the site answers with errors. Try again later. The old list stays.</string>
     <string name="vider_error_empty">There are no videos in this folder.</string>
     <string name="video_sync_cancel">Stop the update</string>

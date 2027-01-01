@@ -86,13 +86,6 @@
 
         </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/folderList"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginStart="@dimen/new_tabs_margin"
-            android:visibility="gone" />
-
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="@dimen/new_panel_height"

@@ -45,7 +45,8 @@ abstract class VideoList(val site: VideoSite) {
     }
 
     /** Without empty folders, and without videos of others that are also in a folder before */
-    private fun select(all: List<CdaFolder>): List<CdaFolder> {
+    private fun select(saved: List<CdaFolder>): List<CdaFolder> {
+        val all = guessTimes(saved)
         if (all.any { it.isForeign }) {
             val (foreign, own) = all.partition { it.isForeign }
             val seen = own.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
@@ -56,6 +57,43 @@ abstract class VideoList(val site: VideoSite) {
                 .filter { it.videos.isNotEmpty() }
         }
         return all.filter { it.videos.isNotEmpty() }
+    }
+
+    /**
+     * Up to version 0.41 it wasn't saved when something was added. But links are in the order in which that
+     * was done, and the user's own videos were there before. Any real time is later than these.
+     */
+    private fun guessTimes(all: List<CdaFolder>): List<CdaFolder> {
+        val links = all.filter { it.isForeign }.map(::getLink).distinct()
+        return all.map { folder ->
+            if (!folder.isForeign || folder.videos.none { it.listed == 0L })
+                return@map folder
+            val time = links.indexOf(getLink(folder)) + 1L
+            folder.copy(videos = folder.videos.map { if (it.listed == 0L) it.copy(listed = time) else it })
+        }
+    }
+
+    /** What the folder was added with, null if it's from the user's account */
+    private fun getLink(folder: CdaFolder): Any? =
+        if (folder.key == CdaShare.VIDEOS) CdaShare.VIDEOS else CdaShare.of(folder)
+
+    /**
+     * Gives the videos that weren't there before the time at which they were added, the others keep theirs.
+     * @param time in minutes, 0 if it isn't known for new ones
+     */
+    private fun setTimes(new: List<CdaFolder>, time: Long): List<CdaFolder> {
+        val known = HashMap<Pair<Any?, CdaUrl>, Long>()
+        for (folder in allFolders) {
+            val link = getLink(folder)
+            folder.videos.forEach { known[link to it.url] = it.listed }
+        }
+        return new.map { folder ->
+            val link = getLink(folder)
+            val videos = folder.videos.map {
+                if (it.listed != 0L) it else it.copy(listed = known[link to it.url] ?: time)
+            }
+            if (videos == folder.videos) folder else folder.copy(videos = videos)
+        }
     }
 
     /** Has to be called if the saved list was changed by something else. */
@@ -126,9 +164,11 @@ abstract class VideoList(val site: VideoSite) {
         ProgressSync.onChanged(context)
     }
 
+    /** @param isImported whether another device has made the list, which then knows when something was added */
     @Synchronized
-    private fun save(context: Context, new: List<CdaFolder>, source: String, time: Long) {
+    private fun save(context: Context, list: List<CdaFolder>, source: String, time: Long, isImported: Boolean = false) {
         load(context)
+        val new = setTimes(list, if (isImported) 0 else time / 60_000)
         if (new != allFolders)
             folders = select(new)
         allFolders = new
@@ -200,7 +240,7 @@ abstract class VideoList(val site: VideoSite) {
         }
         val new = ids.distinct().mapNotNull { folders[it] }
         if (new.isNotEmpty() || isCleared)
-            save(context, new, source, time)
+            save(context, new, source, time, isImported = true)
     }
 
     @Synchronized
@@ -222,7 +262,9 @@ abstract class VideoList(val site: VideoSite) {
             val videos = JSONArray()
             for (video in folder.videos) {
                 val values = JSONArray().put(video.url.id).put(video.title).put(video.duration)
-                videos.put(if (video.added == 0L) values else values.put(video.added))
+                if (video.added != 0L || video.listed != 0L)
+                    values.put(video.added)
+                videos.put(if (video.listed == 0L) values else values.put(video.listed))
             }
             val values = JSONArray().put(folder.name).put(videos).put(folder.key).put(folder.count)
             array.put(if (folder.isSeries) values.put(true) else values)
@@ -238,7 +280,8 @@ abstract class VideoList(val site: VideoSite) {
             val videos = folder.getJSONArray(1)
             CdaFolder(folder.getString(0), List(videos.length()) {
                 val video = videos.getJSONArray(it)
-                CdaVideo(CdaUrl(video.getString(0), site), video.getString(1), video.getLong(2), video.optLong(3))
+                CdaVideo(CdaUrl(video.getString(0), site), video.getString(1), video.getLong(2),
+                    video.optLong(3), video.optLong(4).coerceIn(0, MAX_TIME))
             }, folder.optString(2), folder.optInt(3, -1), folder.optBoolean(4))
         }
     } catch (e: JSONException) {
@@ -248,6 +291,9 @@ abstract class VideoList(val site: VideoSite) {
 
     companion object {
         private const val TAG = "mpv"
+
+        /** In minutes, more wouldn't fit into what [CdaCatalog] makes of it */
+        private const val MAX_TIME = (1L shl 26) - 1
 
         /** What [getSource] is if the list is from the site, see [CdaSync] */
         const val ACCOUNT = "account"

@@ -22,8 +22,8 @@ internal class ViderPage(val path: List<String>, val folders: List<Folder>, val 
 }
 
 /**
- * Reads the pages of vider.info, which needs no account. Some of its servers often claim that a page
- * doesn't exist, so nothing is believed before it was asked for several times.
+ * Reads the pages of vider.info, which needs no account. After about eight pages the site answers for some
+ * minutes that none exists, see [LimitException]. This is not so for the files.
  */
 internal object ViderClient {
     const val SITE = "https://vider.info"
@@ -31,10 +31,15 @@ internal object ViderClient {
     /** The server says that there is no such page. */
     class MissingException : IOException("no such page")
 
+    /** The site gives no more pages for now, asking again only makes sense after a while. */
+    class LimitException : IOException("too many pages, try again in a few minutes")
+
     private const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
     private const val TIMEOUT = 15_000
-    private const val MAX_TRIES = 8
+    private const val MAX_TRIES = 3
+    /** What stands for 0 to 9 in IDs */
+    private const val DIGITS = "mnxse815cv"
     private const val MAX_WAIT = 2000L
     private const val MAX_TITLE = 1000
     // there is nothing in the address that says for how long it works
@@ -68,21 +73,42 @@ internal object ViderClient {
             (findValue(page, "duration").toLongOrNull() ?: 0).coerceIn(0, 1_000_000) * 1000)
     }
 
-    /** Blocks. The address redirects to the file, which is done here because that often fails, too. */
+    /**
+     * Blocks. The pages of the site can fail for a long time while the files work, so the page with the
+     * player is only asked if the address can't be found without it.
+     */
     fun requestLink(url: CdaUrl): CdaLink {
-        val address = decodeAddress(findValue(getPlayerPage(url), "video-url"))
-        val file = retry {
-            open(address) { connection ->
-                when (connection.responseCode) {
-                    in 300..399 -> URL(URL(address), connection.getHeaderField("Location").orEmpty()).toString()
-                    HttpURLConnection.HTTP_OK, HttpURLConnection.HTTP_PARTIAL -> address
-                    else -> throw IOException("server answered ${connection.responseCode}")
-                }
-            }
+        val file = try {
+            findFile(createAddress(url.id) ?: throw IOException("unknown ID"))
+        } catch (_: IOException) {
+            if (Thread.currentThread().isInterrupted)
+                throw IOException("cancelled")
+            findFile(decodeAddress(findValue(getPlayerPage(url), "video-url")))
         }
-        if (!isSite(file))
-            throw IOException("no address for this video")
         return CdaLink(file, SystemClock.elapsedRealtime() + LIFETIME, "$SITE/")
+    }
+
+    /** The ID is the number of the file with other characters for the digits. */
+    internal fun createAddress(id: String): String? {
+        val number = id.map { DIGITS.indexOf(it) }
+        return if (number.isEmpty() || -1 in number) null
+            else "https://stream.vider.info/video/${number.joinToString("")}/v.mp4?uid=0"
+    }
+
+    /** Blocks. The address redirects to the file, which is done here because that often fails, too. */
+    private fun findFile(address: String): String = retry {
+        open(address) { connection ->
+            val code = connection.responseCode
+            val file = when {
+                code in 300..399 -> URL(URL(address), connection.getHeaderField("Location").orEmpty()).toString()
+                // there is an empty page if the file doesn't exist
+                code in 200..299 && connection.contentType.orEmpty().startsWith("video/") -> address
+                else -> throw IOException("no file, server answered $code")
+            }
+            if (!isSite(file))
+                throw IOException("no address for this video")
+            file
+        }
     }
 
     private fun getPlayerPage(url: CdaUrl) = request("$SITE/embed/video/${url.id}") { "data-video-url=" in it }
@@ -173,7 +199,7 @@ internal object ViderClient {
         open(address) { connection ->
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_NOT_FOUND)
-                throw MissingException()
+                throw if (isLimited()) LimitException() else MissingException()
             if (code != HttpURLConnection.HTTP_OK)
                 throw IOException("server answered $code")
             val text = connection.inputStream.use { it.bufferedReader().readText() }
@@ -183,12 +209,15 @@ internal object ViderClient {
         }
     }
 
+    /** The first page of the site is there for sure. */
+    private fun isLimited() = open("$SITE/") { it.responseCode == HttpURLConnection.HTTP_NOT_FOUND }
+
     private fun <T> retry(action: () -> T): T {
         for (i in 1..MAX_TRIES) {
             try {
                 return action()
             } catch (e: IOException) {
-                if (i == MAX_TRIES)
+                if (i == MAX_TRIES || e is MissingException || e is LimitException)
                     throw e
             }
             try {

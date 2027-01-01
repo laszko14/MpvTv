@@ -1,32 +1,33 @@
 package `is`.xyz.mpv.cda
 
 import java.io.IOException
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.ExecutorCompletionService
-import java.util.concurrent.Executors
 
 /**
  * Reads a folder from vider.info with everything that is in it, which can be more than a thousand pages.
+ * The site gives only a few at once, so this waits each time until there are more.
  * @param share what to read
  * @param old folders from before that belong to it, those with as many videos as then aren't opened
+ * @param onPart called with what is there so far before it waits, if that is more than the last time
  * @param getPage see [ViderClient.getPage]
+ * @param sleep waits for some ms
  */
-internal class ViderReader(private val share: CdaShare, private val old: List<CdaFolder>,
-    private val getPage: (String) -> ViderPage = ViderClient::getPage) {
+internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
+    private val onPart: (Result) -> Unit = {}, private val getPage: (String) -> ViderPage = ViderClient::getPage,
+    private val sleep: (Long) -> Unit = Thread::sleep) {
     /**
      * @param user whom the folders belong to
-     * @param failed names of folders that couldn't be read
+     * @param failed names of folders that couldn't be read, or not yet
      */
     class Result(val folders: List<CdaFolder>, val user: String, val failed: List<String>)
 
     /** @param page null until it's read, or if it can't be */
-    private class Node(val id: String, val path: List<String>, val count: Int) {
+    private class Node(val id: String, var path: List<String>, val count: Int) {
         var page: ViderPage? = null
         var known: CdaFolder? = null
         val children = mutableListOf<Node>()
     }
 
+    private val byKey = old.associateBy { it.key }
     @Volatile
     private var isCancelled = false
     /** How many folders were read */
@@ -43,97 +44,115 @@ internal class ViderReader(private val share: CdaShare, private val old: List<Cd
     var videos = 0
         private set
 
+    /** For how many seconds it still waits for the site, 0 if it doesn't */
+    @Volatile
+    var waiting = 0
+        private set
+
     fun cancel() {
         isCancelled = true
     }
 
     /**
-     * Blocks, for minutes if it's a lot. Any failure is an [IOException].
+     * Blocks, for hours if it's a lot. Any failure is an [IOException].
      * The names of the folders can be the same as those of others.
      */
     fun read(): Result {
-        val byKey = old.associateBy { it.key }
         val root = Node(share.folder, emptyList(), -1)
+        val seen = hashSetOf(root.id)
+        val queue = ArrayDeque<Node>()
+        var failures = 0
         total = 1
+
+        fun addChildren(node: Node, path: List<String>) {
+            val children = node.page!!.folders.filter { folder ->
+                // nothing should be read twice, whatever the site says
+                seen.add(folder.id) && path.size <= MAX_DEPTH && (folder.folders != 0 || folder.videos != 0)
+            }.map { Node(it.id, path + it.name, it.videos).apply { known = findKnown(it) } }
+            if (seen.size > MAX_FOLDERS)
+                throw IOException("too many folders")
+            node.children += children
+            total += children.size
+            done += children.count { it.known != null }
+            // in the order in which the user would open them
+            queue.addAll(0, children.filter { it.known == null })
+        }
+
         // if this can't be read then nothing can
-        root.page = getPage(root.id)
+        root.page = waitForPage(root) {}
+        root.path = root.page!!.path
         done = 1
         videos = root.page!!.videos.size
-        val path = root.page!!.path
-        val user = path.firstOrNull().orEmpty()
-        val failed = mutableListOf<Node>()
-
-        val executor = Executors.newFixedThreadPool(THREADS)
-        try {
-            val service = ExecutorCompletionService<Pair<Node, ViderPage?>>(executor)
-            val seen = hashSetOf(root.id)
-            var waiting = 0
-            var failures = 0
-
-            fun addChildren(node: Node, path: List<String>) {
-                for (folder in node.page!!.folders) {
-                    // nothing should be read twice, whatever the site says
-                    if (!seen.add(folder.id) || path.size > MAX_DEPTH || (folder.folders == 0 && folder.videos == 0))
-                        continue
-                    if (seen.size > MAX_FOLDERS)
-                        throw IOException("too many folders")
-                    val child = Node(folder.id, path + folder.name, folder.videos)
-                    node.children += child
-                    total++
-                    val known = byKey[share.prefix + folder.id]
-                    if (known != null && folder.folders == 0 && known.count == folder.videos) {
-                        child.known = known
-                        done++
-                        continue
-                    }
-                    waiting++
-                    service.submit(Callable {
-                        child to try {
-                            if (isCancelled) null else getPage(child.id)
-                        } catch (_: IOException) {
-                            null
-                        }
-                    })
+        addChildren(root, root.path)
+        var saved = 0
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            try {
+                val page = waitForPage(node) {
+                    if (videos > saved)
+                        onPart(createResult(root))
+                    saved = videos
                 }
-            }
-
-            addChildren(root, path)
-            while (waiting > 0) {
-                val (node, page) = try {
-                    service.take().get()
-                } catch (e: ExecutionException) {
-                    throw IOException(e.cause)
-                } catch (e: InterruptedException) {
-                    throw IOException(e)
-                }
-                waiting--
-                if (isCancelled)
-                    throw IOException("cancelled")
-                done++
                 node.page = page
-                if (page == null) {
-                    failed += node
-                    // the connection is gone
-                    if (++failures >= MAX_FAILURES)
-                        throw IOException("too many failures")
-                    continue
-                }
                 failures = 0
                 videos += page.videos.size
                 addChildren(node, node.path)
+            } catch (e: IOException) {
+                // the connection is gone, or the site doesn't want to give any more
+                if (isCancelled || e is ViderClient.LimitException || ++failures >= MAX_FAILURES)
+                    throw e
             }
-        } finally {
-            executor.shutdownNow()
+            done++
         }
+        return createResult(root)
+    }
 
+    /** What was there before if nothing has changed */
+    private fun findKnown(folder: ViderPage.Folder) = byKey[share.prefix + folder.id]
+        ?.takeIf { folder.folders == 0 && it.count == folder.videos }
+
+    /**
+     * Blocks until the site gives the page.
+     * @param onWait called before waiting
+     */
+    private fun waitForPage(node: Node, onWait: () -> Unit): ViderPage {
+        var tries = 0
+        while (true) {
+            if (isCancelled)
+                throw IOException("cancelled")
+            try {
+                return getPage(node.id)
+            } catch (e: ViderClient.LimitException) {
+                if (tries == MAX_WAITS)
+                    throw e
+            }
+            if (tries == 0)
+                onWait()
+            try {
+                for (i in (if (tries++ == 0) FIRST_WAIT else WAIT) downTo 1) {
+                    waiting = i
+                    if (!isCancelled)
+                        sleep(1000)
+                }
+            } finally {
+                waiting = 0
+            }
+        }
+    }
+
+    private fun createResult(root: Node): Result {
+        val user = root.path.firstOrNull().orEmpty()
         val folders = mutableListOf<CdaFolder>()
-        fun collect(node: Node, path: List<String>) {
+        val failed = mutableListOf<String>()
+        fun collect(node: Node) {
             val key = share.prefix + node.id
             val page = node.page
+            if (page == null && node.known == null)
+                failed += ViderClient.createName(node.path)
             val known = node.known ?: byKey[key].takeIf { page == null }
             // the folder of the link is needed even if it has nothing but other folders, it's what the link is called
             if (known != null || page?.videos?.isNotEmpty() == true || node === root) {
-                val name = CdaShare.createName(ViderClient.createName(path), user)
+                val name = CdaShare.createName(ViderClient.createName(node.path), user)
                 folders += when {
                     // it's read again the next time
                     known != null -> known.copy(name = name, count = if (node.known == null) -1 else known.count)
@@ -141,16 +160,19 @@ internal class ViderReader(private val share: CdaShare, private val old: List<Cd
                     else -> CdaFolder(name, page!!.videos, key, if (node === root) page.videos.size else node.count)
                 }
             }
-            node.children.forEach { collect(it, it.path) }
+            node.children.forEach(::collect)
         }
-        collect(root, path)
-        return Result(folders, user, failed.map { ViderClient.createName(it.path) })
+        collect(root)
+        return Result(folders, user, failed)
     }
 
     companion object {
-        // more than that only makes the site answer with errors
-        private const val THREADS = 3
-        private const val MAX_FAILURES = 8
+        private const val MAX_FAILURES = 3
+        /** In seconds. Asking often could make the site wait even longer. */
+        private const val FIRST_WAIT = 120
+        private const val WAIT = 300
+        /** How often to wait for the same page */
+        private const val MAX_WAITS = 12
         private const val MAX_DEPTH = 20
         private const val MAX_FOLDERS = 20_000
     }

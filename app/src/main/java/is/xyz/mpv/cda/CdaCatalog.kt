@@ -266,9 +266,14 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>, private val site
         /** ID of a movie that is saved under this in the watch progress */
         fun getId(url: String) = CdaUrl.parse(url)?.let { it.site.itemPrefix + it.id }
 
-        /** IDs on CDA are a growing number and two digits that depend on it. */
-        private fun getAdded(video: CdaVideo) =
-            if (video.added != 0L) video.added else video.url.id.dropLast(2).toLongOrNull() ?: 0
+        private const val UPLOADED_BITS = 36
+
+        /** What the user has added last is the newest. Among what was added together it's what was uploaded last. */
+        private fun getAdded(video: CdaVideo): Long {
+            // IDs on CDA are a growing number and two digits that depend on it
+            val uploaded = if (video.added != 0L) video.added else video.url.id.dropLast(2).toLongOrNull() ?: 0
+            return (video.listed shl UPLOADED_BITS) + uploaded.coerceIn(0, (1L shl UPLOADED_BITS) - 1)
+        }
 
         private fun isGeneric(name: String) = TitleName.toWords(name).replace(" ", "") in GENERIC
 
