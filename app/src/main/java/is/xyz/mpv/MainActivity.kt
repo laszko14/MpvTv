@@ -27,6 +27,12 @@ class MainActivity : AppCompatActivity(R.layout.activity_main) {
         ProgressSync.setOpen(this, true)
     }
 
+    /** To be called before another screen of the app is opened from a dialog. */
+    fun onOpenScreen() {
+        val screen = supportFragmentManager.findFragmentById(R.id.fragment_container_view)
+        (screen as? MainScreenFragment)?.onOpenScreen()
+    }
+
     override fun onPause() {
         ProgressSync.setOpen(this, false)
         super.onPause()

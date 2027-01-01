@@ -53,7 +53,7 @@ object TitleIndexer {
         val now = System.currentTimeMillis()
         val missing = items.filter {
             val info = store[it]
-            info == null || now - info.checked > (if (info.tmdbId == 0L) RETRY_AFTER else REFRESH_AFTER)
+            info == null || now - info.checked > (if (info.tmdbId <= 0L) RETRY_AFTER else REFRESH_AFTER)
         }.sortedByDescending { it.added }
         synchronized(this) {
             for (item in missing)
@@ -95,7 +95,7 @@ object TitleIndexer {
         val known = store.getDetails(item) ?: return ""
         known.backdrop?.let { return it }
         val id = store[item]?.tmdbId ?: 0
-        if (id == 0L || !TmdbClient.isAvailable || keyRefused)
+        if (id <= 0L || !TmdbClient.isAvailable || keyRefused)
             return ""
         // it was looked up by an older version, which didn't save this
         return TmdbClient.getBackdrop(item.kind, id).also { store.saveBackdrop(item, it) }
@@ -134,12 +134,27 @@ object TitleIndexer {
         return info.copy(genres = Genre.fromNames(provided.genres)) to details
     }
 
+    /** @param unknown what is known without it */
+    private fun lookUpInWiki(item: XtreamItem, unknown: Pair<TitleInfo, TitleDetails>) = try {
+        WikiClient.find(item)?.let { (info, details) ->
+            info.copy(genres = info.genres.ifEmpty { unknown.first.genres }) to details
+        } ?: unknown
+    } catch (e: TmdbKeyException) {
+        throw e
+    } catch (e: IOException) {
+        // the others shouldn't have to wait for it, so this title is tried again tomorrow
+        Log.w(TAG, "Failed to ask Wikipedia: ${e.javaClass.simpleName}")
+        unknown.first.copy(checked = System.currentTimeMillis() - RETRY_AFTER + DAY) to unknown.second
+    }
+
     private fun lookUp(context: Context, store: TitleStore, item: XtreamItem) {
         try {
             var found = TmdbClient.find(item)
             if (found.first.tmdbId == 0L && item.kind == XtreamKind.MOVIES &&
                 item.source == TitleSource.ACCOUNT && !item.isCorrected)
                 found = lookUpAtProvider(context, item) ?: found
+            if (found.first.tmdbId == 0L)
+                found = lookUpInWiki(item, found)
             val (info, details) = found
             // keep showing the old rating until there is a new one
             val old = store[item]?.takeIf { it.imdbId == info.imdbId }

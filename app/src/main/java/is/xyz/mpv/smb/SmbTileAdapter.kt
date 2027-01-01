@@ -1,9 +1,12 @@
 package `is`.xyz.mpv.smb
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DataSource
@@ -11,17 +14,25 @@ import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.cover.CustomCovers
 import `is`.xyz.mpv.databinding.SmbTileItemBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.Showcase
 import `is`.xyz.mpv.xtream.XtreamViewHolder
 import `is`.xyz.mpv.xtream.notifyChanges
 
-/** Tiles with folders and videos on the main screen. */
+/**
+ * Tiles with folders and videos on the main screen.
+ * @param showSource whether to tell which computer they are on
+ * @param onFocus called with the tile that got the focus, or null when it lost it
+ */
 class SmbTileAdapter(
     private val onClick: (SmbPath) -> Unit,
-    private val onLongClickFile: (SmbPath) -> Unit,
+    private val onLongClick: (SmbPath) -> Unit,
+    private val showSource: Boolean = false,
+    private val onFocus: ((View?) -> Unit)? = null,
 ) : RecyclerView.Adapter<XtreamViewHolder<SmbTileItemBinding>>() {
     private var items = emptyList<SmbPath>()
     private var covers = emptyMap<SmbPath, SmbCover>()
@@ -35,6 +46,13 @@ class SmbTileAdapter(
             notifyDataSetChanged()
         else
             notifyChanges(old, items) { it }
+    }
+
+    /** Like [set], but other adapters that share the list are left alone. */
+    fun update(items: List<SmbPath>) {
+        val old = this.items
+        this.items = items
+        notifyChanges(old, items) { it }
     }
 
     /** @param covers pictures of the folders that have one */
@@ -58,6 +76,13 @@ class SmbTileAdapter(
         // a panel above the tiles shows it then
         binding.name.isVisible = !isNew
         binding.placeholder.isVisible = isNew
+        binding.source.isVisible = showSource
+        // both are at the bottom
+        if (showSource)
+            binding.placeholder.updatePadding(bottom = Utils.convertDp(parent.context, 36f))
+        onFocus?.let {
+            binding.root.setOnFocusChangeListener { view, hasFocus -> it(if (hasFocus) view else null) }
+        }
         return XtreamViewHolder(binding.root, binding)
     }
 
@@ -73,26 +98,24 @@ class SmbTileAdapter(
             if (entry != null && entry.duration > 0)
                 progress.progress = (entry.position * progress.max / entry.duration).toInt()
             root.setOnClickListener { onClick(item) }
-            root.setOnLongClickListener {
-                if (!item.isDir)
-                    onLongClickFile(item)
-                !item.isDir
-            }
+            root.setOnLongClickListener { onLongClick(item); true }
+            source.setText(if (item.computer == SmbComputer.HOME) R.string.menu_computer else R.string.source_cloud)
         }
-        bindCover(holder.binding, covers[item])
         val context = holder.itemView.context
+        val cover = getCover(context, item)
+        bindCover(holder.binding, cover)
         val facts = when {
             item.isDir -> context.getString(R.string.look_folder)
             entry != null && entry.position > 0 && entry.duration > 0 -> WatchProgress.format(context, entry)
             entry?.done == true -> context.getString(R.string.watch_done)
             else -> ""
         }
-        Showcase.bind(holder.itemView, Showcase.Subject.Other(holder.binding.name.text.toString(), facts, covers[item]))
+        Showcase.bind(holder.itemView, Showcase.Subject.Other(holder.binding.name.text.toString(), facts, cover))
     }
 
     override fun onViewRecycled(holder: XtreamViewHolder<SmbTileItemBinding>) = bindCover(holder.binding, null)
 
-    private fun bindCover(binding: SmbTileItemBinding, new: SmbCover?) {
+    private fun bindCover(binding: SmbTileItemBinding, new: Any?) {
         // nothing new
         if (binding.cover.tag == new)
             return
@@ -105,6 +128,10 @@ class SmbTileAdapter(
             Glide.with(binding.cover).asBitmap().load(new).centerCrop()
                 .listener(CoverListener(binding)).into(binding.cover)
     }
+
+    /** What the user has chosen comes first. In a folder of the user it can also belong to a folder above. */
+    private fun getCover(context: Context, item: SmbPath): Any? =
+        (if (showSource) CustomCovers.getNearest(context, item) else CustomCovers.get(context, item)) ?: covers[item]
 
     /** Without a picture the tile has to tell what it is. */
     private fun showIcon(binding: SmbTileItemBinding, isShown: Boolean) {

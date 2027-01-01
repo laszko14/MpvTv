@@ -11,15 +11,16 @@ import androidx.fragment.app.Fragment
 import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.MainMenu
 import `is`.xyz.mpv.R
+import `is`.xyz.mpv.cover.CoverDialog
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.smb.SmbAccountStore
 import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.smb.SmbCover
-import `is`.xyz.mpv.smb.SmbPath
 import `is`.xyz.mpv.sync.ProgressSync
 import `is`.xyz.mpv.xtream.MyList
+import `is`.xyz.mpv.xtream.UserFolderDialogs
 import `is`.xyz.mpv.xtream.XtreamLoader
 import `is`.xyz.mpv.xtream.XtreamPlayer
 
@@ -104,19 +105,11 @@ class RecentFragment : Fragment() {
 
     /** Pictures from the folders on the computer, or from those above them. The one in the cloud isn't asked. */
     private fun loadCovers(items: List<RecentItem>) {
-        val folders = items.filterIsInstance<RecentItem.Video>().mapNotNull { video ->
-            val file = video.smb?.takeIf { it.computer == SmbComputer.HOME } ?: return@mapNotNull null
-            // not the top of the share
-            video.path to generateSequence(file.parent) { it.parent }.takeWhile { it.path.isNotEmpty() }.toList()
-        }
-        if (folders.isEmpty() || SmbAccountStore.apply(requireContext(), SmbComputer.HOME) == null)
+        val files = items.filterIsInstance<RecentItem.Video>().mapNotNull { it.smb }
+            .filter { it.computer == SmbComputer.HOME }
+        if (files.isEmpty() || SmbAccountStore.apply(requireContext(), SmbComputer.HOME) == null)
             return
-        coverLoader.load({
-            val covers = SmbCover.find(folders.flatMap { it.second }.distinct())
-            folders.mapNotNull { (path, parents) ->
-                parents.firstNotNullOfOrNull<SmbPath, SmbCover> { covers[it] }?.let { path to it }
-            }.toMap()
-        }) { result -> result.onSuccess { adapter.setCovers(it) } }
+        coverLoader.load({ SmbCover.findNearest(files).mapKeys { it.key.toUrl() } }) { result -> result.onSuccess { adapter.setCovers(it) } }
     }
 
     /** Moves the focus from the menu into this section. */
@@ -142,6 +135,11 @@ class RecentFragment : Fragment() {
         }
     }
 
+    private fun updateCovers() {
+        if (view != null)
+            adapter.updateState()
+    }
+
     private fun showMenu(item: RecentItem) {
         val context = requireContext()
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
@@ -149,6 +147,14 @@ class RecentFragment : Fragment() {
             val isListed = MyList.contains(context, item.item)
             actions.add((if (isListed) R.string.my_list_remove else R.string.my_list_add) to
                     { MyList.set(context, item.item, !isListed) })
+            actions.add(R.string.user_folder_add to { UserFolderDialogs.chooseFolder(context, item.item, null) {} })
+            actions.add(R.string.cover_choose to { CoverDialog.show(context, item.item, ::updateCovers) })
+        }
+        // files on the device itself can't be seen by others
+        val video = (item as? RecentItem.Video)?.let { it.smbSeries ?: it.smb }
+        if (video != null) {
+            actions.add(R.string.user_folder_add to { UserFolderDialogs.chooseFolder(context, video) {} })
+            actions.add(R.string.cover_choose to { CoverDialog.show(context, video, ::updateCovers) })
         }
         actions.add(R.string.recent_remove to { RecentHistory.remove(context, item) })
         val title = when (item) {

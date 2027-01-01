@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.getSystemService
 import androidx.core.view.doOnLayout
@@ -13,6 +15,7 @@ import androidx.core.widget.doAfterTextChanged
 import `is`.xyz.mpv.FocusGridLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
+import `is`.xyz.mpv.cda.CdaList
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
 import `is`.xyz.mpv.look.PhoneLook
 
@@ -24,13 +27,17 @@ class UserFolderActivity : AppCompatActivity() {
     private lateinit var titleAdapter: FolderAdapter
     private val loader = XtreamLoader(this)
 
-    private val source by lazy { TitleSource.valueOf(intent.getStringExtra("source")!!) }
-    private val kind by lazy { XtreamKind.valueOf(intent.getStringExtra("kind")!!) }
-    private val folderId by lazy { intent.getStringExtra("folder")!! }
+    private val folderKey by lazy { intent.getStringExtra("folder")!! }
+    /** Those that have titles */
+    private val places by lazy { TitlePlace.entries.filter(::isAvailable) }
+    /** What can be checked right now */
+    private lateinit var place: TitlePlace
 
     /** null until loaded */
     private var library: XtreamLibrary? = null
     private var rows = emptyList<Row>()
+    /** How many titles the folder has from other places */
+    private var otherCount = 0
     /** IDs of the titles in the folder, the last one added comes last */
     private var checked = emptySet<String>()
 
@@ -41,6 +48,15 @@ class UserFolderActivity : AppCompatActivity() {
             finish()
             return
         }
+        val first = places.find { it.source.name == intent.getStringExtra("source") &&
+                it.kind.name == intent.getStringExtra("kind") }
+            ?: places.find { !folder.titles[it].isNullOrEmpty() } ?: places.firstOrNull()
+        if (first == null) {
+            Toast.makeText(this, R.string.user_folder_no_places, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        place = first
         binding = ActivityXtreamFoldersBinding.inflate(layoutInflater)
         setContentView(binding.root)
         PhoneLook.reduceMargins(binding.root)
@@ -57,7 +73,8 @@ class UserFolderActivity : AppCompatActivity() {
                 minWidth = PhoneLook.getItemWidth(this@UserFolderActivity, R.dimen.phone_row_width))
             list.setHasFixedSize(true)
             list.adapter = titleAdapter
-            allBtn.isVisible = false
+            allBtn.isVisible = places.size > 1
+            allBtn.setOnClickListener { choosePlace() }
             doneBtn.isSelected = true
             doneBtn.setOnClickListener { finish() }
             retryBtn.setOnClickListener { load() }
@@ -73,12 +90,38 @@ class UserFolderActivity : AppCompatActivity() {
         load()
     }
 
-    private fun findFolder() = UserFolders.load(this, source, kind).find { it.id == folderId }
+    private fun findFolder() = UserFolders.find(this, folderKey)
+
+    private fun isAvailable(place: TitlePlace) = when (place.source) {
+        TitleSource.ACCOUNT -> XtreamAccountStore.loadField(this, "server").isNotEmpty() &&
+                !XtreamAccountStore.loadFolders(this, place.kind).isNullOrEmpty()
+        TitleSource.CDA -> CdaList.getSource(this) != null
+    }
+
+    /** Lets the user add titles from elsewhere to the same folder. */
+    private fun choosePlace() {
+        with (AlertDialog.Builder(this)) {
+            setTitle(R.string.user_folder_place_title)
+            setSingleChoiceItems(places.map { it.getName(context) }.toTypedArray(), places.indexOf(place)) { dialog, which ->
+                dialog.dismiss()
+                if (places[which] == place)
+                    return@setSingleChoiceItems
+                library?.let(::save)
+                library = null
+                place = places[which]
+                binding.field.text.clear()
+                load()
+            }
+            show()
+        }
+    }
 
     private fun load() {
+        val place = place
+        binding.allBtn.text = getString(R.string.user_folder_place, place.getName(this))
         showState(loading = true)
         loader.load({
-            val library = XtreamLibrary.load(this, source, kind)
+            val library = XtreamLibrary.load(this, place.source, place.kind)
             library to library.items.map {
                 val name = if (it.year == 0) it.name else "${it.name} (${it.year})"
                 Row(XtreamCategory(it.id, name), TitleName.toWords(name))
@@ -94,7 +137,9 @@ class UserFolderActivity : AppCompatActivity() {
 
     private fun showTitles(library: XtreamLibrary, all: List<Row>) {
         this.library = library
-        checked = library.findTitles(findFolder()?.titles.orEmpty()).filterNotNull().mapTo(mutableSetOf()) { it.id }
+        val folder = findFolder()
+        checked = library.findTitles(folder?.titles?.get(place).orEmpty()).filterNotNull().mapTo(mutableSetOf()) { it.id }
+        otherCount = folder?.let { it.videos.size + (it.titles - place).values.sumOf { titles -> titles.size } } ?: 0
         // what is in the folder already comes first
         rows = all.sortedByDescending { it.category.id in checked }
         showRows()
@@ -122,13 +167,14 @@ class UserFolderActivity : AppCompatActivity() {
             retryBtn.isVisible = error
             list.isVisible = !loading && !error
             field.isVisible = !loading && !error
-            buttons.isVisible = !loading && !error
+            // another place may work
+            buttons.isVisible = !loading
             summary.isVisible = !loading && !error
         }
     }
 
     private fun updateSummary() {
-        binding.summary.text = getString(R.string.user_folder_summary, checked.size)
+        binding.summary.text = getString(R.string.user_folder_summary, checked.size + otherCount)
     }
 
     override fun onPause() {
@@ -138,20 +184,24 @@ class UserFolderActivity : AppCompatActivity() {
 
     private fun save(library: XtreamLibrary) {
         val byId = library.items.associateBy { it.id }
-        UserFolders.update(this, source, kind, folderId) { folder ->
+        UserFolders.updateTitles(this, folderKey, place) { titles ->
             // what isn't available right now can come back
-            val missing = folder.titles.zip(library.findTitles(folder.titles))
+            val missing = titles.zip(library.findTitles(titles))
                 .filter { it.second == null }.map { it.first }
-            folder.copy(titles = missing + checked.mapNotNull { byId[it] }
-                .map { UserFolder.Title(it.id, library.getStableKey(it)) })
+            missing + checked.mapNotNull { byId[it] }
+                .map { UserFolder.Title(it.id, library.getStableKey(it)) }
         }
     }
 
     companion object {
         private const val TITLES_PER_ROW = 3
 
-        fun createIntent(context: Context, source: TitleSource, kind: XtreamKind, folder: String): Intent =
-            Intent(context, UserFolderActivity::class.java).putExtra("source", source.name)
-                .putExtra("kind", kind.name).putExtra("folder", folder)
+        /**
+         * @param folder its [UserFolder.key]
+         * @param place what to show first, null to choose one that the folder has titles from
+         */
+        fun createIntent(context: Context, folder: String, place: TitlePlace?): Intent =
+            Intent(context, UserFolderActivity::class.java).putExtra("source", place?.source?.name)
+                .putExtra("kind", place?.kind?.name).putExtra("folder", folder)
     }
 }

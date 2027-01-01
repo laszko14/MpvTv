@@ -70,6 +70,21 @@ class SmbPickerFragment : AbstractFilePickerFragment<SmbPath>() {
         mListener.onDocumentPicked(Uri.parse(vh.file.toUrl()), false)
     }
 
+    override fun onLongClickFile(vh: FileViewHolder): Boolean {
+        val file = vh.file
+        SmbFileMenu.show(requireContext(), file) {
+            // the view could show a different file by now
+            if (vh.file == file)
+                vh.updateProgress()
+        }
+        return true
+    }
+
+    override fun onLongClickCheckable(view: View, vh: DirViewHolder): Boolean {
+        SmbFileMenu.show(requireContext(), vh.file) {}
+        return true
+    }
+
     override fun refresh(nextPath: SmbPath?) {
         super.refresh(nextPath)
         // connecting can take a few seconds

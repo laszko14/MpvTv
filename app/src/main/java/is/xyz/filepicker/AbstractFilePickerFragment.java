@@ -614,7 +614,7 @@ public abstract class AbstractFilePickerFragment<T> extends Fragment
             progressBar = (ProgressBar) v.findViewById(R.id.item_progress_bar);
         }
 
-        void updateProgress() {
+        public void updateProgress() {
             String key = getStorageKey(file);
             WatchProgress.Entry entry =
                     key == null ? null : WatchProgress.get(itemView.getContext(), key);

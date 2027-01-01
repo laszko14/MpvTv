@@ -74,16 +74,20 @@ class CdaFragment : Fragment() {
             list.setHasFixedSize(true)
             list.adapter = adapter
             chooseBtn.setOnClickListener { chooseSource() }
+            sharedBtn.setOnClickListener {
+                CdaShareDialog.show(requireActivity() as AppCompatActivity)
+            }
             accountBtn.setOnClickListener {
                 CdaAccountDialog.show(requireContext()) {
                     activity?.let { CdaSync.start(it as AppCompatActivity) }
                 }
             }
             refreshBtn.setOnClickListener {
-                if (CdaAccountStore.exists(requireContext()))
+                val file = CdaList.getFile(requireContext())
+                if (file == null || CdaAccountStore.exists(requireContext()))
                     CdaSync.start(requireActivity() as AppCompatActivity)
                 else
-                    CdaList.getFile(requireContext())?.let { read(it) }
+                    read(file)
             }
         }
         val context = requireContext().applicationContext
@@ -100,12 +104,14 @@ class CdaFragment : Fragment() {
         super.onResume()
         adapter.updateProgress()
         CdaSync.onChange = ::showSync
+        CdaSync.onOpenScreen = host::onOpenScreen
         ProgressSync.addListener(onSynced)
         showSync()
     }
 
     override fun onPause() {
         CdaSync.onChange = null
+        CdaSync.onOpenScreen = null
         ProgressSync.removeListener(onSynced)
         super.onPause()
     }
@@ -133,7 +139,8 @@ class CdaFragment : Fragment() {
         val hasAccount = CdaAccountStore.exists(context)
         binding.accountBtn.setText(if (hasAccount) R.string.cda_account else R.string.cda_login)
         binding.refreshBtn.setText(if (hasAccount) R.string.cda_sync else R.string.cda_refresh)
-        binding.refreshBtn.isVisible = hasAccount || CdaList.getFile(context) != null
+        binding.refreshBtn.isVisible = hasAccount || CdaList.getFile(context) != null ||
+                CdaShare.listComplete(context).isNotEmpty()
     }
 
     /** Moves the focus from the menu into this section. */
@@ -170,6 +177,9 @@ class CdaFragment : Fragment() {
         loader.load({ CdaList.read(context, source) }) { result ->
             result.onSuccess { new ->
                 show(new)
+                // there is nothing else that updates those
+                if (CdaShare.listComplete(context).isNotEmpty())
+                    activity?.let { CdaSync.start(it as AppCompatActivity) }
                 val count = new.sumOf { it.videos.size }
                 Toast.makeText(context, getString(R.string.cda_updated, count), Toast.LENGTH_LONG).show()
                 takeFocus()

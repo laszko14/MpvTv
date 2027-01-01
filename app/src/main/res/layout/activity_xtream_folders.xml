@@ -49,6 +49,12 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/sortBtn"
+                style="@style/TileButton"
+                android:text="@string/sort"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/allBtn"
                 style="@style/TileButton"
                 tools:text="@string/xtream_check_all" />

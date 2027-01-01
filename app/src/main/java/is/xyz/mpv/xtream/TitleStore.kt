@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What the lists need to know about a title
- * @param tmdbId 0 if TMDB doesn't know it
+ * @param tmdbId 0 if nobody knows it, [WikiClient.TMDB_ID] if only Wikipedia does
  * @param words all of its names, see [TitleName.toWords]
  * @param rating from IMDb, 0 if unknown
  * @param checked when this was requested, in ms
@@ -31,7 +31,7 @@ data class TitleDetails(val originalName: String, val plot: String, val director
  * nothing in here that isn't public.
  */
 class TitleStore private constructor(context: Context) :
-    SQLiteOpenHelper(context, "titles.db", null, 3) {
+    SQLiteOpenHelper(context, "titles.db", null, 4) {
     private val infos = ConcurrentHashMap<String, TitleInfo>()
     private var loaded = false
 
@@ -46,8 +46,9 @@ class TitleStore private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // since version 2 more titles are recognized, so the unknown ones are looked up again
-        if (oldVersion < 2)
+        // since version 2, and with Wikipedia since version 4, more titles are recognized,
+        // so the unknown ones are looked up again
+        if (oldVersion < 4)
             db.execSQL("DELETE FROM titles WHERE tmdb = 0")
         // in version 3 there are pictures
         if (oldVersion < 3)

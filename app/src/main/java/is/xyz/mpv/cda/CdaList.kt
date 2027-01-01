@@ -11,7 +11,10 @@ import `is`.xyz.mpv.tv.TvChannels
 import org.json.JSONArray
 import org.json.JSONException
 
-/** The user's videos on cda.pl. They come from the site or from a file, a copy is kept in the app. */
+/**
+ * The user's videos on cda.pl. They come from the site or from a file, a copy is kept in the app.
+ * After them are the folders of others that the user has added, see [CdaShare].
+ */
 object CdaList {
     private const val TAG = "mpv"
     private const val PREFS_NAME = "cda"
@@ -32,7 +35,7 @@ object CdaList {
         folders?.let { return it }
         val saved = prefs(context).getString("folders", null)
         allFolders = if (saved == null) emptyList() else parse(saved)
-        return removeEmpty(allFolders).also { folders = it }
+        return select(allFolders).also { folders = it }
     }
 
     /** Like [load] but with folders in which there is nothing */
@@ -42,7 +45,16 @@ object CdaList {
         return allFolders
     }
 
-    private fun removeEmpty(all: List<CdaFolder>) = all.filter { it.videos.isNotEmpty() }
+    /** Without empty folders, and without videos of others that are also in a folder before */
+    private fun select(all: List<CdaFolder>): List<CdaFolder> {
+        if (all.any { it.isForeign }) {
+            val (foreign, own) = all.partition { it.isForeign }
+            val seen = own.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
+            return (own + foreign.map { folder -> folder.copy(videos = folder.videos.filter { seen.add(it.url) }) })
+                .filter { it.videos.isNotEmpty() }
+        }
+        return all.filter { it.videos.isNotEmpty() }
+    }
 
     /** Has to be called if the saved list was changed by something else. */
     @Synchronized
@@ -73,8 +85,38 @@ object CdaList {
         return new
     }
 
+    /** Folders of others stay. */
     fun save(context: Context, new: List<CdaFolder>, source: String) {
-        save(context, new, source, System.currentTimeMillis())
+        synchronized(this) {
+            save(context, new + loadAll(context).filter { it.isForeign }, source, System.currentTimeMillis())
+        }
+        ProgressSync.onChanged(context)
+    }
+
+    /** @param new all folders of the share, empty to remove it */
+    fun saveShare(context: Context, share: CdaShare, new: List<CdaFolder>) {
+        synchronized(this) {
+            // in the order in which they were added
+            val groups = loadAll(context).groupByTo(LinkedHashMap()) { CdaShare.of(it) }
+            groups[share] = new.toMutableList()
+            val own = groups.remove(null).orEmpty()
+            save(context, own + groups.values.flatten(), getSource(context).orEmpty(), System.currentTimeMillis())
+        }
+        ProgressSync.onChanged(context)
+    }
+
+    /** Videos that were added one by one */
+    fun loadVideos(context: Context): List<CdaVideo> =
+        loadAll(context).find { it.key == CdaShare.VIDEOS }?.videos.orEmpty()
+
+    /** @param new all that [loadVideos] should return */
+    fun saveVideos(context: Context, new: List<CdaVideo>) {
+        synchronized(this) {
+            val (own, foreign) = loadAll(context).filter { it.key != CdaShare.VIDEOS }.partition { !it.isForeign }
+            val name = CdaShare.createName(context.getString(R.string.cda_videos), "CDA")
+            val folder = if (new.isEmpty()) emptyList() else listOf(CdaFolder(name, new, CdaShare.VIDEOS))
+            save(context, own + folder + foreign, getSource(context).orEmpty(), System.currentTimeMillis())
+        }
         ProgressSync.onChanged(context)
     }
 
@@ -82,7 +124,7 @@ object CdaList {
     private fun save(context: Context, new: List<CdaFolder>, source: String, time: Long) {
         load(context)
         if (new != allFolders)
-            folders = removeEmpty(new)
+            folders = select(new)
         allFolders = new
         prefs(context).edit {
             putString("folders", format(new))
@@ -108,7 +150,8 @@ object CdaList {
     @Synchronized
     fun exportAll(context: Context): Map<String, String> {
         val all = loadAll(context)
-        if (all.isEmpty())
+        // nothing was ever here, which is not the same as if the user has removed all of it
+        if (all.isEmpty() && prefs(context).getString("folders", null) != "[]")
             return emptyMap()
         val folders = exported?.takeIf { it.first === all }?.second
             ?: all.associate { FOLDER + getId(it) to format(listOf(it)) }.also { exported = all to it }
@@ -138,6 +181,7 @@ object CdaList {
         var ids = old.map(::getId)
         var source = getSource(context).orEmpty()
         var time = prefs(context).getLong("time", 0)
+        var isCleared = false
         values[ORDER]?.let { value ->
             try {
                 with (JSONArray(value.substringBeforeLast(';'))) {
@@ -146,6 +190,7 @@ object CdaList {
                     if (new.isNotEmpty() || isShared(source))
                         source = new
                     ids = getJSONArray(1).let { array -> List(array.length()) { array.getString(it) } }
+                    isCleared = ids.isEmpty()
                 }
                 time = value.substringAfterLast(';').toLongOrNull() ?: 0
             } catch (_: JSONException) {
@@ -153,7 +198,7 @@ object CdaList {
             }
         }
         val new = ids.distinct().mapNotNull { folders[it] }
-        if (new.isNotEmpty())
+        if (new.isNotEmpty() || isCleared)
             save(context, new, source, time)
     }
 

@@ -3,6 +3,7 @@ package `is`.xyz.mpv.xtream
 import android.content.Context
 import android.graphics.Rect
 import android.util.AttributeSet
+import android.view.FocusFinder
 import android.view.View
 import android.widget.LinearLayout
 import androidx.core.view.children
@@ -27,7 +28,8 @@ class LibraryLayout(context: Context, attrs: AttributeSet?) : LinearLayout(conte
         if (focused == null || (direction != View.FOCUS_UP && direction != View.FOCUS_DOWN))
             return next
         if (isOverlapped && next != null && getRow(next) == null)
-            next = null
+            // the menu can be closer than what is meant
+            next = FocusFinder.getInstance().findNextFocus(this, focused, direction)
         next = findSkipped(focused, direction, next) ?: next
         if (next == null && isOverlapped) {
             // the buttons are at the end of the tabs, which is far away

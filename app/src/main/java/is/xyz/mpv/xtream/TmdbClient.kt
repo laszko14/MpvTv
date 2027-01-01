@@ -59,6 +59,16 @@ object TmdbClient {
         return getDetails(type, id, "pl-PL")?.let { parse(type, it) }
     }
 
+    /** @return ID of a title here, null if it's unknown */
+    fun findByImdbId(kind: XtreamKind, id: String): Long? =
+        request("find/$id", "external_source" to "imdb_id")
+            ?.optJSONArray(if (kind == XtreamKind.MOVIES) "movie_results" else "tv_results")
+            .objects().firstOrNull()?.optLong("id")?.takeIf { it > 0 }
+
+    /** Names and years to search for elsewhere, the most likely ones first. The year is 0 if unknown. */
+    fun getNames(item: XtreamItem): List<Pair<String, Int>> =
+        getVariants(item).map { it.name to it.year }.distinctBy { (name, year) -> simplify(name) to year }
+
     /** What is saved for a title that can't be found */
     fun unknown() = parse("movie", JSONObject())
 
@@ -162,7 +172,7 @@ object TmdbClient {
     }
 
     /** Like [TitleName.normalize] but also the same for "Rocky II" and "Rocky 2", or "and" and "&" */
-    private fun simplify(name: String): String {
+    fun simplify(name: String): String {
         val words = TitleName.toWords(name).split(' ')
         val kept = words.filterIndexed { i, word -> word !in CONJUNCTIONS && (i > 0 || word !in ARTICLES) }
             .map { NUMERALS[it] ?: it }

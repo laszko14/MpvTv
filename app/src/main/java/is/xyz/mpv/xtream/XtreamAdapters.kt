@@ -17,6 +17,7 @@ import com.bumptech.glide.Glide
 import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.cover.CustomCovers
 import `is`.xyz.mpv.databinding.XtreamCoverItemBinding
 import `is`.xyz.mpv.databinding.XtreamEpisodeItemBinding
 import `is`.xyz.mpv.databinding.XtreamShelfItemBinding
@@ -119,7 +120,7 @@ class CoverAdapter(
     private val onClick: (XtreamItem) -> Unit,
     private val onLongClick: (XtreamItem) -> Unit,
     private val getUrl: (XtreamItem) -> String?,
-    private val showSource: Boolean = false,
+    var showSource: Boolean = false,
     private val isCompact: Boolean = false,
     private val onFocus: ((View?) -> Unit)? = null,
 ) : RecyclerView.Adapter<XtreamViewHolder<XtreamCoverItemBinding>>() {
@@ -134,7 +135,8 @@ class CoverAdapter(
     fun update(items: List<XtreamItem>) {
         val old = this.items
         this.items = items
-        notifyChanges(old, items) { it.id }
+        // a movie and a series of the account can have the same ID
+        notifyChanges(old, items) { it.kind to it.id }
     }
 
     /** Shows what has become known about the titles, and how much of them was watched. */
@@ -167,7 +169,7 @@ class CoverAdapter(
 
     private fun loadCover(binding: XtreamCoverItemBinding, item: XtreamItem) {
         val poster = TitleStore.get(binding.root.context)[item]?.poster.orEmpty()
-        val tag = poster to item.isCorrected
+        val tag = Triple(poster, item.isCorrected, CustomCovers.get(binding.root.context, item))
         // nothing new
         if (binding.cover.tag == tag)
             return
@@ -218,10 +220,14 @@ class CoverAdapter(
 
         fun formatRating(rating: Float) = String.format(Locale.getDefault(), "%.1f", rating)
 
-        /** @param poster path at TMDB, used if the provider has no usable cover or the user has corrected the title */
+        /** What the user has chosen comes first. @param poster path at TMDB, used if the provider has no usable cover or the user has corrected the title */
         fun loadCover(view: ImageView, item: XtreamItem, poster: String) {
-            val url = if (poster.isEmpty()) null else TmdbClient.getPosterUrl(poster)
             val request = Glide.with(view)
+            CustomCovers.get(view.context, item)?.let {
+                request.load(it).centerCrop().into(view)
+                return
+            }
+            val url = if (poster.isEmpty()) null else TmdbClient.getPosterUrl(poster)
             // the provider can have the cover of a wrong title
             val urls = if (item.isCorrected) listOfNotNull(url, item.cover) else listOfNotNull(item.cover, url)
             if (urls.size < 2)

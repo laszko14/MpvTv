@@ -41,6 +41,8 @@ sealed interface RecentItem {
         override val time: Long, val series: VideoSeries?) : RecentItem {
         override val id get() = series?.id ?: path
         val smb get() = if (SmbPath.isSmbUrl(path)) SmbPath.fromUrl(path, false) else null
+        /** The folder of the series */
+        val smbSeries get() = series?.top?.takeIf { SmbPath.isSmbUrl(it) }?.let { SmbPath.fromUrl(it, true) }
         val name get() = series?.name ?: (smb?.name ?: path.substringAfterLast('/')).substringBeforeLast('.')
     }
 }

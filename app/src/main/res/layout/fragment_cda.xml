@@ -38,6 +38,11 @@
             tools:visibility="visible" />
 
         <TextView
+            android:id="@+id/sharedBtn"
+            style="@style/TileButton"
+            android:text="@string/cda_shared" />
+
+        <TextView
             android:id="@+id/chooseBtn"
             style="@style/TileButton"
             android:text="@string/cda_choose" />

@@ -53,7 +53,7 @@ data class SmbCover(val file: SmbPath, val modified: Long, val size: Long) {
 
     companion object {
         private const val NAME = "cover"
-        private val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
+        val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
         // nobody needs more for a tile, and it has to fit into the memory
         private const val MAX_SIZE = 30 * 1024 * 1024L
 
@@ -70,6 +70,13 @@ data class SmbCover(val file: SmbPath, val modified: Long, val size: Long) {
         fun isCover(file: SmbPath) = !file.isDir &&
                 file.name.substringBefore('.').equals(NAME, ignoreCase = true) &&
                 file.name.substringAfterLast('.', "").lowercase() in EXTENSIONS
+
+        /**
+         * Blocks on the network. Any picture, which can have another name.
+         * @throws IOException if it can't be used
+         */
+        fun get(file: SmbPath): SmbCover = SmbClient.find(file.parent, file.name)
+            .firstOrNull { it.size in 1..MAX_SIZE } ?: throw IOException("no such picture, or it's too big")
 
         /**
          * Blocks on the network. Folders that can't be read are treated as if they had no cover.
@@ -89,6 +96,21 @@ data class SmbCover(val file: SmbPath, val modified: Long, val size: Long) {
                 }
             }
             return found
+        }
+
+        /**
+         * Finds a picture for files and folders: from the folder itself, or else from those above it, but not
+         * from the top of the share. Otherwise like [find].
+         */
+        fun findNearest(files: Collection<SmbPath>): Map<SmbPath, SmbCover> {
+            val folders = files.associateWith { file ->
+                generateSequence(if (file.isDir) file else file.parent) { it.parent }
+                    .takeWhile { it.path.isNotEmpty() }.toList()
+            }
+            val covers = find(folders.values.flatten().distinct())
+            return folders.mapNotNull { (file, parents) ->
+                parents.firstNotNullOfOrNull { covers[it] }?.let { file to it }
+            }.toMap()
         }
     }
 }

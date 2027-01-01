@@ -50,16 +50,17 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
     init {
         val parts = mutableListOf<Part>()
         val movieVideos = mutableListOf<Pair<String, CdaVideo>>()
-        val seriesFolders = folders.filter { isSeries(it.videos) }.mapTo(mutableSetOf()) { it.name }
+        val seriesFolders = folders.filter { it.key != CdaShare.VIDEOS && isSeries(it.videos) }.mapTo(mutableSetOf()) { it.name }
         // "Name 1" and "Name 2" are the same series, but "The 100" alone is a name
-        val bases = seriesFolders.groupingBy { TitleName.normalize(splitNumber(it).first) }.eachCount()
+        val bases = folders.filter { it.name in seriesFolders }.map { it.title }.distinctBy { TitleName.normalize(it) }
+            .groupingBy { TitleName.normalize(splitNumber(it).first) }.eachCount()
         for (folder in folders) {
             if (folder.name in seriesFolders) {
-                val (base, number) = splitNumber(folder.name)
+                val (base, number) = splitNumber(folder.title)
                 val isShared = bases.getValue(TitleName.normalize(base)) > 1
-                val (name, season) = SEASON_FOLDER.matchEntire(folder.name)
+                val (name, season) = SEASON_FOLDER.matchEntire(folder.title)
                     ?.let { it.groupValues[1] to it.groupValues[2].toInt() }
-                    ?: if (isShared) base to number else folder.name to null
+                    ?: if (isShared) base to number else folder.title to null
                 addSeriesFolder(folder, name, season, parts, movieVideos)
             } else {
                 addMixedFolder(folder, folder.videos, parts, movieVideos)
@@ -117,7 +118,7 @@ class CdaCatalog internal constructor(folders: List<CdaFolder>) {
         for (video in videos) {
             val episode = CdaTitle.parseEpisode(video.title)
             val name = (if (episode == null) CdaTitle.parseSeries(video.title)
-                else CdaTitle.parseMovie(episode.before.ifEmpty { folder.name }).name)
+                else CdaTitle.parseMovie(episode.before.ifEmpty { folder.title }).name)
             if (name == null) {
                 movieVideos.add(folder.name to video)
                 continue

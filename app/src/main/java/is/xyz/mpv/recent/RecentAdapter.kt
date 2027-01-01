@@ -1,5 +1,6 @@
 package `is`.xyz.mpv.recent
 
+import android.content.Context
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
@@ -7,6 +8,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
+import `is`.xyz.mpv.cover.CustomCovers
 import `is`.xyz.mpv.databinding.RecentItemBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.Showcase
@@ -100,7 +102,7 @@ class RecentAdapter(
         loadPicture(holder.binding, item)
         Showcase.bind(holder.itemView, when (item) {
             is RecentItem.Title -> Showcase.Subject.Title(item.item)
-            is RecentItem.Video -> Showcase.Subject.Other(item.name, describe(holder.binding, entry), covers[item.path])
+            is RecentItem.Video -> Showcase.Subject.Other(item.name, describe(holder.binding, entry), getCover(context, item))
         })
     }
 
@@ -111,9 +113,11 @@ class RecentAdapter(
     ).filter { it.isNotEmpty() }.joinToString("   ")
 
     private fun loadPicture(binding: RecentItemBinding, item: RecentItem) {
+        val context = binding.root.context
         val picture: Any = when (item) {
-            is RecentItem.Title -> item.item.id to TitleStore.get(binding.root.context)[item.item]?.poster.orEmpty()
-            is RecentItem.Video -> covers[item.path] ?: ""
+            is RecentItem.Title -> Triple(item.item.id, TitleStore.get(context)[item.item]?.poster.orEmpty(),
+                CustomCovers.get(context, item.item))
+            is RecentItem.Video -> getCover(context, item) ?: ""
         }
         with (binding) {
             // nothing new
@@ -122,14 +126,17 @@ class RecentAdapter(
             root.tag = item.id to picture
             clear(binding)
             when (item) {
-                is RecentItem.Title -> CoverAdapter.loadCover(cover, item.item, (picture as Pair<*, *>).second as String)
+                is RecentItem.Title -> CoverAdapter.loadCover(cover, item.item, (picture as Triple<*, *, *>).second as String)
                 is RecentItem.Video ->
-                    if (picture is SmbCover)
+                    if (picture != "")
                         // as a bitmap, so that a GIF doesn't move
                         Glide.with(cover).asBitmap().load(picture).centerCrop().into(cover)
             }
         }
     }
+
+    private fun getCover(context: Context, item: RecentItem.Video): Any? =
+        item.smb?.let { CustomCovers.getNearest(context, it) } ?: covers[item.path]
 
     private fun clear(binding: RecentItemBinding) = Glide.with(binding.cover).clear(binding.cover)
 
