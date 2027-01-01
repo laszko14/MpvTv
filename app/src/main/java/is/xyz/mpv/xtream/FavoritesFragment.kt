@@ -23,25 +23,22 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.databinding.FragmentCollectionBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
+import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.sync.ProgressSync
 import java.io.IOException
 
 /**
  * Section of the main screen with My List and the folders of the user, from the account and CDA together.
- * Folders with the same name are shown as one.
  */
 class FavoritesFragment : Fragment() {
     /** Implemented by the parent fragment */
-    interface Host {
-        /** Called before another screen of the app is opened */
-        fun onOpenScreen()
+    interface Host : FolderVideos.Host {
         /** Whether the focus may be moved here, that is the user isn't doing something else */
         fun canTakeFocus(): Boolean
     }
 
     /** One of the lists that are put together here. The library is null if it can't be loaded. */
-    private class Part(val source: TitleSource, val kind: XtreamKind, val library: XtreamLibrary?,
-        val folders: List<UserFolder>)
+    private class Part(val source: TitleSource, val kind: XtreamKind, val library: XtreamLibrary?)
 
     private class HeaderAdapter(private val title: Int) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         var isShown = false
@@ -70,15 +67,18 @@ class FavoritesFragment : Fragment() {
             isCompact = AppLook.isNew(requireContext()))
     }
 
+    /** What is on computers, only in folders */
+    private lateinit var videoHeader: HeaderAdapter
+    private lateinit var videos: FolderVideos
+
     private lateinit var binding: FragmentCollectionBinding
     private lateinit var loader: XtreamLoader
     private lateinit var folderAdapter: ChipAdapter
     private lateinit var groups: List<Group>
     /** null until loaded */
     private var parts: List<Part>? = null
-    /** Those that can be chosen, by the name that is compared */
-    private var folderNames = emptyMap<String, String>()
-    /** Key in [folderNames], null for My List */
+    private var folders = emptyList<UserFolder>()
+    /** [UserFolder.key] of the open one, null for My List */
     private var folder: String? = null
     private var wasIndexing = false
 
@@ -89,7 +89,7 @@ class FavoritesFragment : Fragment() {
             val isIndexing = TitleIndexer.isRunning
             // for the covers that were just found
             if (isIndexing || wasIndexing)
-                groups.forEach { it.covers.updateState() }
+                updateState()
             wasIndexing = isIndexing
             handler.postDelayed(this, UPDATE_INTERVAL)
         }
@@ -104,13 +104,17 @@ class FavoritesFragment : Fragment() {
         parts = null
         groups = listOf(Group(XtreamKind.MOVIES, R.string.xtream_movies),
             Group(XtreamKind.SERIES, R.string.xtream_series))
-        folderAdapter = ChipAdapter { position -> openFolder(folderNames.keys.elementAtOrNull(position - 1)) }
+        videoHeader = HeaderAdapter(R.string.menu_computer)
+        videos = FolderVideos(this, setOf(SmbComputer.HOME), ::load)
+        folderAdapter = ChipAdapter({ showFolderMenu(folders.getOrNull(it - 1)) }) { position ->
+            openFolder(folders.getOrNull(position - 1)?.key)
+        }
         with (binding) {
             title.setText(R.string.menu_favorites)
             folderList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL)
             folderList.adapter = folderAdapter
             list.layoutManager = GroupLayoutManager(requireContext(), MainMenu.getCoversPerRow(requireContext()))
-            list.adapter = ConcatAdapter(groups.flatMap { listOf(it.header, it.covers) })
+            list.adapter = ConcatAdapter(groups.flatMap { listOf(it.header, it.covers) } + videoHeader + videos.adapter)
         }
     }
 
@@ -135,13 +139,19 @@ class FavoritesFragment : Fragment() {
         loader.load({ loadParts(context) }) { result -> result.onSuccess(::show) }
     }
 
-    private fun loadParts(context: Context): List<Part> {
+    private fun updateState() {
+        groups.forEach { it.covers.updateState() }
+        videos.adapter.updateState()
+    }
+
+    private fun loadParts(context: Context): Pair<List<Part>, List<UserFolder>> {
         TitleStore.get(context).load()
+        val folders = UserFolders.load(context)
+        val needed = FolderLibraries.getPlaces(folders)
         val parts = mutableListOf<Part>()
         for (source in TitleSource.entries) {
             for (kind in XtreamKind.entries) {
-                val folders = UserFolders.load(context, source, kind)
-                if (folders.isEmpty() && MyList.list(context, source, kind).isEmpty())
+                if (TitlePlace(source, kind) !in needed && MyList.list(context, source, kind).isEmpty())
                     continue
                 val library = try {
                     XtreamLibrary.load(context, source, kind)
@@ -149,29 +159,35 @@ class FavoritesFragment : Fragment() {
                     // what is on the list can still be shown
                     null
                 }
-                parts += Part(source, kind, library, folders)
+                parts += Part(source, kind, library)
             }
         }
-        return parts
+        return parts to folders
     }
 
-    private fun show(new: List<Part>) {
+    private fun show(new: Pair<List<Part>, List<UserFolder>>) {
         val isFirst = parts == null
-        parts = new
-        folderNames = new.flatMap { it.folders }.groupBy(::getFolderKey).mapValues { it.value.first().name }
-        if (folder !in folderNames)
+        parts = new.first
+        folders = new.second
+        if (getFolder() == null)
             folder = null
         binding.progress.isVisible = false
-        binding.folderList.isVisible = folderNames.isNotEmpty()
-        folderAdapter.update(listOf(getString(R.string.library_all)) + folderNames.values,
-            folderNames.keys.indexOf(folder) + 1)
+        // hiding it would move the focus to the menu
+        val moveFocus = folders.isEmpty() && binding.folderList.hasFocus()
+        binding.folderList.isVisible = folders.isNotEmpty()
+        folderAdapter.update(listOf(getString(R.string.library_all)) + folders.map { it.name }, getFolderIndex() + 1)
         showTitles()
         if (isFirst && host.canTakeFocus())
             takeFocus()
+        else if (moveFocus && binding.list.isVisible)
+            focusFirstCover()
         TitleIndexer.start(requireContext(), groups.flatMap { select(it.kind) })
     }
 
-    private fun getFolderKey(folder: UserFolder) = TitleName.normalize(folder.name).ifEmpty { folder.name }
+    private fun getFolder() = folders.find { it.key == folder }
+
+    /** -1 for My List */
+    private fun getFolderIndex() = folders.indexOfFirst { it.key == folder }
 
     /** Shows what is selected, the focus stays where it is. */
     private fun showTitles() {
@@ -181,7 +197,10 @@ class FavoritesFragment : Fragment() {
             group.header.isShown = titles.isNotEmpty()
             group.covers.update(titles)
         }
-        val isEmpty = items.values.all { it.isEmpty() }
+        val videoList = getFolder()?.videos.orEmpty()
+        videoHeader.isShown = videoList.isNotEmpty()
+        videos.show(videoList)
+        val isEmpty = videoList.isEmpty() && items.values.all { it.isEmpty() }
         binding.message.setText(if (folder == null) R.string.favorites_empty else R.string.favorites_folder_empty)
         // there is nothing else that could take it
         if (isEmpty && hadFocus && binding.folderList.isVisible)
@@ -193,8 +212,8 @@ class FavoritesFragment : Fragment() {
     private fun select(kind: XtreamKind): List<XtreamItem> {
         val context = requireContext()
         val parts = parts.orEmpty().filter { it.kind == kind }
-        val name = folder
-        if (name == null) {
+        val folder = getFolder()
+        if (folder == null) {
             return MyList.sortByTime(context, parts.flatMap { part ->
                 part.library?.selectMyList(context, kind, TitleOrder.ADDED, TitleFilter())
                     ?: XtreamLibrary.loadMyList(context, part.source, kind)
@@ -202,18 +221,41 @@ class FavoritesFragment : Fragment() {
         }
         return parts.flatMap { part ->
             val order = XtreamAccountStore.loadOrder(context, part.source, kind)
-            part.folders.filter { getFolderKey(it) == name }
-                .flatMap { part.library?.select(it, order, TitleFilter()).orEmpty() }
-        }.distinctBy { it.id }
+            part.library?.select(folder, order, TitleFilter()).orEmpty()
+        }
     }
 
     private fun openFolder(new: String?) {
         folder = new
-        folderAdapter.select(folderNames.keys.indexOf(new) + 1)
+        folderAdapter.select(getFolderIndex() + 1)
         showTitles()
         binding.list.scrollToPosition(0)
         if (binding.list.isVisible)
             focusFirstCover()
+    }
+
+    /** @param folder null for My List, where a new one can be made */
+    private fun showFolderMenu(folder: UserFolder?): Boolean {
+        val context = requireContext()
+        if (folder == null) {
+            UserFolderDialogs.askName(context, getString(R.string.user_folder_new), "") { name ->
+                this.folder = UserFolders.create(context, name, null)
+                chooseTitles(this.folder!!)
+            }
+            return true
+        }
+        UserFolderDialogs.showMenu(context, folder, { chooseTitles(folder.key) }) { key ->
+            if (this.folder == folder.key)
+                this.folder = key
+            load()
+        }
+        return true
+    }
+
+    private fun chooseTitles(folder: String) {
+        // also if there is nothing to choose from
+        load()
+        startScreen(UserFolderActivity.createIntent(requireContext(), folder, null))
     }
 
     /** Moves the focus from the menu into this section. */
@@ -271,7 +313,7 @@ class FavoritesFragment : Fragment() {
                     return true
                 start += group.header.itemCount + group.covers.itemCount
             }
-            return false
+            return videoHeader.isShown && position == start
         }
 
         /** Without this the list would only try to show its first title, and the focus could never leave it. */

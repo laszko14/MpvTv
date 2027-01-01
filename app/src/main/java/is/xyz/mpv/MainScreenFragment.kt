@@ -58,6 +58,10 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
     // the user opening the app
     private var openedOwnScreen = false
     private var focusFirst = false
+    /** When the user has left this screen, 0 if that wasn't yet */
+    private var leftAt = 0L
+    /** What was open when the system ended the app in the background, until it's shown again */
+    private var restored: MainSection? = null
 
     /** null until it was opened */
     private val tv
@@ -147,13 +151,19 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         if (AppLook.isNew(requireContext()) && !isPhone)
             requireActivity().window.setBackgroundDrawable(null)
 
-        // a new instance is made when it's needed
-        for (id in intArrayOf(R.id.libraryContainer, R.id.tvContainer)) {
+        leftAt = savedInstanceState?.getLong(STATE_LEFT_AT) ?: 0
+        restored = savedInstanceState?.getString(STATE_SECTION)
+            ?.let { name -> MainSection.entries.find { it.name == name } }?.takeIf { canKeepPlace() }
+
+        // a new instance is made when it's needed, unless it remembers what the user has seen
+        val containers = if (restored == null || restored == MainSection.COMPUTER || restored == MainSection.TV)
+            intArrayOf(R.id.libraryContainer, R.id.tvContainer) else intArrayOf(R.id.tvContainer)
+        for (id in containers) {
             childFragmentManager.findFragmentById(id)?.let {
                 childFragmentManager.beginTransaction().remove(it).commitNow()
             }
         }
-        showSection(START)
+        showSection(restored?.takeIf { it != MainSection.TV } ?: START)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
 
         // television needs all of the screen, so the menu is there only while it's used
@@ -448,6 +458,13 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         playFile(file.toUrl())
     }
 
+    override fun openVideo(video: SmbPath) {
+        if (video.isDir)
+            openPicker("smb", video.toUrl(), video.toUrl())
+        else
+            playSmbFile(video)
+    }
+
     override fun playRecentFile(path: String) {
         // there is no file picker to go back to
         prev = ""
@@ -490,6 +507,15 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
         }
     }
 
+    /** On a phone people leave the app for a moment all the time, and want to go on where they were. */
+    private fun canKeepPlace() = isPhone && System.currentTimeMillis() - leftAt in 0..KEEP_PLACE_FOR
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_LEFT_AT, leftAt)
+        outState.putString(STATE_SECTION, (restored ?: section).name)
+    }
+
     override fun onStart() {
         super.onStart()
         focusFirst = !openedOwnScreen
@@ -502,9 +528,12 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
             requireActivity().recreate()
             return
         }
-        if (focusFirst) {
+        val last = restored
+        restored = null
+        if (last != null)
+            onSectionClick(last)
+        else if (focusFirst && !canKeepPlace())
             openStart()
-        }
         focusFirst = false
         if (returningFromPlayer)
             reopenPicker()
@@ -514,6 +543,7 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
     }
 
     override fun onPause() {
+        leftAt = System.currentTimeMillis()
         menu.finishMoving()
         showcase.stop()
         super.onPause()
@@ -543,6 +573,9 @@ class MainScreenFragment : Fragment(), XtreamLibraryFragment.Host,
 
     companion object {
         private const val TAG = "mpv"
+        private const val STATE_LEFT_AT = "left_at"
+        private const val STATE_SECTION = "section"
+        private const val KEEP_PLACE_FOR = 12 * 3600_000L
 
         /** Shown when the app is opened, the back key leads there from the others */
         private val START = MainSection.RECENT

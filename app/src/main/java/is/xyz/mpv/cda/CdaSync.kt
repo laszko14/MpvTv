@@ -44,6 +44,8 @@ object CdaSync {
         CONNECTION(R.string.cda_sync_error_connection),
         FOLDERS(R.string.cda_sync_error_folders),
         BROWSER(R.string.cda_sync_error_browser),
+        SHARE(R.string.cda_share_error),
+        EMPTY(R.string.cda_share_empty),
     }
 
     private const val TAG = "mpv"
@@ -53,11 +55,16 @@ object CdaSync {
     private const val MAX_CHECK_TIME = 25_000L
     /** Without any progress */
     private const val MAX_SCAN_TIME = 60_000L
+    /** Until the right page is there, if it exists at all */
+    private const val MAX_OPEN_TIME = 15_000L
 
     private var session: Session? = null
 
     /** Called when something about the update has changed, or the list */
     var onChange: (() -> Unit)? = null
+
+    /** Called before another screen of the app is opened, so that the user can come back to this one */
+    var onOpenScreen: (() -> Unit)? = null
 
     val isRunning get() = session != null
 
@@ -70,19 +77,45 @@ object CdaSync {
     private fun start(activity: AppCompatActivity, isVisible: Boolean) {
         if (session != null)
             return
-        val account = CdaAccountStore.load(activity) ?: return
-        val new = Session(activity, account)
+        val account = CdaAccountStore.load(activity)
+        val shares = CdaShare.listComplete(activity).map { it to CdaShareStore.getPassword(activity, it) }
+        if (account != null || shares.isNotEmpty())
+            start(Session(activity, account, shares, isNew = false), isVisible)
+    }
+
+    /**
+     * Adds folders of somebody else, or reads them again.
+     * @param password empty if there is none
+     * @param choose whether to ask which of the videos to add
+     */
+    fun add(activity: AppCompatActivity, share: CdaShare, password: String, choose: Boolean = false) {
+        if (session == null)
+            start(Session(activity, null, listOf(share to password), isNew = true, choose), isVisible = false)
+        else
+            Toast.makeText(activity, R.string.cda_share_busy, Toast.LENGTH_LONG).show()
+    }
+
+    private fun start(new: Session, isVisible: Boolean) {
         session = new
         new.start(isVisible)
         onChange?.invoke()
     }
 
-    private enum class Step { LOGIN, SCAN }
+    /** [OPEN] and [SCAN_SHARE] are for folders of others. */
+    private enum class Step { LOGIN, SCAN, OPEN, SCAN_SHARE }
 
-    private class Session(private val activity: AppCompatActivity, private val account: CdaAccount) : DefaultLifecycleObserver {
+    /**
+     * @param account null if only the shares are needed
+     * @param shares with their passwords
+     * @param isNew whether the user has asked for this share, and wants to know what is wrong with it
+     * @param choose see [add]
+     */
+    private class Session(private val activity: AppCompatActivity, private val account: CdaAccount?,
+        shares: List<Pair<CdaShare, String>>, private val isNew: Boolean,
+        private val choose: Boolean = false) : DefaultLifecycleObserver {
         private val handler = Handler(Looper.getMainLooper())
         private val script = activity.assets.open("cda_sync.js").bufferedReader().use { it.readText() }
-        private val home = "$SITE/${account.user}/folder-glowny"
+        private val home = "$SITE/${account?.user}/folder-glowny"
         private var webView: WebView? = null
         private var window: AppCompatDialog? = null
 
@@ -96,8 +129,15 @@ object CdaSync {
         private var checkOnly = CdaAccountStore.canCheck(activity)
         private var done = 0
         private var total = 0
+        private var pages = 0
 
-        fun getStatus(): String = if (step == Step.SCAN && total > 0)
+        private val shares = ArrayDeque(shares)
+        private var added = 0
+        private var removed = 0
+        /** Shares that could not be read */
+        private val failed = mutableListOf<CdaShare>()
+
+        fun getStatus(): String = if ((step == Step.SCAN || step == Step.SCAN_SHARE) && total > 0)
             activity.getString(R.string.cda_sync_folders, done, total)
         else
             activity.getString(R.string.cda_sync_connecting)
@@ -114,10 +154,10 @@ object CdaSync {
             }
             webView = view
             activity.lifecycle.addObserver(this)
-            CdaAccountStore.prepareSession(activity, account)
+            account?.let { CdaAccountStore.prepareSession(activity, it) }
             if (isVisible) showWindow(view) else hide(view)
-            view.loadUrl(home)
             stepTime = now()
+            if (account != null) view.loadUrl(home) else openShare(view)
             handler.postDelayed(::check, INTERVAL)
         }
 
@@ -207,8 +247,12 @@ object CdaSync {
                 onAnswer("")
                 return
             }
-            val question = if (step == Step.SCAN) "progress" else "state"
-            view.evaluateJavascript("$script;window.__mpvCda ? window.__mpvCda.$question() : ''") {
+            val question = when (step) {
+                Step.LOGIN -> "state()"
+                Step.OPEN -> "stateAt(${JSONObject.quote(shares.first().first.path.lowercase())})"
+                Step.SCAN, Step.SCAN_SHARE -> "progress()"
+            }
+            view.evaluateJavascript("$script;window.__mpvCda ? window.__mpvCda.$question : ''") {
                 // it could have been finished in the meantime
                 if (webView != null)
                     onAnswer(decode(it))
@@ -218,7 +262,8 @@ object CdaSync {
         private fun onAnswer(answer: String) {
             when (step) {
                 Step.LOGIN -> onState(answer)
-                Step.SCAN -> onProgress(answer)
+                Step.OPEN -> onShareState(answer)
+                Step.SCAN, Step.SCAN_SHARE -> onProgress(answer)
             }
             if (webView != null)
                 handler.postDelayed(::check, INTERVAL)
@@ -228,17 +273,13 @@ object CdaSync {
             val view = webView ?: return
             when (state) {
                 "challenge" -> {
-                    if (checkTime == 0L)
-                        checkTime = now()
-                    // most of the time this goes away by itself
-                    if (window == null && now() - checkTime > MAX_CHECK_TIME)
-                        fail(Failure.CHECK)
+                    onChallenge()
                     return
                 }
                 "login" -> when {
                     !wasSent -> {
                         wasSent = true
-                        view.evaluateJavascript("window.__mpvCda.login(${JSONObject.quote(account.user)}, " +
+                        view.evaluateJavascript("window.__mpvCda.login(${JSONObject.quote(account!!.user)}, " +
                                 "${JSONObject.quote(account.password)})", null)
                     }
                     window != null -> {}
@@ -260,6 +301,123 @@ object CdaSync {
                 fail(Failure.CONNECTION)
         }
 
+        private fun onChallenge() {
+            if (checkTime == 0L)
+                checkTime = now()
+            // most of the time this goes away by itself
+            if (window == null && now() - checkTime > MAX_CHECK_TIME)
+                fail(Failure.CHECK)
+        }
+
+        private fun openShare(view: WebView) {
+            step = Step.OPEN
+            stepTime = now()
+            done = 0
+            total = 0
+            pages = 0
+            view.loadUrl(SITE + shares.first().first.path)
+        }
+
+        private fun onShareState(state: String) {
+            when (state) {
+                "challenge" -> onChallenge()
+                "folders" -> webView?.let(::startShareScan)
+                // there is no such folder, or it's not for everyone
+                "other" -> failShare(Failure.SHARE)
+                "elsewhere" -> if (now() - stepTime > MAX_OPEN_TIME) failShare(Failure.SHARE)
+                else -> if (window == null && now() - stepTime > MAX_LOGIN_TIME) fail(Failure.CONNECTION)
+            }
+        }
+
+        private fun startShareScan(view: WebView) {
+            closeWindow(view)
+            val (share, password) = shares.first()
+            step = Step.SCAN_SHARE
+            stepTime = now()
+            val old = CdaList.loadAll(activity).filter { CdaShare.of(it) == share }
+            val known = if (isNew || old.isEmpty()) null else JSONObject().apply {
+                for (folder in old)
+                    put(folder.key.removePrefix(share.prefix), folder.count)
+            }
+            val question = JSONObject().put("key", share.folder).put("password", password)
+                .put("keepOrder", choose)
+            view.evaluateJavascript("window.__mpvCda.scan($known, $question)", null)
+            onChange?.invoke()
+        }
+
+        private fun saveShare(json: JSONObject) {
+            val (asked, password) = shares.first()
+            // the same one can be written in several ways
+            val share = json.optString("user").takeIf { it.equals(asked.user, true) }?.let { asked.copy(user = it) } ?: asked
+            val (old, others) = CdaList.loadAll(activity).partition { CdaShare.of(it) == share }
+            val result = CdaSyncResult.create(json, share, password, old, others.mapTo(HashSet()) { it.name })
+            if (result == null) {
+                failShare(Failure.SHARE)
+                return
+            }
+            if (isNew && result.folders.all { it.videos.isEmpty() }) {
+                if (result.locked.isNotEmpty())
+                    askPassword(asked, password)
+                else
+                    failShare(Failure.EMPTY)
+                return
+            }
+            if (choose) {
+                finish()
+                onOpenScreen?.invoke()
+                CdaChoiceActivity.start(activity, share, password, result.folders, result.locked)
+                return
+            }
+            // otherwise it's better to keep the old ones
+            if (result.folders.any { it.videos.isNotEmpty() }) {
+                CdaList.saveShare(activity, share, result.folders)
+                added += result.added
+                removed += result.removed
+            } else {
+                failed += share
+            }
+            if (isNew) {
+                // one that is wrong isn't worth keeping
+                CdaShareStore.setPassword(activity, share, password)
+                if (result.locked.isNotEmpty())
+                    CdaChoiceActivity.showLocked(activity, result.locked)
+            }
+            nextShare()
+        }
+
+        private fun nextShare() {
+            shares.removeFirst()
+            val view = webView ?: return
+            if (shares.isEmpty()) finishAll() else openShare(view)
+        }
+
+        /** One that can't be read must not keep the others from being updated. */
+        private fun failShare(failure: Failure) {
+            if (isNew) {
+                fail(failure)
+                return
+            }
+            failed += shares.first().first
+            nextShare()
+        }
+
+        private fun askPassword(share: CdaShare, password: String) {
+            finish()
+            if (!activity.isFinishing)
+                CdaShareDialog.ask(activity, share, password, activity.getString(
+                    if (password.isEmpty()) R.string.cda_share_locked else R.string.cda_share_wrong_password))
+        }
+
+        private fun finishAll() {
+            finish()
+            val text = when {
+                failed.isNotEmpty() -> activity.getString(R.string.cda_share_failed, failed.map { it.user }.distinct().joinToString(", "))
+                added == 0 && removed == 0 -> activity.getString(R.string.cda_sync_no_changes)
+                else -> activity.getString(R.string.cda_sync_done, added, removed)
+            }
+            Toast.makeText(activity.applicationContext, text, Toast.LENGTH_LONG).show()
+        }
+
         private fun openHome(view: WebView) {
             visits++
             view.loadUrl(home)
@@ -272,9 +430,10 @@ object CdaSync {
             stepTime = now()
             val known = if (checkOnly) JSONObject().apply {
                 for (folder in CdaList.loadAll(activity))
-                    put(folder.key, folder.count)
+                    if (!folder.isForeign)
+                        put(folder.key, folder.count)
             } else null
-            view.evaluateJavascript("window.__mpvCda.scan($known)", null)
+            view.evaluateJavascript("window.__mpvCda.scan($known, null)", null)
             onChange?.invoke()
         }
 
@@ -286,6 +445,11 @@ object CdaSync {
                 fail(Failure.CONNECTION)
                 return
             }
+            if (json.optInt("pages") != pages) {
+                // a large folder takes a while
+                pages = json.optInt("pages")
+                stepTime = now()
+            }
             if (json.optInt("done") != done || json.optInt("total") != total) {
                 done = json.optInt("done")
                 total = json.optInt("total")
@@ -295,15 +459,15 @@ object CdaSync {
             val error = json.optString("error")
             val result = json.optJSONObject("result")
             when {
-                result != null -> save(result)
+                result != null -> if (step == Step.SCAN_SHARE) saveShare(result) else save(result)
                 error == "login" -> fail(Failure.LOGIN)
-                error == "folders" -> fail(Failure.FOLDERS)
+                error == "folders" -> if (step == Step.SCAN_SHARE) failShare(Failure.SHARE) else fail(Failure.FOLDERS)
                 error.isNotEmpty() || now() - stepTime > MAX_SCAN_TIME -> fail(Failure.CONNECTION)
             }
         }
 
         private fun save(json: JSONObject) {
-            val result = CdaSyncResult.create(json, CdaList.loadAll(activity))
+            val result = CdaSyncResult.create(json, CdaList.loadAll(activity).filterNot { it.isForeign })
             if (result == null) {
                 fail(Failure.FOLDERS)
                 return
@@ -317,11 +481,9 @@ object CdaSync {
                 webView?.let(::startScan)
                 return
             }
-            finish()
-            Toast.makeText(activity.applicationContext,
-                if (result.added == 0 && result.removed == 0) activity.getString(R.string.cda_sync_no_changes)
-                else activity.getString(R.string.cda_sync_done, result.added, result.removed),
-                Toast.LENGTH_LONG).show()
+            added = result.added
+            removed = result.removed
+            if (shares.isEmpty()) finishAll() else webView?.let(::openShare)
         }
 
         private fun fail(failure: Failure) {
@@ -334,12 +496,15 @@ object CdaSync {
             if (activity.isFinishing)
                 return
             with (AlertDialog.Builder(activity)) {
-                setTitle(R.string.cda_account)
+                setTitle(if (isNew) R.string.cda_shared else R.string.cda_account)
                 setMessage(failure.message)
                 setPositiveButton(R.string.dialog_ok, null)
-                if (failure != Failure.BROWSER && failure != Failure.CONNECTION)
+                if (failure == Failure.CHECK || failure == Failure.LOGIN || failure == Failure.FOLDERS)
                     setNeutralButton(R.string.cda_sync_show) { _, _ ->
-                        start(activity, isVisible = true)
+                        if (isNew && session == null)
+                            start(Session(activity, null, shares, isNew = true, choose), isVisible = true)
+                        else
+                            start(activity, isVisible = true)
                     }
                 show()
             }

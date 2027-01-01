@@ -50,7 +50,7 @@ data class TitleChanges(val hidden: List<HiddenTitles.Title>, val names: List<Ti
  * @param changes what this was made with
  * @param hasHidden whether there are titles that aren't shown
  */
-class XtreamLibrary private constructor(private val source: TitleSource, val folders: List<XtreamCategory>,
+class XtreamLibrary private constructor(private val source: TitleSource, private val kind: XtreamKind, val folders: List<XtreamCategory>,
     private val entries: Map<String, XtreamItemCache.Entry>, private val store: TitleStore,
     val changes: TitleChanges, val hasHidden: Boolean) {
     private val itemsByFolder = entries.mapValues { it.value.items }
@@ -75,7 +75,11 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
 
     operator fun contains(item: XtreamItem) = item.id in itemsById
 
-    fun isInFolder(item: XtreamItem, folder: UserFolder) = findTitles(folder.titles).any { it?.id == item.id }
+    fun isInFolder(item: XtreamItem, folder: UserFolder) = findTitles(getTitles(folder)).any { it?.id == item.id }
+
+    /** Those that are from here */
+    private fun getTitles(folder: UserFolder) =
+        folder.titles.entries.find { it.key.source == source && it.key.kind == kind }?.value.orEmpty()
 
     /** Finds what is in a [UserFolder], null for those that aren't there right now. */
     fun findTitles(titles: List<UserFolder.Title>): List<XtreamItem?> {
@@ -112,16 +116,21 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
     fun select(genre: Genre?, order: TitleOrder, filter: TitleFilter): List<XtreamItem> =
         selectSorted(order, filter) { genre == null || genre in getGenres(it) }
 
+    /** What the folder has from here */
     fun select(folder: UserFolder, order: TitleOrder, filter: TitleFilter): List<XtreamItem> {
-        val ids = findTitles(folder.titles).mapNotNullTo(mutableSetOf()) { it?.id }
+        val ids = findTitles(getTitles(folder)).mapNotNullTo(mutableSetOf()) { it?.id }
         return selectSorted(order, filter) { it.id in ids }
     }
 
     private fun selectSorted(order: TitleOrder, filter: TitleFilter, isWanted: (XtreamItem) -> Boolean): List<XtreamItem> {
         val list = (if (filter.folder == null) items else itemsByFolder[filter.folder].orEmpty())
             .filter { isWanted(it) && matches(it, filter) }
-        return if (order == TitleOrder.ADDED) list.sortedByDescending { it.added } else sort(list, order)
+        return sortAll(list, order)
     }
+
+    /** @param list can also have titles from elsewhere */
+    fun sortAll(list: List<XtreamItem>, order: TitleOrder) =
+        if (order == TitleOrder.ADDED) list.sortedByDescending { it.added } else sort(list, order)
 
     /**
      * What the user has put on their list, where [TitleOrder.ADDED] means added to that list.
@@ -222,7 +231,7 @@ class XtreamLibrary private constructor(private val source: TitleSource, val fol
                 // those of the account were chosen by the user
                 .filterValues { source == TitleSource.ACCOUNT || it.isNotEmpty() }
             val items = TitleNames.apply(shown, changes.names)
-            val library = XtreamLibrary(source, folders.filter { it.id in items },
+            val library = XtreamLibrary(source, kind, folders.filter { it.id in items },
                 items.mapValues { (id, list) -> all.getValue(id).copy(list) }, store, changes,
                 all.any { (id, entry) -> entry.items.size != shown[id]?.size })
             // not on the UI thread

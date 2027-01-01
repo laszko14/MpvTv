@@ -64,6 +64,13 @@
             app:srcCompat="@drawable/ic_watched"
             tools:visibility="visible" />
 
+        <!-- only in folders that have titles from everywhere -->
+        <TextView
+            android:id="@+id/source"
+            style="@style/CoverBadge"
+            android:visibility="gone"
+            tools:text="@string/menu_computer" />
+
         <ProgressBar
             android:id="@+id/progress"
             style="?android:attr/progressBarStyleHorizontal"

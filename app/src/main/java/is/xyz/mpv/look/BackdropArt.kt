@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.graphics.Shader
 import androidx.core.graphics.scale
 import com.bumptech.glide.Glide
+import `is`.xyz.mpv.cover.CustomCovers
 import `is`.xyz.mpv.xtream.TitleIndexer
 import `is`.xyz.mpv.xtream.TitleStore
 import `is`.xyz.mpv.xtream.TmdbClient
@@ -57,6 +58,7 @@ object BackdropArt {
     }
 
     fun fromTitleCover(context: Context, item: XtreamItem): BackdropView.Art? {
+        CustomCovers.get(context, item)?.let { file -> fromCover(context, file)?.let { return it } }
         val poster = TitleStore.get(context)[item]?.poster.orEmpty()
         val urls = listOfNotNull(item.cover, if (poster.isEmpty()) null else TmdbClient.getPosterUrl(poster))
         // same as CoverAdapter.loadCover

@@ -9,6 +9,7 @@ import `is`.xyz.mpv.R
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaCatalog
 import `is`.xyz.mpv.cda.CdaUrl
+import `is`.xyz.mpv.cover.CoverDialog
 
 /** Things that can be done with a title or an episode. */
 object XtreamPlayer {
@@ -60,6 +61,7 @@ object XtreamPlayer {
         if (url != null)
             actions.addAll(watchActions(context, url))
         actions.add(TitleNameDialog.getLabel(item.kind) to { TitleNameDialog.show(context, item, onChanged) })
+        actions.add(R.string.cover_choose to { CoverDialog.show(context, item, onChanged) })
         actions.add(R.string.cda_hide to {
             HiddenTitles.hide(context, item)
             Toast.makeText(context, R.string.cda_hide_done, Toast.LENGTH_LONG).show()

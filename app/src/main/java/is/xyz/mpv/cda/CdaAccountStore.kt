@@ -78,7 +78,7 @@ object CdaAccountStore {
     }
 
     private fun hasCounts(context: Context): Boolean {
-        val folders = CdaList.load(context)
+        val folders = CdaList.load(context).filterNot { it.isForeign }
         return folders.count { it.count > 0 } > folders.size * 0.8
     }
 

@@ -35,6 +35,7 @@ object ProgressSync {
     // changes on the server that are made at the same time could become visible in another order
     private const val OVERLAP = 10_000L
     private const val BATCH = 400
+    private const val PICTURES_PER_BATCH = 10
 
     /** Seconds until a change is sent */
     private const val DELAY_PLAYING = 60L
@@ -269,7 +270,10 @@ object ProgressSync {
                 changed[key] = removed
         }
         val (together, others) = changed.toList().partition { SyncData.belongsTogether(it.first) }
-        for (batch in others.chunked(BATCH) + listOf(together).filter { it.isNotEmpty() }) {
+        val (pictures, small) = others.partition { SyncData.isPicture(it.first) }
+        // the pictures are last, they can take long
+        for (batch in small.chunked(BATCH) + listOf(together).filter { it.isNotEmpty() } +
+                pictures.chunked(PICTURES_PER_BATCH)) {
             SyncClient.save(session, batch.associateBy { getId(it.first) })
             base.edit { batch.forEach { (key, value) -> putString(key, SyncData.toBase(key, value)) } }
         }

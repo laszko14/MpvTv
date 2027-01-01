@@ -1,5 +1,6 @@
 package `is`.xyz.mpv.cda
 
+import android.net.Uri
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONException
@@ -30,6 +31,8 @@ object CdaClient {
     private const val DEFAULT_LIFETIME = 3600L // seconds
 
     private val PLAYER_DATA = Regex("player_data=(?:\"([^\"]+)\"|'([^']+)')")
+    private val TITLE = Regex("<h1[^>]*>([^<]+)</h1>")
+    private const val MAX_TITLE = 1000
     private val EXPIRY = Regex("/([12][0-9]{9})/")
 
     private val executor = Executors.newCachedThreadPool()
@@ -52,12 +55,33 @@ object CdaClient {
         }
     }
 
-    private fun requestLink(url: CdaUrl): CdaLink {
+    /** Blocks. Any failure is an [IOException], also if it can't be played. */
+    fun getVideo(url: CdaUrl): CdaVideo {
         val page = request(url, null)
+        try {
+            val video = getPlayerVideo(page)
+            val title = TITLE.find(page)?.let { unescape(it.groupValues[1]).trim() }.orEmpty().ifEmpty {
+                // it's encoded like a part of an address
+                Uri.decode(video.getString("title")).trim()
+            }
+            if (title.isEmpty())
+                throw IOException("no title")
+            return CdaVideo(url, CdaSyncResult.removeAd(title.take(MAX_TITLE)), video.optLong("duration").coerceIn(0, 1_000_000) * 1000)
+        } catch (e: JSONException) {
+            throw IOException("unknown answer", e)
+        }
+    }
+
+    private fun getPlayerVideo(page: String): JSONObject {
         val data = PLAYER_DATA.find(page)?.groupValues?.drop(1)?.first { it.isNotEmpty() }
             ?: throw IOException("no player on the page")
+        return JSONObject(unescape(data)).getJSONObject("video")
+    }
+
+    private fun requestLink(url: CdaUrl): CdaLink {
+        val page = request(url, null)
         try {
-            val video = JSONObject(unescape(data)).getJSONObject("video")
+            val video = getPlayerVideo(page)
             val time = video.getLong("ts")
             val quality = findBestQuality(video.getJSONObject("qualities"))
             val question = JSONObject()

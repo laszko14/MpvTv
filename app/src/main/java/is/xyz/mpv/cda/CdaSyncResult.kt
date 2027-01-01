@@ -7,8 +7,10 @@ import org.json.JSONObject
 /**
  * The new list
  * @param full whether all folders were read
+ * @param locked names of folders that need another password
  */
-internal class CdaSyncResult(val folders: List<CdaFolder>, val added: Int, val removed: Int, val full: Boolean) {
+internal class CdaSyncResult(val folders: List<CdaFolder>, val added: Int, val removed: Int, val full: Boolean,
+    val locked: List<String> = emptyList()) {
     companion object {
         private const val MAX_VIDEOS = 50_000
         private const val MAX_TITLE = 1000
@@ -54,6 +56,81 @@ internal class CdaSyncResult(val folders: List<CdaFolder>, val added: Int, val r
                 return null
             val before = old.flatMapTo(mutableSetOf()) { folder -> folder.videos.map { it.url } }
             return CdaSyncResult(new, (now - before).size, (before - now).size, json.optBoolean("full"))
+        }
+
+        /**
+         * Like [create] for the folders of somebody else.
+         * @param old folders from before that belong to it
+         * @param others names that can't be used
+         */
+        fun create(json: JSONObject, share: CdaShare, password: String, old: List<CdaFolder>,
+            others: Set<String>): CdaSyncResult? = try {
+            merge(json, share, password, old, others)
+        } catch (_: JSONException) {
+            null
+        }
+
+        private fun merge(json: JSONObject, share: CdaShare, password: String, old: List<CdaFolder>,
+            others: Set<String>): CdaSyncResult {
+            val byKey = old.associateBy { it.key }
+            val array = json.getJSONArray("folders")
+            val names = others.toMutableSet()
+            val locked = mutableListOf<String>()
+            val new = (0 until array.length()).mapNotNull { i ->
+                val folder = array.getJSONObject(i)
+                val id = folder.getString("key")
+                val known = byKey[share.prefix + id]
+                val title = if (id == CdaShare.MAIN) share.user else
+                    removeDescription(removePassword(folder.getString("name").take(MAX_TITLE), password))
+                if (folder.optBoolean("locked")) {
+                    locked += title
+                    // it was read with a password that was changed, or on another device
+                    return@mapNotNull known?.copy(count = -1)?.also { names += it.name }
+                }
+                val full = CdaShare.createName(title, share.user)
+                val name = generateSequence(1) { it + 1 }.map { if (it == 1) full else "$full ($it)" }
+                    .first { names.add(it) }
+                if (folder.optBoolean("same") && known != null)
+                    return@mapNotNull known.copy(name = name)
+                val videos = folder.optJSONArray("videos")?.let(::parseVideos)?.map { it.copy(title = removeAd(it.title)) }.orEmpty()
+                if (folder.optBoolean("failed") || folder.optBoolean("same"))
+                    CdaFolder(name, (videos + known?.videos.orEmpty()).distinctBy { it.url }, share.prefix + id, -1)
+                else
+                    CdaFolder(name, videos, share.prefix + id, folder.optInt("count", -1))
+            }
+            val now = new.flatMapTo(mutableSetOf()) { folder -> folder.videos.map { it.url } }
+            val before = old.flatMapTo(mutableSetOf()) { folder -> folder.videos.map { it.url } }
+            if (now.size > MAX_VIDEOS)
+                throw JSONException("too many videos")
+            return CdaSyncResult(new, (now - before).size, (before - now).size, json.optBoolean("full"), locked)
+        }
+
+        /** Many write it in the name of the folder, where it would be taken for a part of the title. */
+        private fun removePassword(name: String, password: String): String {
+            if (password.isEmpty())
+                return name
+            val text = Regex.escape(password)
+            return name.replace(Regex("[\\s,;:(\\[–-]*\\bhas[łl]o[\\s:=–-]*$text[)\\]]*|\\s*[(\\[]\\s*$text\\s*[)\\]]",
+                RegexOption.IGNORE_CASE), "").trim().ifEmpty { name }
+                // alone it could also be a year
+                .let { if (password.length < 4 || YEAR.matches(password)) it else it.removeSuffix(" $password") }
+        }
+
+        private val YEAR = Regex("(?:19|20)\\d\\d")
+        private val AD = Regex("[\\s,|–-]*\\bca[łl]y\\s+film\\b", RegexOption.IGNORE_CASE)
+        private const val KIND = "serial|miniserial|telenowela|online"
+        private const val DETAIL = "hiszpa[nń]ski|turecki|meksyka[nń]ski|brazylijski|polski|meksyk|hiszpania|turcja|" +
+                "napisy|lektor|dubbing|pl|cda|wszystkie odcinki"
+        private val DESCRIPTION = Regex("(?:[\\s,.|()–-]+(?:$DETAIL))*[\\s,.|()–-]+(?:$KIND)(?:[\\s,.|()–-]+(?:$KIND|$DETAIL))*[\\s.)]*",
+            RegexOption.IGNORE_CASE)
+
+        /** Others don't keep to the way in which the user names videos, see [CdaTitle]. */
+        fun removeAd(title: String) = title.replace(AD, "").trim().ifEmpty { title }
+
+        /** Removes what is often written after the name of a series, which nobody would find it by. */
+        private fun removeDescription(name: String): String {
+            val match = DESCRIPTION.findAll(name).find { it.range.last == name.lastIndex } ?: return name
+            return name.substring(0, match.range.first).trim().ifEmpty { name }
         }
 
         private fun parseVideos(array: JSONArray) = (0 until array.length()).mapNotNull {

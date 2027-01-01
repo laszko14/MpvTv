@@ -3,6 +3,7 @@ package `is`.xyz.mpv.sync
 import android.content.Context
 import `is`.xyz.mpv.WatchProgress
 import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.cover.CustomCovers
 import `is`.xyz.mpv.tv.TvListStore
 import `is`.xyz.mpv.xtream.HiddenTitles
 import `is`.xyz.mpv.xtream.MyList
@@ -21,12 +22,15 @@ import java.security.MessageDigest
  * - "r:", a [TitleSource] and an ID: a series that was watched, whether it's hidden and when
  * - "c:", what it is and a list: the order of channels, the favorites or groups, see [TvListStore.exportChannels]
  * - "d:", where it is and an ID: a folder of the user, or the order of them, see [UserFolders.exportAll]
+ * - "fc:": the same for videos on computers in these folders, and the order of all folders, see
+ *   [UserFolders.exportCommon]. Up to version 0.39 the app would have taken them for removed.
  * - "n:", a kind and an ID: the name of a title from CDA, see [TitleNames.exportAll]
  * - "h:", a kind and an ID: a title from CDA that is hidden, see [HiddenTitles.exportAll]
  * - "an:" and "ah:": the same for titles of the account. Up to version 0.37 the app would have taken them for removed.
  * - "l:": the list of videos on CDA, see [CdaList.exportAll]
  * - "m:", where it is and an ID: a title on My List, see [MyList.exportAll]
  * - "o:", a [TitleSource] and a name: folders and orders, see [XtreamAccountStore.exportChoices]
+ * - "p:" and an ID: a cover that the user has chosen, see [CustomCovers.exportAll]
  */
 object SyncData {
     private const val PROGRESS = "w:"
@@ -34,6 +38,7 @@ object SyncData {
     private const val SERIES = "r:"
     private const val CHANNELS = "c:"
     private const val FOLDER = "d:"
+    private const val FOLDER_COMMON = "fc:"
     private const val NAME = "n:"
     private const val HIDDEN = "h:"
     private const val ACCOUNT_NAME = "an:"
@@ -41,13 +46,14 @@ object SyncData {
     private const val VIDEOS = "l:"
     private const val MY_LIST = "m:"
     private const val CHOICE = "o:"
+    private const val COVER = "p:"
 
-    private val OTHERS = arrayOf(CHANNELS, FOLDER, NAME, HIDDEN, ACCOUNT_NAME, ACCOUNT_HIDDEN, VIDEOS, MY_LIST, CHOICE)
+    private val OTHERS = arrayOf(CHANNELS, FOLDER, FOLDER_COMMON, NAME, HIDDEN, ACCOUNT_NAME, ACCOUNT_HIDDEN, VIDEOS, MY_LIST, CHOICE, COVER)
     /** Those where "null" stands for what was taken back */
-    private val CHANGES = arrayOf(NAME, HIDDEN, ACCOUNT_NAME, ACCOUNT_HIDDEN)
+    private val CHANGES = arrayOf(NAME, HIDDEN, ACCOUNT_NAME, ACCOUNT_HIDDEN, COVER)
 
     /** To be increased with each new kind of data, so that what an older version has left out is read then */
-    const val FORMAT = 4
+    const val FORMAT = 5
 
     /** Files on the device itself aren't anywhere else. */
     private fun isShared(path: String) = !path.startsWith("/") && WatchProgress.isSupported(path)
@@ -65,12 +71,13 @@ object SyncData {
                 items["$SERIES$source:$id"] = value
         }
         for ((prefix, values) in arrayOf(CHANNELS to TvListStore.exportChannels(context),
-            FOLDER to UserFolders.exportAll(context),
+            FOLDER to UserFolders.exportAll(context), FOLDER_COMMON to UserFolders.exportCommon(context),
             NAME to TitleNames.exportAll(context, TitleSource.CDA),
             HIDDEN to HiddenTitles.exportAll(context, TitleSource.CDA),
             ACCOUNT_NAME to TitleNames.exportAll(context, TitleSource.ACCOUNT),
             ACCOUNT_HIDDEN to HiddenTitles.exportAll(context, TitleSource.ACCOUNT), VIDEOS to CdaList.exportAll(context),
-            MY_LIST to MyList.exportAll(context), CHOICE to XtreamAccountStore.exportChoices(context))) {
+            MY_LIST to MyList.exportAll(context), CHOICE to XtreamAccountStore.exportChoices(context),
+            COVER to CustomCovers.exportAll(context))) {
             for ((key, value) in values)
                 items[prefix + key] = value
         }
@@ -94,7 +101,7 @@ object SyncData {
      */
     fun getRemoved(key: String, items: Map<String, String>) = when {
         key.startsWith(PROGRESS) -> WatchProgress.NOTHING
-        key.startsWith(FOLDER) -> UserFolders.getRemoved(key)
+        key.startsWith(FOLDER) || key.startsWith(FOLDER_COMMON) -> UserFolders.getRemoved(key)
         CHANGES.any { key.startsWith(it) } -> "null"
         // without any list nothing was removed from it
         key.startsWith(VIDEOS + CdaList.FOLDER) && VIDEOS + CdaList.ORDER in items -> "null"
@@ -119,7 +126,7 @@ object SyncData {
         for (source in TitleSource.entries)
             XtreamAccountStore.importRecentSeries(context, source, select("$SERIES$source:"))
         TvListStore.importChannels(context, select(CHANNELS))
-        UserFolders.importAll(context, select(FOLDER))
+        UserFolders.importAll(context, select(FOLDER) + select(FOLDER_COMMON))
         TitleNames.importAll(context, TitleSource.CDA, select(NAME))
         HiddenTitles.importAll(context, TitleSource.CDA, select(HIDDEN))
         TitleNames.importAll(context, TitleSource.ACCOUNT, select(ACCOUNT_NAME))
@@ -127,6 +134,7 @@ object SyncData {
         CdaList.importAll(context, select(VIDEOS))
         MyList.importAll(context, select(MY_LIST))
         XtreamAccountStore.importChoices(context, select(CHOICE))
+        CustomCovers.importAll(context, select(COVER))
     }
 
     /** Whether all changes of this kind have to arrive together: a list without its folders would lose them. */
@@ -134,11 +142,16 @@ object SyncData {
 
     /**
      * What has to be remembered of a value to notice changes. That is saved again each time something is
-     * watched, and a folder can have thousands of videos.
+     * watched, and a folder can have thousands of videos. Covers are big, too.
      */
     fun toBase(key: String, value: String): String =
-        if (!key.startsWith(VIDEOS + CdaList.FOLDER) || value == "null") value else
+        if (!isBig(key) || value == "null") value else
             MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun isBig(key: String) = key.startsWith(VIDEOS + CdaList.FOLDER) || key.startsWith(COVER)
+
+    /** Whether only some of these can be sent at once */
+    fun isPicture(key: String) = key.startsWith(COVER)
 
     /** When something was watched or marked, 0 if unknown. Only for values of the same key. */
     fun getTime(value: String?) = value?.substringAfterLast(';', "")?.toLongOrNull() ?: 0L
@@ -154,6 +167,7 @@ object SyncData {
         CdaList.clear(context)
         MyList.clear(context)
         XtreamAccountStore.clearChoices(context)
+        CustomCovers.clear(context)
         // mpv has the positions, too
         File(context.filesDir, "watch_later").deleteRecursively()
     }

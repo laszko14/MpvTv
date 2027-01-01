@@ -11,6 +11,7 @@ import `is`.xyz.mpv.tv.TvChannels
 import `is`.xyz.mpv.tv.TvGuideStore
 import `is`.xyz.mpv.tv.TvListStore
 import `is`.xyz.mpv.cda.CdaList
+import `is`.xyz.mpv.cover.CustomCovers
 import `is`.xyz.mpv.xtream.MyList
 import `is`.xyz.mpv.xtream.XtreamClient
 import `is`.xyz.mpv.xtream.XtreamItemCache
@@ -45,12 +46,16 @@ object BackupData {
         "watch_progress" to null,
         "cda" to "password",
         "cda_library" to null,
+        "cda_shared" to "passwords",
     )
 
     /** Those that older backups don't have */
-    private val NEW_PREFS = setOf("cda", "cda_library")
+    private val NEW_PREFS = setOf("cda", "cda_library", "cda_shared")
 
     private val CONFIG_FILES = listOf("mpv.conf", "input.conf")
+
+    /** What the user has chosen, see [CustomCovers]. Backups from before 0.40 don't have it. */
+    private const val COVERS = "covers"
 
     /** Where mpv remembers the chosen audio track and such for each video */
     private const val WATCH_LATER = "watch_later"
@@ -82,7 +87,7 @@ object BackupData {
                 positions.put(file.name, file.readText())
         }
         return JSONObject().put("format", FORMAT).put("prefs", allPrefs).put("files", files)
-            .put(WATCH_LATER, positions).toString()
+            .put(WATCH_LATER, positions).put(COVERS, JSONObject(CustomCovers.exportAll(context))).toString()
     }
 
     /**
@@ -93,13 +98,14 @@ object BackupData {
         val prefs: Map<String, Map<String, Any>>
         val files: Map<String, String?>
         val positions: Map<String, String>
+        val covers: Map<String, String>
         try {
             val json = JSONObject(text)
             if (json.getInt("format") != FORMAT)
                 throw IOException("unknown format")
             val allPrefs = json.getJSONObject("prefs")
             prefs = PREFS.mapValues { (name, secret) ->
-                // backups from before 0.21 and 0.22 don't have these
+                // backups from before 0.21, 0.22 and 0.40 don't have these
                 val values = if (name in NEW_PREFS && !allPrefs.has(name)) JSONObject()
                     else allPrefs.getJSONObject(name)
                 values.keys().asSequence().associateWith { key ->
@@ -112,6 +118,8 @@ object BackupData {
             val allPositions = json.getJSONObject(WATCH_LATER)
             positions = allPositions.keys().asSequence().filter { WATCH_LATER_NAME.matches(it) }
                 .associateWith { allPositions.getString(it) }
+            val allCovers = json.optJSONObject(COVERS) ?: JSONObject()
+            covers = allCovers.keys().asSequence().associateWith { allCovers.getString(it) }
         } catch (e: JSONException) {
             throw IOException("not a backup", e)
         } catch (e: ClassCastException) {
@@ -127,6 +135,8 @@ object BackupData {
                 if (!editor.commit())
                     throw IOException("failed to save settings")
             }
+            CustomCovers.clear(context)
+            CustomCovers.importAll(context, covers)
         }
         for ((name, content) in files) {
             val file = File(context.filesDir, name)

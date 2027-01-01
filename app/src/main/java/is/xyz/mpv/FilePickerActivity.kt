@@ -48,6 +48,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
     private var lastSeenInsets: WindowInsets? = null
 
     private var allowPickingDirectory = false
+    private var picksPicture = false
 
     private var documentOpener = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
         it?.let { uri ->
@@ -93,6 +94,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         }
 
         allowPickingDirectory = intent.getBooleanExtra("allow_dir", false)
+        picksPicture = intent.getBooleanExtra(EXTRA_PICTURES, false)
 
         when (intent.getIntExtra("skip", -1)) {
             URL_DIALOG -> {
@@ -110,6 +112,10 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             }
             SMB_PICKER -> {
                 initSmbPicker(SmbComputer.HOME)
+                return
+            }
+            SMB_CLOUD_PICKER -> {
+                initSmbPicker(SmbComputer.CLOUD)
                 return
             }
         }
@@ -135,7 +141,12 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         lastSeenInsets?.let { recycler.onApplyWindowInsets(lastSeenInsets) }
     }
 
+    private val fileFilter get() = if (picksPicture) PICTURE_FILE_FILTER else MEDIA_FILE_FILTER
+    private val smbFilter get() = if (picksPicture) PICTURE_SMB_FILTER else MEDIA_SMB_FILTER
+
     private fun getFilterState(): Boolean {
+        if (picksPicture)
+            return true
         with (PreferenceManager.getDefaultSharedPreferences(this)) {
             // naming is a legacy leftover
             return getBoolean("MainActivity_filter_state", false)
@@ -196,7 +207,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
                 var old = false
                 fragment?.apply {
                     old = filterPredicate != null
-                    filterPredicate = if (!old) MEDIA_FILE_FILTER else null
+                    filterPredicate = if (!old) fileFilter else null
                 }
                 fragment2?.apply {
                     old = filterPredicate != null
@@ -204,13 +215,14 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
                 }
                 fragment3?.apply {
                     old = filterPredicate != null
-                    filterPredicate = if (!old) MEDIA_SMB_FILTER else null
+                    filterPredicate = if (!old) smbFilter else null
                 }
                 with (Toast.makeText(this, "", Toast.LENGTH_SHORT)) {
                     setText(if (!old) R.string.notice_show_media_files else R.string.notice_show_all_files)
                     show()
                 }
-                saveFilterState(!old)
+                if (!picksPicture)
+                    saveFilterState(!old)
                 return true
             }
             else -> return false
@@ -240,7 +252,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         val sharedPrefs = PreferenceManager.getDefaultSharedPreferences(this)
 
         if (getFilterState())
-            fragment!!.filterPredicate = MEDIA_FILE_FILTER
+            fragment!!.filterPredicate = fileFilter
 
         var defaultPathStr = intent.getStringExtra("default_path")
         if (defaultPathStr.isNullOrEmpty()) {
@@ -349,7 +361,7 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
             fragment3!!.goToDir(startPath)
 
         if (getFilterState())
-            fragment3!!.filterPredicate = MEDIA_SMB_FILTER
+            fragment3!!.filterPredicate = smbFilter
 
         with (supportFragmentManager.beginTransaction()) {
             setReorderingAllowed(true)
@@ -537,6 +549,17 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
                 file.name.substringAfterLast('.', "").lowercase()))
         }
 
+        private val PICTURE_FILE_FILTER = FileFilter { file ->
+            file.isDirectory || file.extension.lowercase() in SmbCover.EXTENSIONS
+        }
+
+        private val PICTURE_SMB_FILTER = { file: SmbPath ->
+            file.isDir || file.name.substringAfterLast('.', "").lowercase() in SmbCover.EXTENSIONS
+        }
+
+        /** Whether the user is to choose a picture instead of something to play */
+        const val EXTRA_PICTURES = "pictures"
+
         /**
          * Folder of the series that the user wants to continue. Going back ends there, and the
          * episode after the last watched one is selected.
@@ -548,5 +571,6 @@ class FilePickerActivity : AppCompatActivity(), AbstractFilePickerFragment.OnFil
         const val FILE_PICKER = 1
         const val DOC_PICKER = 2
         const val SMB_PICKER = 3
+        const val SMB_CLOUD_PICKER = 4
     }
 }
