@@ -320,7 +320,8 @@
     <string name="user_folder_move">Zmień miejsce</string>
     <string name="user_folder_delete">Usuń folder</string>
     <string name="user_folder_delete_title">Usunąć „%s”?</string>
-    <string name="user_folder_delete_message">Folder zniknie ze wszystkich działów. Same tytuły zostaną.</string>
+    <string name="user_folder_delete_message">Folder zniknie. Same tytuły zostaną.</string>
+    <string name="user_folder_where">Folder będzie widoczny w „Moje ulubione”</string>
     <string name="user_folder_empty">Ten folder jest pusty. Przytrzymaj OK na jego nazwie i wybierz „Wybierz tytuły” albo przytrzymaj OK na filmie, serialu lub pliku z komputera i wybierz „Dodaj do folderu”.</string>
     <string name="user_folder_exists">Folder „%s” już istnieje</string>
     <string name="user_folder_place">Źródło: %s</string>
@@ -543,8 +544,12 @@
     <string name="vider_share_link_hint">vider.info/dir/+abcde</string>
     <string name="vider_rename_reset">Nazwa z Vider</string>
     <string name="vider_error_play">Nie udało się włączyć filmu. Może już go nie być na Vider albo nie ma połączenia.</string>
+    <string name="video_error_file">Odtwarzacz nie otworzył pliku</string>
+    <string name="video_error_address">Brak adresu pliku: %s</string>
     <string name="vider_video_error">Nie udało się dodać tego wideo. Mogło zostać usunięte albo Vider nie odpowiada. Spróbuj za chwilę.</string>
-    <string name="vider_error_missing">Vider odpowiada, że nie ma takiego folderu. Sprawdź link i spróbuj za chwilę, bo ta strona czasem tak odpowiada przez pomyłkę.</string>
+    <string name="vider_error_missing">Vider odpowiada, że nie ma takiego folderu. Sprawdź link.</string>
+    <string name="vider_error_limit">Vider oddaje naraz tylko kilka stron i na razie limit jest wykorzystany. Spróbuj za kilka minut.</string>
+    <string name="vider_waiting">Vider wstrzymał odczyt, wznowię za %1$d s. Foldery: %2$d z %3$d</string>
     <string name="vider_error_connection">Nie ma połączenia z Vider albo strona odpowiada błędami. Spróbuj później. Stary spis zostaje.</string>
     <string name="vider_error_empty">W tym folderze nie ma żadnych wideo.</string>
     <string name="video_sync_cancel">Przerwij aktualizację</string>

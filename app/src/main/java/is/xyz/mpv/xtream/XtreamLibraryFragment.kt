@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -16,7 +17,6 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import `is`.xyz.mpv.FocusGridLayoutManager
@@ -36,7 +36,6 @@ import `is`.xyz.mpv.cda.ViderSync
 import `is`.xyz.mpv.databinding.FragmentXtreamLibraryBinding
 import `is`.xyz.mpv.look.AppLook
 import `is`.xyz.mpv.look.PhoneLook
-import `is`.xyz.mpv.smb.SmbComputer
 import `is`.xyz.mpv.sync.ProgressSync
 
 /**
@@ -62,14 +61,12 @@ class XtreamLibraryFragment : Fragment() {
         data object MyList : Tab
         data object All : Tab
         data class OfGenre(val genre: Genre) : Tab
-        data class OfFolder(val key: String) : Tab
 
         fun save() = when (this) {
             Start -> "start"
             MyList -> "list"
             All -> "all"
             is OfGenre -> "genre:${genre.name}"
-            is OfFolder -> "folder:$key"
         }
 
         companion object {
@@ -79,7 +76,6 @@ class XtreamLibraryFragment : Fragment() {
                     "list" -> MyList
                     "all" -> All
                     "genre" -> Genre.entries.find { it.name == value }?.let(::OfGenre) ?: All
-                    "folder" -> OfFolder(value)
                     else -> Start
                 }
             }
@@ -95,7 +91,6 @@ class XtreamLibraryFragment : Fragment() {
     private val isCda get() = site != null
     private val isPhone by lazy { PhoneLook.isActive(requireContext()) }
     private lateinit var tabAdapter: ChipAdapter
-    private lateinit var folderAdapter: ChipAdapter
     private lateinit var coverAdapter: CoverAdapter
     private lateinit var shelfAdapter: ShelfAdapter
     private lateinit var loader: XtreamLoader
@@ -112,22 +107,9 @@ class XtreamLibraryFragment : Fragment() {
     /** The only list that is shown, see [ShownLists.get] */
     private var shownList: String? = null
     private var tabs = listOf<Tab>(Tab.Start)
-    /** Those in the row below the others */
-    private var folderTabs = emptyList<Tab>()
-    private var tabNames = emptyList<String>()
     private var tab: Tab = Tab.Start
     /** Cover to go back to once the titles are loaded, see [onSaveInstanceState] */
     private var restoredPosition = 0
-    private var userFolders = emptyList<UserFolder>()
-    /** What the folders have from computers */
-    private lateinit var folderVideos: FolderVideos
-    /** For what the folders have from other sections */
-    private lateinit var otherLoader: XtreamLoader
-    private var others = FolderLibraries()
-    private var otherPlaces = emptySet<TitlePlace>()
-    private var loadingOthers = false
-    /** Whether the user is choosing the titles of a folder on another screen */
-    private var choosingTitles = false
     private var filter = TitleFilter()
     private var state = State.LOADING
     private var loggingIn = false
@@ -153,9 +135,6 @@ class XtreamLibraryFragment : Fragment() {
         loader = XtreamLoader(viewLifecycleOwner)
         refresher = XtreamLoader(viewLifecycleOwner)
         refreshing = false
-        otherLoader = XtreamLoader(viewLifecycleOwner)
-        otherPlaces = emptySet()
-        loadingOthers = false
 
         savedInstanceState?.getString(STATE_TAB)?.let {
             tab = Tab.restore(it)
@@ -164,10 +143,8 @@ class XtreamLibraryFragment : Fragment() {
 
         val isNew = AppLook.isNew(requireContext())
         tabAdapter = ChipAdapter({ showTabMenu(tabs.getOrNull(it)) }) { openTab(tabs[it]) }
-        folderAdapter = ChipAdapter({ showTabMenu(folderTabs.getOrNull(it)) }) { openTab(folderTabs[it]) }
         coverAdapter = CoverAdapter(null, ::openItem, ::showItemMenu, XtreamPlayer::getUrl,
             isCompact = isNew, onFocus = ::showPosition)
-        folderVideos = FolderVideos(this, setOf(SmbComputer.HOME), ::updateItems, ::showPosition)
         shelfAdapter = ShelfAdapter(::openItem, ::showItemMenu, XtreamPlayer::getUrl, isNew)
         with (binding) {
             title.setText(source.getTitle(kind))
@@ -175,15 +152,13 @@ class XtreamLibraryFragment : Fragment() {
             tabList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL,
                 stopAtEnd = !isNew)
             tabList.adapter = tabAdapter
-            folderList.layoutManager = FocusLinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL)
-            folderList.adapter = folderAdapter
             shelfList.layoutManager = ShelfLayoutManager(requireContext())
             shelfList.adapter = shelfAdapter
             coverList.layoutManager = FocusGridLayoutManager(requireContext(),
                 MainMenu.getCoversPerRow(requireContext()), alignTop = isNew,
                 minWidth = PhoneLook.getItemWidth(requireContext(), R.dimen.phone_cover_width))
             coverList.setHasFixedSize(true)
-            coverList.adapter = ConcatAdapter(coverAdapter, folderVideos.adapter)
+            coverList.adapter = coverAdapter
             if (isPhone) {
                 coverList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                     // also called after a layout, where views can't be changed yet
@@ -232,16 +207,9 @@ class XtreamLibraryFragment : Fragment() {
         if (state == State.CONTENT && tab == Tab.Start)
             shelfAdapter.update(createShelves())
         // titles can also be added on other screens
-        if (hasTitles()) {
+        if (hasTitles())
             showTabs(keepFocus = true)
-            loadOthers()
-        }
         updateSelection()
-        if (choosingTitles) {
-            choosingTitles = false
-            if (state == State.CONTENT && tab is Tab.OfFolder)
-                focusFirstCover()
-        }
         library?.let { TitleIndexer.start(requireContext(), it.items) }
         refreshOutdated()
         handler.post(updateRunnable)
@@ -295,13 +263,11 @@ class XtreamLibraryFragment : Fragment() {
         }
         updateCoverState()
         val old = tab
-        val oldFolder = getUserFolder()
         showTabs(keepFocus = true)
-        loadOthers()
         when {
             tab != old -> showTab(false)
             tab == Tab.Start -> shelfAdapter.update(createShelves())
-            tab == Tab.MyList || getUserFolder() != oldFolder -> updateSelection()
+            tab == Tab.MyList -> updateSelection()
         }
         updateChanged()
     }
@@ -543,40 +509,13 @@ class XtreamLibraryFragment : Fragment() {
 
     private fun hasTitles() = !library?.items.isNullOrEmpty()
 
+    /** It is shown in the favorites, where the titles from all sections are together. */
     private fun createFolder() {
         val context = requireContext()
         UserFolderDialogs.askName(context, getString(R.string.user_folder_new), "") { name ->
-            if (library == null)
-                return@askName
-            val key = UserFolders.create(context, name, place)
-            tab = Tab.OfFolder(key)
-            showTabs(keepFocus = true)
-            if (isPhone)
-                binding.tabList.scrollToPosition(tabs.indexOf(tab))
-            else
-                binding.folderList.scrollToPosition(folderTabs.indexOf(tab))
-            showTab(false)
-            chooseFolderTitles(key)
+            startScreen(UserFolderActivity.createIntent(context, UserFolders.create(context, name, place), place))
+            Toast.makeText(context, R.string.user_folder_where, Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun chooseFolderTitles(folder: String) {
-        choosingTitles = true
-        startScreen(UserFolderActivity.createIntent(requireContext(), folder, place))
-    }
-
-    private fun showFolderMenu(folder: UserFolder) = UserFolderDialogs.showMenu(requireContext(), folder, {
-        openTab(Tab.OfFolder(folder.key))
-        chooseFolderTitles(folder.key)
-    }) { key ->
-        val wasOpen = tab == Tab.OfFolder(folder.key)
-        if (wasOpen && key != null)
-            tab = Tab.OfFolder(key)
-        showTabs(keepFocus = true)
-        if (wasOpen && key == null)
-            showTab(false)
-        else
-            updateSummary()
     }
 
     // Folders
@@ -715,7 +654,7 @@ class XtreamLibraryFragment : Fragment() {
             showTabs(keepFocus = true)
             when (tab) {
                 Tab.Start -> shelfAdapter.update(createShelves())
-                Tab.MyList, is Tab.OfFolder -> updateSelection()
+                Tab.MyList -> updateSelection()
                 // otherwise shown when the tab is opened again, nothing should move while browsing
                 else -> if (updateAll) updateCovers(selectTitles(new))
             }
@@ -729,41 +668,21 @@ class XtreamLibraryFragment : Fragment() {
 
     private fun showTabs(keepFocus: Boolean) {
         val library = library ?: return
-        userFolders = UserFolders.load(requireContext())
-        if (getOtherPlaces() != otherPlaces)
-            loadOthers()
-        val allFolders = userFolders.map { Tab.OfFolder(it.key) }
-        // on a phone there is no room for another row
-        val newTabs = listOf(Tab.Start, Tab.MyList) + (if (isPhone) allFolders else emptyList()) +
-                Tab.All + library.getGenres().map { Tab.OfGenre(it) }
-        val newFolders = if (isPhone) emptyList() else allFolders
-        val names = (newTabs + newFolders).map(::getName)
-        if (keepFocus && newTabs == tabs && newFolders == folderTabs && names == tabNames)
+        val newTabs = listOf(Tab.Start, Tab.MyList, Tab.All) + library.getGenres().map { Tab.OfGenre(it) }
+        if (keepFocus && newTabs == tabs)
             return
         tabs = newTabs
-        folderTabs = newFolders
-        tabNames = names
-        if (tab !in tabs && tab !in folderTabs)
+        if (tab !in tabs)
             tab = Tab.All
-        // hiding it would move the focus to the menu
-        if (folderTabs.isEmpty() && binding.folderList.hasFocus())
-            binding.tabList.getChildAt(0)?.requestFocus()
-        binding.folderList.isVisible = folderTabs.isNotEmpty()
         val show = if (keepFocus) ChipAdapter::update else ChipAdapter::set
-        show(tabAdapter, names.take(tabs.size), tabs.indexOf(tab))
-        show(folderAdapter, names.drop(tabs.size), folderTabs.indexOf(tab))
+        show(tabAdapter, tabs.map(::getName), tabs.indexOf(tab))
     }
 
-    private fun hideTabs() {
-        tabAdapter.set(emptyList(), -1)
-        folderAdapter.set(emptyList(), -1)
-        binding.folderList.isVisible = false
-    }
+    private fun hideTabs() = tabAdapter.set(emptyList(), -1)
 
     private fun selectTab(new: Tab) {
         tab = new
         tabAdapter.select(tabs.indexOf(new))
-        folderAdapter.select(folderTabs.indexOf(new))
     }
 
     private fun getName(tab: Tab) = when (tab) {
@@ -771,11 +690,7 @@ class XtreamLibraryFragment : Fragment() {
         Tab.MyList -> getString(R.string.my_list)
         Tab.All -> getString(R.string.library_all)
         is Tab.OfGenre -> getString(tab.genre.label)
-        is Tab.OfFolder -> userFolders.find { it.key == tab.key }?.name.orEmpty()
     }
-
-    /** The open folder, null if this is another tab */
-    private fun getUserFolder() = (tab as? Tab.OfFolder)?.let { tab -> userFolders.find { it.key == tab.key } }
 
     private fun openTab(new: Tab) {
         if (library == null)
@@ -787,9 +702,6 @@ class XtreamLibraryFragment : Fragment() {
     /** @param moveOn whether to move the focus to the covers */
     private fun showTab(moveOn: Boolean) {
         val library = library ?: return
-        val videos = selectVideos()
-        folderVideos.show(videos)
-        coverAdapter.showSource = tab is Tab.OfFolder
         if (tab == Tab.Start) {
             coverAdapter.set(emptyList())
             shelfAdapter.update(createShelves())
@@ -798,18 +710,9 @@ class XtreamLibraryFragment : Fragment() {
             val items = selectTitles(library)
             coverAdapter.set(items)
             binding.coverList.scrollToPosition(0)
-            if (items.isEmpty() && videos.isEmpty()) {
-                if (tab is Tab.OfFolder && loadingOthers) {
-                    showState(State.LOADING)
-                    updateSummary()
-                    return
-                }
-                binding.message.setText(when {
-                    tab == Tab.MyList && MyList.list(requireContext(), source, kind).isEmpty() ->
-                        R.string.my_list_empty
-                    getUserFolder()?.isEmpty == true -> R.string.user_folder_empty
-                    else -> R.string.library_nothing
-                })
+            if (items.isEmpty()) {
+                val isListEmpty = tab == Tab.MyList && MyList.list(requireContext(), source, kind).isEmpty()
+                binding.message.setText(if (isListEmpty) R.string.my_list_empty else R.string.library_nothing)
                 showState(State.MESSAGE)
                 updateSummary()
                 return
@@ -826,44 +729,13 @@ class XtreamLibraryFragment : Fragment() {
         val context = requireContext()
         if (tab == Tab.MyList)
             return library.selectMyList(context, kind, XtreamAccountStore.loadMyListOrder(context, source, kind), filter)
-        val order = XtreamAccountStore.loadOrder(context, source, kind)
-        val folder = getUserFolder() ?: return library.select((tab as? Tab.OfGenre)?.genre, order, filter)
-        return library.sortAll(TitlePlace.entries.flatMap {
-            getLibrary(it)?.select(folder, order, filter).orEmpty()
-        }, order)
+        return library.select((tab as? Tab.OfGenre)?.genre, XtreamAccountStore.loadOrder(context, source, kind), filter)
     }
 
-    /** What is on computers, nothing is known about it that could be compared with a filter. */
-    private fun selectVideos() = getUserFolder()?.videos?.takeIf { filter == TitleFilter() }.orEmpty()
-
-    private fun getLibrary(place: TitlePlace) = if (place == this.place) library else others[place]
-
-    private fun getOtherPlaces() = FolderLibraries.getPlaces(userFolders) - place
-
-    /** Loads what the folders have from other sections, or what has changed there. */
-    private fun loadOthers() {
-        val context = requireContext().applicationContext
-        val places = getOtherPlaces()
-        val old = others
-        otherPlaces = places
-        loadingOthers = true
-        otherLoader.load({ old.update(context, places) }) { result ->
-            loadingOthers = false
-            others = result.getOrDefault(old)
-            if (library == null || tab !is Tab.OfFolder)
-                return@load
-            if (state == State.LOADING)
-                showTab(false)
-            else if (others !== old)
-                updateSelection()
-            TitleIndexer.start(context, getUserFolder()?.let { others.select(context, it) }.orEmpty())
-        }
-    }
-
-    /** For the tabs with what the user has put there */
+    /** For the tab with what the user has put there */
     private fun updateSelection() {
         val library = library ?: return
-        if ((tab == Tab.MyList || tab is Tab.OfFolder) && library.items.isNotEmpty())
+        if (tab == Tab.MyList && library.items.isNotEmpty())
             updateCovers(selectTitles(library))
     }
 
@@ -871,10 +743,8 @@ class XtreamLibraryFragment : Fragment() {
     private fun updateCovers(items: List<XtreamItem>) {
         if (state != State.CONTENT && state != State.MESSAGE)
             return
-        val videos = selectVideos()
-        if (state == State.CONTENT && (items.isNotEmpty() || videos.isNotEmpty())) {
+        if (state == State.CONTENT && items.isNotEmpty()) {
             coverAdapter.update(items)
-            folderVideos.show(videos)
             showPosition(binding.coverList.focusedChild)
         } else {
             showTab(false)
@@ -935,7 +805,6 @@ class XtreamLibraryFragment : Fragment() {
         when (tab) {
             Tab.MyList -> showMyListSortDialog(hasFilters = false)
             Tab.All, is Tab.OfGenre -> createFolder()
-            is Tab.OfFolder -> showFolderMenu(userFolders.find { it.key == tab.key } ?: return false)
             else -> return false
         }
         return true
@@ -973,7 +842,7 @@ class XtreamLibraryFragment : Fragment() {
         }
     }
 
-    private fun getCoverCount() = coverAdapter.itemCount + folderVideos.adapter.itemCount
+    private fun getCoverCount() = coverAdapter.itemCount
 
     /**
      * Shows where in the list the user is.
@@ -1052,16 +921,12 @@ class XtreamLibraryFragment : Fragment() {
         }
     }
 
-    private fun updateCoverState() {
-        coverAdapter.updateState()
-        folderVideos.adapter.updateState()
-    }
+    private fun updateCoverState() = coverAdapter.updateState()
 
     private fun openItem(item: XtreamItem) =
         startScreen(XtreamPlayer.createPageIntent(requireContext(), item))
 
-    private fun showItemMenu(item: XtreamItem) = XtreamPlayer.showMenu(requireContext(), item,
-        getLibrary(TitlePlace(item))) {
+    private fun showItemMenu(item: XtreamItem) = XtreamPlayer.showMenu(requireContext(), item, library) {
         // it can take a while to look up a new name
         if (view != null)
             updateItems()
@@ -1073,14 +938,10 @@ class XtreamLibraryFragment : Fragment() {
         updateCoverState()
         if (tab == Tab.Start)
             shelfAdapter.update(createShelves())
-        // the title may have been put in a folder, also in a new one
         if (hasTitles())
             showTabs(keepFocus = true)
         updateSelection()
         updateChanged()
-        // the title can be from another section
-        if (tab is Tab.OfFolder)
-            loadOthers()
     }
 
     companion object {

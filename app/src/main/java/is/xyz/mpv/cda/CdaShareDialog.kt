@@ -168,7 +168,11 @@ object CdaShareDialog {
                 url.site.sync.onChange?.invoke()
                 tell(context.getString(R.string.cda_video_added, video.title))
             }
-            result.onFailure { tell(context.getString(if (url.site == VideoSite.CDA) R.string.cda_video_error else R.string.vider_video_error)) }
+            result.onFailure { tell(context.getString(when {
+                url.site == VideoSite.CDA -> R.string.cda_video_error
+                it is ViderClient.LimitException -> R.string.vider_error_limit
+                else -> R.string.vider_video_error
+            })) }
         }
     }
 

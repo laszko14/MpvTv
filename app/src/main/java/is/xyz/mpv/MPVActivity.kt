@@ -2000,6 +2000,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     /** What to tell the user if the video that is being opened can't be played, 0 if nothing */
     private var openError = 0
+    /** What exactly went wrong, for the message */
+    private var openErrorDetail = ""
 
     /**
      * Points mpv to the real address of a video from the Xtream account.
@@ -2008,6 +2010,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun resolveXtreamUrl() {
         val url = MPVLib.getPropertyString("path")?.let { XtreamUrl.parse(it) } ?: return
         openError = R.string.xtream_error_play
+        openErrorDetail = ""
         val account = XtreamAccountStore.load(this) ?: return
         // The address contains the credentials and mpv logs addresses in many places,
         // this has to be set first.
@@ -2044,7 +2047,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 MPVLib.command(arrayOf("set", "file-local-options/referrer", link.referrer))
             MPVLib.setPropertyString("stream-open-filename", link.address)
             cdaLink = link
+            openErrorDetail = getString(R.string.video_error_file)
         } catch (e: IOException) {
+            openErrorDetail = getString(R.string.video_error_address, e.message.orEmpty())
             Log.w(TAG, "Failed to get the address of the video", e)
         }
     }
@@ -2063,8 +2068,11 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     private fun showOpenError() {
-        val message = openError
+        var message = getString(openError)
+        if (openErrorDetail.isNotEmpty())
+            message += "\n\n$openErrorDetail"
         openError = 0
+        openErrorDetail = ""
         // not an error if the user got tired of waiting
         if (isFinishing)
             return

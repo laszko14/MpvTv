@@ -31,8 +31,9 @@ data class CdaUrl(val id: String, val site: VideoSite = VideoSite.CDA) {
 /**
  * @param duration in ms, 0 if unknown
  * @param added when it was uploaded, 0 if unknown. On CDA the ID says what is newer.
+ * @param listed when it came to the list of the user, in minutes, see [VideoList]. 0 if that was before 0.42.
  */
-data class CdaVideo(val url: CdaUrl, val title: String, val duration: Long, val added: Long = 0)
+data class CdaVideo(val url: CdaUrl, val title: String, val duration: Long, val added: Long = 0, val listed: Long = 0)
 
 /**
  * @param name unique

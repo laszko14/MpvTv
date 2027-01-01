@@ -77,8 +77,12 @@ object ViderSync : VideoSync {
 
         fun getStatus(): String {
             val reader = reader
-            return if (reader == null || reader.total <= 1) context.getString(R.string.vider_connecting) else
-                context.getString(R.string.cda_sync_folders, reader.done, reader.total, reader.videos)
+            return when {
+                reader == null -> context.getString(R.string.vider_connecting)
+                reader.waiting > 0 -> context.getString(R.string.vider_waiting, reader.waiting, reader.done, reader.total)
+                reader.total <= 1 -> context.getString(R.string.vider_connecting)
+                else -> context.getString(R.string.cda_sync_folders, reader.done, reader.total, reader.videos)
+            }
         }
 
         fun start() {
@@ -86,7 +90,11 @@ object ViderSync : VideoSync {
             val old = shares.map { share -> if (isNew) emptyList() else list.filter { CdaShare.of(it) == share } }
             executor.execute {
                 for ((share, folders) in shares.zip(old)) {
-                    val reader = ViderReader(share, folders)
+                    val reader = ViderReader(share, folders, { part ->
+                        // what is there can be watched while it waits for the rest
+                        if (!choose)
+                            handler.post { if (!isCancelled) save(share, part) }
+                    })
                     this.reader = reader
                     val result = try {
                         if (isCancelled)
@@ -118,7 +126,11 @@ object ViderSync : VideoSync {
             val new = result.getOrElse {
                 Log.w(TAG, "Failed to read a folder: ${it.javaClass.simpleName}")
                 if (isNew)
-                    fail(if (it is ViderClient.MissingException) R.string.vider_error_missing else R.string.vider_error_connection)
+                    fail(when (it) {
+                        is ViderClient.MissingException -> R.string.vider_error_missing
+                        is ViderClient.LimitException -> R.string.vider_error_limit
+                        else -> R.string.vider_error_connection
+                    })
                 else
                     failed += old.firstOrNull()?.name ?: share.folder
                 return
@@ -138,6 +150,15 @@ object ViderSync : VideoSync {
                 }
                 return
             }
+            save(share, new)
+        }
+
+        private fun save(share: CdaShare, new: ViderReader.Result) {
+            val (old, others) = ViderList.loadAll(context).partition { CdaShare.of(it) == share }
+            val keys = new.folders.mapTo(mutableSetOf()) { it.key }
+            // as long as something is missing these can still be there
+            val rest = if (new.failed.isEmpty()) emptyList() else old.filter { it.key !in keys }
+            val folders = makeUnique(new.folders + rest, others)
             val now = getVideos(folders)
             val before = getVideos(old)
             ViderList.saveShare(context, share, folders, isSeries)
