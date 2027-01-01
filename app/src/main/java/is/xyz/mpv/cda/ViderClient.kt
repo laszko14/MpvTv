@@ -39,8 +39,9 @@ internal object ViderClient {
      * The site gives no more pages until the user has entered the code from a picture, or for some minutes.
      * @param page what was asked for
      * @param picture address of the one with the code
+     * @param jar whom it asks
      */
-    class LimitException(val page: String = "", val picture: String = "") : IOException("the site asks for a code")
+    class LimitException internal constructor(val page: String = "", val picture: String = "", internal val jar: Jar = guest) : IOException("the site asks for a code")
 
     /**
      * The site doesn't accept the account.
@@ -50,6 +51,41 @@ internal object ViderClient {
 
     /** @param details what was wrong with the answer, for the user to pass on. Nothing from the account is in there. */
     class AnswerException(val details: String) : IOException(details)
+
+    /** Cookies, by them the site knows who is logged in or has entered the code. Only needed for as long as the app runs. */
+    internal class Jar {
+        private val cookies = mutableMapOf<String, String>()
+
+        @get:Synchronized
+        val names get() = cookies.keys.joinToString()
+
+        @Synchronized
+        fun clear() = cookies.clear()
+
+        @Synchronized
+        override fun toString() = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+
+        @Synchronized
+        fun save(connection: HttpURLConnection) {
+            // it sends the same ones several times, the last one counts. The clock of a TV can be wrong.
+            val now = parseDate(connection.getHeaderField("Date").orEmpty()) ?: System.currentTimeMillis()
+            for (i in generateSequence(0) { it + 1 }.takeWhile { connection.getHeaderField(it) != null }) {
+                if (!connection.getHeaderFieldKey(i).equals("Set-Cookie", true))
+                    continue
+                val parts = connection.getHeaderField(i).split(';')
+                val name = parts[0].substringBefore('=').trim()
+                // some of its servers only send the date
+                val expires = parts.map { it.trim() }.find { it.startsWith("expires=", true) }?.let { parseDate(it.substringAfter('=')) }
+                if (parts.any { it.trim().equals("Max-Age=0", true) } || (expires != null && expires <= now))
+                    cookies -= name
+                else
+                    cookies[name] = parts[0].substringAfter('=', "").trim()
+            }
+        }
+    }
+
+    private val guest = Jar()
+    private val account = Jar()
 
     private const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
@@ -64,7 +100,7 @@ internal object ViderClient {
     private val LOGGED_OUT = Regex("<head[^>]* data-logged=\"0?\"")
     private val TAG = Regex("<[^>]*>")
     private const val MAX_MESSAGE = 200
-    private const val MAX_REDIRECTS = 3
+    private const val MAX_REDIRECTS = 5
     private const val CODE_FIELD = "name=\"captcha\""
     // there is nothing in the address that says for how long it works
     private const val LIFETIME = 12 * 3600_000L
@@ -85,7 +121,7 @@ internal object ViderClient {
     fun getAddress(folder: String) = "$SITE/dir/+d$folder"
 
     /** Blocks. Any failure is an [IOException]. */
-    fun getPage(folder: String): ViderPage = parsePage(request(getAddress(folder)) { ITEM_START in it })
+    fun getPage(folder: String): ViderPage = parsePage(request(getAddress(folder), { ITEM in it }) { ITEM_START in it })
 
     /** Blocks, see [VideoSite.getVideo] */
     fun getVideo(url: CdaUrl): CdaVideo {
@@ -240,32 +276,29 @@ internal object ViderClient {
      * Blocks. Does what the button on the site does. Any failure is an [IOException], a [LoginException]
      * if the account is the reason, a [LimitException] if it wants a code before.
      */
-    fun logIn(account: CdaAccount) {
+    fun logIn(user: CdaAccount) {
         // the cookies stay, the site could know by them that a code was entered
-        val form = JSONObject().put("email_login", account.user).put("password_login", account.password)
+        val form = JSONObject().put("email_login", user.user).put("password_login", user.password)
             .put("remember_login", 1).put("provider_login", "")
-        open("$SITE/account/signin_set", form.toString(), isJson = true) { connection ->
+        open("$SITE/account/signin_set", form.toString(), isJson = true, jar = account) { connection ->
             val text = readText(connection)
             // the code can only be sent to a page
-            findLimit("$SITE/", text)?.let { throw it }
+            findLimit("$SITE/", text, account)?.let { throw it }
             checkAnswer(text, "${connection.responseCode} ${connection.contentType.orEmpty().substringBefore(';')}")
         }
         // it can say that it worked and still forget it
         isLoggedIn = true
         var address = "$SITE/"
         for (i in 1..MAX_REDIRECTS) {
-            address = open(address) { connection ->
+            address = open(address, jar = account) { connection ->
                 updateLogin(readText(connection))
-                if (connection.responseCode in 300..399)
-                    URL(URL(address), connection.getHeaderField("Location").orEmpty()).toString()
-                else
-                    ""
+                if (connection.responseCode in 300..399) findTarget(connection) else ""
             }
             if (!address.startsWith("$SITE/"))
                 break
         }
         if (!isLoggedIn)
-            throw AnswerException("session: " + synchronized(cookies) { cookies.keys.joinToString() })
+            throw AnswerException("session: ${account.names}")
     }
 
     /** @param type what to say about it if it isn't known */
@@ -283,37 +316,95 @@ internal object ViderClient {
     }
 
     fun endSession() {
-        synchronized(cookies) { cookies.clear() }
+        account.clear()
         isLoggedIn = false
     }
 
-    /** @param isValid whether the page is what it should be */
-    private fun request(address: String, isValid: (String) -> Boolean): String = retry {
-        open(address) { connection ->
-            val code = connection.responseCode
-            val text = readText(connection)
-            updateLogin(text)
-            if (code == HttpURLConnection.HTTP_NOT_FOUND)
-                throw findLimit(address, text) ?: MissingException()
-            if (code != HttpURLConnection.HTTP_OK)
-                throw IOException("server answered $code")
-            if (!isValid(text))
-                throw MissingException()
-            text
-        }
+    /**
+     * Why pages are read without the account although somebody is logged in, null if they aren't.
+     * Nothing from the account is in there.
+     */
+    @Volatile
+    var problem: String? = null
+        private set
+
+    /** To be called when the user starts something new, then pages are tried with the account again. */
+    fun resetProblem() {
+        problem = null
     }
 
+    /**
+     * What those who are logged in get can be different. Without the account it works like for everybody else.
+     * @param isValid whether the page is what it should be
+     * @param isComplete whether it also has everything that it should have, only asked for pages with the account
+     */
+    private fun request(address: String, isComplete: (String) -> Boolean = { true }, isValid: (String) -> Boolean): String {
+        if (!isLoggedIn || problem != null)
+            return retry { readPage(address, guest, isValid) }
+        val error = try {
+            return retry { readPage(address, account) { isValid(it) && isComplete(it) } }
+        } catch (e: LimitException) {
+            throw e
+        } catch (e: IOException) {
+            if (Thread.currentThread().isInterrupted)
+                throw e
+            e
+        }
+        val text = retry { readPage(address, guest, isValid) }
+        // so it was because of the account
+        problem = when (error) {
+            is AnswerException -> error.details
+            is MissingException -> "no list"
+            else -> error.javaClass.simpleName
+        }
+        return text
+    }
+
+    /** Blocks. Goes where the site sends it to. */
+    private fun readPage(address: String, jar: Jar, isValid: (String) -> Boolean): String {
+        var next = address
+        for (i in 0..MAX_REDIRECTS) {
+            val (page, target) = open(next, jar = jar) { connection ->
+                val code = connection.responseCode
+                val text = readText(connection)
+                if (jar === account)
+                    updateLogin(text)
+                if (code == HttpURLConnection.HTTP_NOT_FOUND)
+                    throw findLimit(next, text, jar) ?: MissingException()
+                if (code !in 300..399) {
+                    if (code != HttpURLConnection.HTTP_OK)
+                        throw AnswerException("page: $code")
+                    if (!isValid(text))
+                        throw MissingException()
+                    text to ""
+                } else {
+                    null to findTarget(connection)
+                }
+            }
+            if (page != null)
+                return page
+            if (!target.startsWith("$SITE/"))
+                throw AnswerException("page: redirect to ${target.substringAfter("://").substringBefore('/').take(50)}")
+            next = target
+        }
+        throw AnswerException("page: redirects")
+    }
+
+    /** Browsers know that there's always encryption on this site, whatever it says. */
+    private fun findTarget(connection: HttpURLConnection) =
+        URL(connection.url, connection.getHeaderField("Location").orEmpty()).toString().replaceFirst(Regex("^http:"), "https:")
+
     /** The page with the code is also the one for what doesn't exist, only the form tells them apart. */
-    internal fun findLimit(address: String, html: String): LimitException? {
+    private fun findLimit(address: String, html: String, jar: Jar): LimitException? {
         if (CODE_FIELD !in html)
             return null
         // the logo is there too, the one with the code is right before the field
         val picture = PICTURE.findAll(html.substringBefore(CODE_FIELD)).lastOrNull()
-        return LimitException(address, picture?.let { SITE + unescape(it.groupValues[1]) }.orEmpty())
+        return LimitException(address, picture?.let { SITE + unescape(it.groupValues[1]) }.orEmpty(), jar)
     }
 
     /** Blocks. @return the picture with the code */
-    fun loadPicture(limit: LimitException): ByteArray = open(limit.picture, referrer = limit.page) { connection ->
+    fun loadPicture(limit: LimitException): ByteArray = open(limit.picture, referrer = limit.page, jar = limit.jar) { connection ->
         if (connection.responseCode != HttpURLConnection.HTTP_OK)
             throw IOException("server answered ${connection.responseCode}")
         val bytes = connection.inputStream.use { input ->
@@ -335,29 +426,9 @@ internal object ViderClient {
     /** Blocks. Whether the [code] was right shows the next page that is asked for. */
     fun sendCode(limit: LimitException, code: String) {
         val text = "captcha=" + URLEncoder.encode(code, "UTF-8")
-        open(limit.page, text, limit.page) { connection ->
+        open(limit.page, text, limit.page, jar = limit.jar) { connection ->
             if (connection.responseCode >= 500)
                 throw IOException("server answered ${connection.responseCode}")
-        }
-    }
-
-    // The site knows by these who has entered the code. They're only needed for as long as the app runs.
-    private val cookies = mutableMapOf<String, String>()
-
-    private fun saveCookies(connection: HttpURLConnection) = synchronized(cookies) {
-        // it sends the same ones several times, the last one counts. The clock of a TV can be wrong.
-        val now = parseDate(connection.getHeaderField("Date").orEmpty()) ?: System.currentTimeMillis()
-        for (i in generateSequence(0) { it + 1 }.takeWhile { connection.getHeaderField(it) != null }) {
-            if (!connection.getHeaderFieldKey(i).equals("Set-Cookie", true))
-                continue
-            val parts = connection.getHeaderField(i).split(';')
-            val name = parts[0].substringBefore('=').trim()
-            // some of its servers only send the date
-            val expires = parts.map { it.trim() }.find { it.startsWith("expires=", true) }?.let { parseDate(it.substringAfter('=')) }
-            if (parts.any { it.trim().equals("Max-Age=0", true) } || (expires != null && expires <= now))
-                cookies -= name
-            else
-                cookies[name] = parts[0].substringAfter('=', "").trim()
         }
     }
 
@@ -391,7 +462,7 @@ internal object ViderClient {
      * @param isJson whether that is JSON, like what the scripts of the site send
      */
     private fun <T> open(address: String, form: String? = null, referrer: String = "$SITE/", isJson: Boolean = false,
-        action: (HttpURLConnection) -> T): T {
+        jar: Jar = guest, action: (HttpURLConnection) -> T): T {
         val connection = URL(address).openConnection() as HttpURLConnection
         var isGood = false
         try {
@@ -403,7 +474,7 @@ internal object ViderClient {
                 setRequestProperty("Referer", referrer)
                 // those of the files need none
                 if (address.startsWith("$SITE/")) {
-                    val text = synchronized(cookies) { cookies.entries.joinToString("; ") { "${it.key}=${it.value}" } }
+                    val text = jar.toString()
                     if (text.isNotEmpty())
                         setRequestProperty("Cookie", text)
                 }
@@ -417,7 +488,7 @@ internal object ViderClient {
                     outputStream.use { it.write(form.toByteArray()) }
                 }
                 if (address.startsWith("$SITE/"))
-                    saveCookies(this)
+                    jar.save(this)
             }
             return action(connection).also { isGood = connection.responseCode == HttpURLConnection.HTTP_OK }
         } finally {

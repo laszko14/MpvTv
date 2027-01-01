@@ -174,7 +174,7 @@ object ViderSync : VideoSync {
                         is ViderClient.MissingException -> R.string.vider_error_missing
                         is ViderClient.LimitException -> R.string.vider_error_limit
                         else -> R.string.vider_error_connection
-                    })
+                    }, (it as? ViderClient.AnswerException)?.details)
                 else
                     failed += old.firstOrNull()?.name ?: share.folder
                 return
@@ -245,7 +245,7 @@ object ViderSync : VideoSync {
             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
 
-        private fun fail(@StringRes message: Int) {
+        private fun fail(@StringRes message: Int, details: String? = null) {
             finish()
             if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -253,7 +253,7 @@ object ViderSync : VideoSync {
             }
             with (AlertDialog.Builder(activity)) {
                 setTitle(R.string.vider_shared)
-                setMessage(message)
+                setMessage(listOfNotNull(context.getString(message), details?.let { "($it)" }).joinToString("\n"))
                 setPositiveButton(R.string.dialog_ok, null)
                 show()
             }
