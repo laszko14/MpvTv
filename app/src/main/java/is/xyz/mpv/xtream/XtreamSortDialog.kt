@@ -15,16 +15,10 @@ import `is`.xyz.mpv.databinding.DialogXtreamSortBinding
 /**
  * Panel with the order and filters. Changes take effect right away.
  * @param folders those that can be chosen from
- * @param title what this is about
- * @param availableOrders those that make sense for the list
- * @param hasFilters false to only show the order
  */
 class XtreamSortDialog(
     context: Context,
     private val folders: List<XtreamCategory>,
-    private val title: String,
-    private val availableOrders: List<TitleOrder>,
-    private val hasFilters: Boolean,
     private var order: TitleOrder,
     private var filter: TitleFilter,
     private val onChange: (TitleOrder, TitleFilter) -> Unit,
@@ -38,13 +32,9 @@ class XtreamSortDialog(
         window?.setGravity(Gravity.END)
 
         with (binding) {
-            title.text = this@XtreamSortDialog.title
-            addChoices(orders, availableOrders.map { it to context.getString(it.label) }, order) { order = it }
-            root.doOnLayout { orders.getChildAt(availableOrders.indexOf(order)).requestFocus() }
-            for (view in arrayOf(ratingsLabel, ratings, yearsLabel, years, foldersLabel, folders))
-                view.isVisible = hasFilters
-            if (!hasFilters)
-                return
+            title.text = context.getString(R.string.sort_title)
+            addChoices(orders, TitleOrder.entries.map { it to context.getString(it.label) }, order) { order = it }
+            root.doOnLayout { orders.getChildAt(order.ordinal).requestFocus() }
             addChoices(ratings, RATINGS.map {
                 it to if (it == 0) context.getString(R.string.filter_rating_any)
                     else context.getString(R.string.filter_rating_min, it)

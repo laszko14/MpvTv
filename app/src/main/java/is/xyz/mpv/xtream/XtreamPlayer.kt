@@ -48,7 +48,7 @@ object XtreamPlayer {
      */
     fun showMenu(context: Context, item: XtreamItem, library: XtreamLibrary?, onChanged: () -> Unit) {
         val listed = MyList.contains(context, item)
-        val listAction = (if (listed) R.string.my_list_remove else R.string.my_list_add) to
+        val listAction = (if (listed) R.string.favorites_remove else R.string.favorites_add) to
                 { MyList.set(context, item, !listed) }
         val url = getUrl(item)
         val actions = mutableListOf(listAction)

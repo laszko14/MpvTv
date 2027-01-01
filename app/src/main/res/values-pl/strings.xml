@@ -294,7 +294,6 @@
     <string name="work_failed">Nie udało się pobrać wszystkiego, reszta później</string>
     <string name="library_key_refused">TMDB odrzuciło klucz</string>
     <string name="library_nothing">Nic nie pasuje. Zmień filtry pod guzikiem „Sortuj”.</string>
-    <string name="my_list">Moja Lista</string>
     <string name="menu_favorites">Moje ulubione</string>
     <string name="menu_recent">Kontynuuj oglądanie</string>
     <string name="menu_computer">Komputer</string>
@@ -302,7 +301,7 @@
     <string name="menu_move_hint">OK upuść  •  ▲ ▼ przesuń  •  Wstecz anuluj</string>
     <string name="menu_move_hint_top">OK upuść  •  ◀ ▶ przesuń  •  Wstecz anuluj</string>
     <string name="source_online">Online</string>
-    <string name="favorites_empty">Tu jeszcze nic nie ma. Przytrzymaj OK na okładce filmu lub serialu i wybierz „Dodaj do Mojej Listy”. Pojawią się tu też Twoje foldery.</string>
+    <string name="favorites_empty">Tu jeszcze nic nie ma. Przytrzymaj OK na okładce filmu lub serialu i wybierz „Dodaj do ulubionych”. Pojawią się tu też Twoje foldery.</string>
     <string name="favorites_folder_empty">W tym folderze nic nie ma.</string>
     <string name="recent_empty">Tu jeszcze nic nie ma. Pojawi się tu to, co oglądasz: filmy, seriale i pliki z komputera.</string>
     <string name="recent_remove">Usuń z „Kontynuuj oglądanie”</string>
@@ -345,14 +344,12 @@
     <string name="user_folder_has_title">✓  %s</string>
     <string name="user_folder_added">Dodano do folderu „%s”</string>
     <string name="user_folder_removed">Usunięto z folderu „%s”</string>
-    <string name="my_list_add">Dodaj do Mojej Listy</string>
-    <string name="my_list_remove">Usuń z Mojej Listy</string>
-    <string name="my_list_empty">Tu jeszcze nic nie ma. Przytrzymaj OK na okładce, aby dodać tytuł do Mojej Listy.</string>
+    <string name="favorites_add">Dodaj do ulubionych</string>
+    <string name="favorites_remove">Usuń z ulubionych</string>
     <string name="sort">Sortuj</string>
     <string name="sort_title">Sortuj i filtruj</string>
     <string name="order">Kolejność</string>
     <string name="order_added">Ostatnio dodane</string>
-    <string name="order_watched">Ostatnio oglądane</string>
     <string name="order_rating">Najwyższa ocena IMDb</string>
     <string name="order_year">Najnowsze (rok)</string>
     <string name="order_name">Alfabetycznie</string>
@@ -609,12 +606,23 @@
     <string name="cda_video_add">Dodaj</string>
     <string name="cda_share_choose">Wybierz do pobrania</string>
     <string name="cda_share_count_chosen">Wybrane wideo: %1$d</string>
-    <string name="cda_choice_folder">Cały folder: %1$s (%2$d)</string>
+    <string name="cda_choice_folder">%1$s (%2$d)</string>
+    <string name="cda_choice_folder_part">%1$s (wybrane %2$d z %3$d)</string>
+    <string name="cda_choice_series">Serial: %1$s (foldery: %2$d, wideo: %3$d)</string>
+    <string name="cda_choice_series_part">Serial: %1$s (foldery: %2$d, wybrane wideo: %3$d z %4$d)</string>
+    <string name="cda_choice_folders_hint">Przytrzymaj folder, żeby zobaczyć jego pliki.</string>
+    <string name="cda_choice_files">Pokaż pliki</string>
+    <string name="cda_choice_back">Wróć</string>
+    <string name="cda_merge">Połącz w serial</string>
+    <string name="cda_merge_split">Rozłącz foldery</string>
+    <string name="cda_merge_name">Nazwa serialu</string>
+    <string name="cda_merge_similar">Dodaj też podobne foldery z tego linku (%1$d)</string>
+    <string name="cda_merge_season">Sezon %1$d:  %2$s</string>
+    <string name="cda_merge_hint">Najpierw zaznacz foldery tego samego serialu, na przykład wszystkie sezony</string>
     <string name="cda_choice_summary">Dodadzą się tylko zaznaczone. Wybrane: %1$d z %2$d</string>
     <string name="cda_choice_empty">Zaznacz co najmniej jedno wideo</string>
     <string name="cda_choice_saved">Wybrane wideo: %1$d. Są już w %2$s.</string>
     <string name="cda_choice_order_site">Jak w linku</string>
-    <string name="cda_choice_order_folders">Alfabetycznie w folderach</string>
     <string name="cda_choice_order_names">Alfabetycznie</string>
     <string name="cda_share_add">Dodaj folder lub wideo z linku</string>
     <string name="cda_share_start">Pobierz całość</string>
@@ -639,6 +647,7 @@
     <string name="cda_folders">Foldery i wybór spisu</string>
     <string name="cda_no_titles">Nic tu jeszcze nie ma. Zaloguj się do CDA albo wybierz spis filmów.</string>
     <string name="cda_go_to_list">Przejdź do listy</string>
+    <string name="cda_share_marked">Ten tytuł jest stąd</string>
     <string name="cda_go_to_list_missing">Tego tytułu nie ma już w żadnym z linków</string>
     <string name="cda_hide">Ukryj</string>
     <string name="cda_hide_done">Ukryto. Przywrócisz to przez ⋮ → Wybierz, co pokazywać.</string>
@@ -698,7 +707,7 @@
     <string name="assistant_button_no_connection">Guzik asystenta nie działa, debugowanie USB jest wyłączone</string>
 
     <string name="sync_title">Synchronizacja</string>
-    <string name="sync_summary">Ten sam postęp, Moja Lista, foldery, kanały i filmy z CDA i Vider na TV i telefonie</string>
+    <string name="sync_summary">Ten sam postęp, ulubione, foldery, kanały i filmy z CDA i Vider na TV i telefonie</string>
     <string name="sync_sign_in">Zaloguj</string>
     <string name="sync_sign_in_summary">Jeśli masz już konto założone na innym urządzeniu</string>
     <string name="sync_sign_up">Załóż konto</string>
@@ -724,7 +733,7 @@
     <string name="sync_error_connect">Brak połączenia z serwerem.</string>
     <string name="sync_error_server">Serwer odmówił (%s).</string>
     <string name="sync_other_title">Inny użytkownik</string>
-    <string name="sync_other_message">Historia, Moja Lista, foldery, filmy z CDA i ustawienia kanałów na tym urządzeniu należą do użytkownika „%1$s”. Co z nimi zrobić?\n\nZastąp: urządzenie będzie miało tylko dane użytkownika „%2$s”.\nDołącz: wszystko trafi na konto „%2$s”.</string>
+    <string name="sync_other_message">Historia, ulubione, foldery, filmy z CDA i ustawienia kanałów na tym urządzeniu należą do użytkownika „%1$s”. Co z nimi zrobić?\n\nZastąp: urządzenie będzie miało tylko dane użytkownika „%2$s”.\nDołącz: wszystko trafi na konto „%2$s”.</string>
     <string name="sync_other_replace">Zastąp</string>
     <string name="sync_other_keep">Dołącz</string>
 
@@ -742,8 +751,8 @@
     <string name="phone_back">Wstecz</string>
     <string name="tv_previous_channel">Poprzedni kanał</string>
     <string name="tv_next_channel">Następny kanał</string>
-    <string name="phone_list">+  Moja Lista</string>
-    <string name="phone_listed">\u2713  Na Mojej Liście</string>
+    <string name="phone_list">+  Ulubione</string>
+    <string name="phone_listed">\u2713  W ulubionych</string>
     <string name="refresh">Odśwież</string>
     <string name="refresh_summary">Pobiera wideo dodane przed chwilą na drugim urządzeniu, razem z okładkami i opisami</string>
     <string name="refresh_lists">Szukam nowych wideo…</string>

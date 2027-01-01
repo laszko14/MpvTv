@@ -110,7 +110,8 @@ object ViderSync : VideoSync {
                         // what is there can be watched while it waits for the rest
                         if (!choose)
                             handler.post { if (!isCancelled) save(share, part) }
-                    }, ::askCode, { folder -> ViderAccountStore.getPage(context, folder) })
+                    }, ::askCode, { folder -> ViderAccountStore.getPage(context, folder) },
+                        { ViderClient.parallel })
                     this.reader = reader
                     val result = try {
                         if (isCancelled)

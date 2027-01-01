@@ -107,6 +107,7 @@ internal object ViderClient {
         "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
     private const val TIMEOUT = 15_000
     private const val MAX_TRIES = 3
+    private const val MAX_PARALLEL = 8
     /** What stands for 0 to 9 in IDs */
     private const val DIGITS = "mnxse815cv"
     private const val MAX_WAIT = 2000L
@@ -146,7 +147,8 @@ internal object ViderClient {
         val error = try {
             return getAccountPage(folder)
         } catch (e: IOException) {
-            if (e is LimitException || e is SessionException || Thread.currentThread().isInterrupted)
+            // if others could be read then it's not because of the account
+            if (e is LimitException || e is SessionException || hasFiles || Thread.currentThread().isInterrupted)
                 throw e
             e
         }
@@ -161,6 +163,15 @@ internal object ViderClient {
 
     /** Those that were read since the user has started something */
     private val trees = mutableListOf<ViderTree>()
+    /** Whether the account was good for the files of a folder since then */
+    @Volatile
+    private var hasFiles = false
+    /** Changes each time somebody logs in */
+    @Volatile
+    private var loginCount = 0
+
+    /** How many folders can be read at the same time. Only who is logged in gets as many as wanted. */
+    val parallel get() = if (isLoggedIn && problem == null) MAX_PARALLEL else 1
 
     private fun getAccountPage(folder: String): ViderPage {
         val tree = synchronized(trees) { trees.find { folder in it } } ?: getTree(folder)
@@ -168,6 +179,7 @@ internal object ViderClient {
             val data = requestData("directory/directory_data/get/${encode(tree.user)}/$folder", "files") {
                 it.optJSONObject("data")?.takeIf { data -> data.has("data") }
             }
+            hasFiles = true
             ViderTree.parseVideos(data.opt("data"))
         }
         return tree.createPage(folder, videos)
@@ -201,6 +213,7 @@ internal object ViderClient {
      * @param find takes what is needed from the answer, null if that isn't there
      */
     private fun <T : Any> requestData(path: String, name: String, find: (JSONObject) -> T?): T = retry {
+        val login = loginCount
         open("$ACCOUNT_SITE/$path", referrer = "$ACCOUNT_SITE/", isScript = true, jar = account) { connection ->
             val text = readText(connection)
             // the code can only be sent to a page
@@ -210,7 +223,9 @@ internal object ViderClient {
             val response = json.optJSONObject("response")
             if (!isTrue(json.optString("success", "true"))) {
                 if ("zalogowan" in response?.optString("info").orEmpty()) {
-                    isLoggedIn = false
+                    // another thread can have logged in again in the meantime
+                    if (login == loginCount)
+                        isLoggedIn = false
                     throw SessionException()
                 }
                 throw AnswerException("$type, success=false")
@@ -412,6 +427,7 @@ internal object ViderClient {
         }
         if (!isLoggedIn)
             throw AnswerException("session: ${account.names}")
+        loginCount++
     }
 
     private fun isTrue(value: String) = value.lowercase() in arrayOf("true", "1")
@@ -449,6 +465,7 @@ internal object ViderClient {
     /** To be called when the user starts something new, then pages are tried with the account again. */
     fun resetProblem() {
         problem = null
+        hasFiles = false
         synchronized(trees) { trees.clear() }
     }
 

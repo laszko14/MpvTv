@@ -3,9 +3,12 @@ package `is`.xyz.mpv.cda
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -18,12 +21,17 @@ import `is`.xyz.mpv.FocusLinearLayoutManager
 import `is`.xyz.mpv.R
 import `is`.xyz.mpv.Utils
 import `is`.xyz.mpv.databinding.ActivityXtreamFoldersBinding
+import `is`.xyz.mpv.databinding.DialogCdaMergeBinding
+import `is`.xyz.mpv.look.DialogMenu
 import `is`.xyz.mpv.look.PhoneLook
 import `is`.xyz.mpv.xtream.FolderAdapter
 import `is`.xyz.mpv.xtream.TitleName
 import `is`.xyz.mpv.xtream.XtreamCategory
 
-/** Lets the user check which videos of a [CdaShare] to add. Nothing changes if it's left in another way. */
+/**
+ * Lets the user check which videos of a [CdaShare] to add. If there are several folders then only these are
+ * shown, and some can be made into one series. Nothing changes if it's left in another way.
+ */
 class CdaChoiceActivity : AppCompatActivity() {
     /**
      * @param folders everything there is
@@ -34,16 +42,15 @@ class CdaChoiceActivity : AppCompatActivity() {
         val locked: List<String>, val isSeries: Boolean?)
 
     /**
-     * @param videos what it stands for, several if it's a folder
+     * @param folders what it stands for, several for a series. For a video it's the one that it's in.
+     * @param videos what is added with it
      * @param words the name for searching and sorting
-     * @param folderWords the same of the folder
      */
-    private class Row(val category: XtreamCategory, val isFolder: Boolean, val videos: List<CdaUrl>,
-        val words: String, val folderWords: String)
+    private class Row(val id: String, val name: String, val folders: List<CdaFolder>, val videos: List<CdaUrl>,
+        val words: String, val isVideo: Boolean)
 
-    /** [FOLDERS] keeps the videos of each folder together. */
     private enum class Order(@param:StringRes val title: Int) {
-        SITE(R.string.cda_choice_order_site), FOLDERS(R.string.cda_choice_order_folders), NAMES(R.string.cda_choice_order_names)
+        SITE(R.string.cda_choice_order_site), NAMES(R.string.cda_choice_order_names)
     }
 
     private lateinit var binding: ActivityXtreamFoldersBinding
@@ -51,12 +58,27 @@ class CdaChoiceActivity : AppCompatActivity() {
     private lateinit var question: Question
 
     private val folders by lazy { question.folders.filter { it.videos.isNotEmpty() } }
-    private var rows = emptyList<Row>()
+    /** Whether the files have to be opened first */
+    private val hasFolders get() = folders.size > 1
+    /** The files of each folder by its key */
+    private val files by lazy { folders.associate { it.key to createFiles(it) } }
+    /** Names of series by the keys of their folders */
+    private val series = mutableMapOf<String, String>()
     private var order = Order.SITE
+    /** The row with the folders whose files are shown, null if it's the list of folders */
+    private var opened: Row? = null
+    /** Everything on this level */
+    private var rows = emptyList<Row>()
     /** Those that match the search, in the right order */
     private var shown = emptyList<Row>()
     private var checked = emptySet<CdaUrl>()
-    private var total = 0
+    private val all by lazy { folders.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } } }
+    /** What was searched for before a folder was opened */
+    private var folderSearch = ""
+
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = closeFolder()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,15 +91,16 @@ class CdaChoiceActivity : AppCompatActivity() {
         setContentView(binding.root)
         PhoneLook.reduceMargins(binding.root)
         Utils.handleInsetsAsPadding(binding.root)
+        onBackPressedDispatcher.addCallback(this, backCallback)
 
-        adapter = FolderAdapter { category ->
-            val videos = rows.first { it.category.id == category.id }.videos
+        adapter = FolderAdapter(
+            onLongClick = { category -> showMenu(shown.first { it.id == category.id }) },
+            getIcon = { category -> if (category.id.startsWith(SERIES)) R.drawable.ic_main_series else 0 },
+        ) { category ->
+            val videos = shown.first { it.id == category.id }.videos
             setChecked(if (checked.containsAll(videos)) checked - videos.toSet() else checked + videos)
         }
-        rows = createRows()
-        total = rows.flatMapTo(HashSet()) { it.videos }.size
         with (binding) {
-            title.text = CdaShareDialog.describe(this@CdaChoiceActivity, question.share, question.folders)
             list.layoutManager = FocusLinearLayoutManager(this@CdaChoiceActivity)
             list.setHasFixedSize(true)
             list.adapter = adapter
@@ -86,8 +109,9 @@ class CdaChoiceActivity : AppCompatActivity() {
             field.setHint(R.string.user_folder_search)
             sortBtn.isVisible = true
             sortBtn.setOnClickListener { chooseOrder() }
+            mergeBtn.setOnClickListener { merge(null) }
             doneBtn.isSelected = true
-            doneBtn.setOnClickListener { save() }
+            doneBtn.setOnClickListener { if (opened != null) closeFolder() else save() }
             allBtn.setOnClickListener {
                 val videos = shown.flatMapTo(HashSet()) { it.videos }
                 setChecked(if (checked.containsAll(videos)) checked - videos else checked + videos)
@@ -97,58 +121,114 @@ class CdaChoiceActivity : AppCompatActivity() {
                 if (action != EditorInfo.IME_ACTION_SEARCH)
                     return@setOnEditorActionListener false
                 getSystemService<InputMethodManager>()?.hideSoftInputFromWindow(view.windowToken, 0)
-                focusFirstRow()
+                focusRow(0)
                 true
+            }
+            // there is no room for it next to the others on a phone
+            if (hasFolders && PhoneLook.isActive(this@CdaChoiceActivity)) {
+                buttons.removeView(mergeBtn)
+                root.addView(mergeBtn, root.indexOfChild(field), LinearLayout.LayoutParams(mergeBtn.layoutParams).apply {
+                    marginStart = Utils.convertDp(this@CdaChoiceActivity, 3f)
+                    bottomMargin = Utils.convertDp(this@CdaChoiceActivity, 12f)
+                })
             }
         }
         // what was added before
-        checked = question.share.site.list.loadAll(this).filter { CdaShare.of(it) == question.share }
-            .flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
-        showRows()
-        focusFirstRow()
+        val old = question.share.site.list.loadAll(this).filter { CdaShare.of(it) == question.share }
+        checked = old.flatMapTo(HashSet()) { folder -> folder.videos.map { it.url } }
+        old.filter { it.series.isNotEmpty() }.associateTo(series) { it.key to it.series }
+        showLevel()
         if (savedInstanceState == null && question.locked.isNotEmpty())
             showLocked(this, question.locked)
     }
 
-    private fun createRows(): List<Row> {
-        return folders.flatMapIndexed { i, folder ->
-            val name = TitleName.toWords(folder.title)
-            val head = if (folders.size == 1) emptyList() else listOf(Row(XtreamCategory("$i",
-                getString(R.string.cda_choice_folder, folder.title, folder.videos.size)), true,
-                folder.videos.map { it.url }, name, name))
-            head + folder.videos.mapIndexed { j, video -> Row(XtreamCategory("$i/$j", video.title), false,
-                listOf(video.url), TitleName.toWords(video.title), name) }
+    // Rows
+
+    private fun createFiles(folder: CdaFolder) = folder.videos.map {
+        Row("${folder.key}/${it.url.id}", it.title, listOf(folder), listOf(it.url), TitleName.toWords(it.title), true)
+    }
+
+    /** Folders of the same series are one row, where the first of them would be. */
+    private fun createFolders(): List<Row> =
+        folders.groupBy { folder -> series[folder.key]?.let { SERIES + TitleName.normalize(it) } ?: folder.key }.map { (id, list) ->
+            val name = series[list[0].key] ?: list[0].title
+            Row(id, name, list, list.flatMap { folder -> folder.videos.map { it.url } }.distinct(), TitleName.toWords(name), false)
         }
+
+    /** Shows the folders, or the files of the one that is [opened]. */
+    private fun showLevel(focused: String? = null) {
+        val row = opened
+        rows = when {
+            row != null -> row.folders.flatMap { files.getValue(it.key) }
+            hasFolders -> createFolders()
+            else -> folders.flatMap { files.getValue(it.key) }
+        }
+        backCallback.isEnabled = row != null
+        with (binding) {
+            title.text = row?.name ?: CdaShareDialog.describe(this@CdaChoiceActivity, question.share, question.folders)
+            mergeBtn.isVisible = hasFolders && row == null
+            doneBtn.setText(if (row != null) R.string.cda_choice_back else R.string.xtream_folders_done)
+        }
+        showRows()
+        val index = shown.indexOfFirst { it.id == focused }.coerceAtLeast(0)
+        binding.list.scrollToPosition(index)
+        focusRow(index)
+    }
+
+    private fun openFolder(row: Row) {
+        opened = row
+        folderSearch = binding.field.text.toString()
+        binding.field.setText("")
+        showLevel()
+    }
+
+    private fun closeFolder() {
+        val id = opened?.id
+        opened = null
+        binding.field.setText(folderSearch)
+        showLevel(id)
     }
 
     private fun showRows() {
         val text = TitleName.toWords(binding.field.text.toString())
-        shown = if (text.isEmpty()) sort(rows) else
-            // sorting keeps the order of those that match equally well
-            sort(rows).map { it to rate(it, text) }.filter { it.second < NO_MATCH }.sortedBy { it.second }.map { it.first }
-        // without the folder above it nobody knows what "Episode 1" is from
-        val addFolder = (text.isNotEmpty() || order == Order.NAMES) && rows.any { it.isFolder }
-        adapter.set(shown.map { row ->
-            if (!addFolder || row.isFolder) row.category else
-                row.category.copy(name = "${row.category.name}  ·  ${getFolder(row).title}")
-        }, findChecked())
+        shown = if (text.isEmpty()) sort(rows) else {
+            val found = search(rows, text)
+            // files only if they don't come with their folder anyway
+            if (rows.none { it.isVideo }) {
+                val known = found.flatMapTo(HashSet()) { row -> row.folders.map { it.key } }
+                found + search(folders.filter { it.key !in known }.flatMap { files.getValue(it.key) }, text)
+            } else {
+                found
+            }
+        }
+        adapter.set(shown.map(::describe), findChecked())
         showCount()
         binding.list.scrollToPosition(0)
     }
 
-    private fun getFolder(row: Row) = folders[row.category.id.substringBefore('/').toInt()]
-
-    private fun sort(list: List<Row>): List<Row> {
-        val byName = Comparator<Row> { a, b -> naturalCompare(a.words, b.words) }
-        return when (order) {
-            Order.SITE -> list
-            Order.FOLDERS -> list.groupBy { it.category.id.substringBefore('/') }.values
-                .sortedWith { a, b -> naturalCompare(a[0].folderWords, b[0].folderWords) }
-                .flatMap { group -> group.sortedWith(compareByDescending<Row> { it.isFolder }.then(byName)) }
-            // folders are only in the way there
-            Order.NAMES -> list.filter { !it.isFolder }.sortedWith(byName)
-        }
+    /** What the list shows for it */
+    private fun describe(row: Row): XtreamCategory {
+        val total = row.videos.size
+        val count = if (row.isVideo) 0 else row.videos.count { it in checked }
+        val isPart = count in 1..<total
+        return XtreamCategory(row.id, when {
+            // without the folder nobody knows what "Episode 1" is from
+            row.isVideo -> if (hasFolders && opened?.folders?.size != 1) "${row.name}  ·  ${row.folders[0].title}" else row.name
+            row.id.startsWith(SERIES) -> if (isPart)
+                getString(R.string.cda_choice_series_part, row.name, row.folders.size, count, total)
+            else
+                getString(R.string.cda_choice_series, row.name, row.folders.size, total)
+            isPart -> getString(R.string.cda_choice_folder_part, row.name, count, total)
+            else -> getString(R.string.cda_choice_folder, row.name, total)
+        })
     }
+
+    private fun sort(list: List<Row>): List<Row> =
+        if (order == Order.SITE) list else list.sortedWith { a, b -> naturalCompare(a.words, b.words) }
+
+    private fun search(list: List<Row>, text: String): List<Row> =
+        // sorting keeps the order of those that match equally well
+        sort(list).map { it to rate(it, text) }.filter { it.second < NO_MATCH }.sortedBy { it.second }.map { it.first }
 
     /** How well a row matches what the user is looking for, the best is 0 */
     private fun rate(row: Row, text: String): Int {
@@ -159,13 +239,91 @@ class CdaChoiceActivity : AppCompatActivity() {
             text.length == 1 -> NO_MATCH
             words.all { " $it" in " ${row.words}" } -> 1
             words.all { it in row.words } -> 2
-            !row.isFolder && words.all { it in row.words || " $it" in " ${row.folderWords}" } -> 3
+            // the folder, or for a series what its folders are called
+            words.all { word -> word in row.words || row.folders.any { " $word" in " " + TitleName.toWords(it.title) } } -> 3
             else -> NO_MATCH
         }
     }
 
+    // Series
+
+    private fun showMenu(row: Row) {
+        if (row.isVideo)
+            return
+        val actions = mutableListOf<Pair<Int, () -> Unit>>(R.string.cda_choice_files to { openFolder(row) })
+        if (row.id.startsWith(SERIES)) {
+            actions.add(R.string.cda_rename_series to { askSeries(row.folders, row.name) })
+            actions.add(R.string.cda_merge_split to {
+                row.folders.forEach { series -= it.key }
+                showLevel(row.folders[0].key)
+            })
+        } else {
+            actions.add(R.string.cda_merge to { merge(row.folders[0]) })
+        }
+        DialogMenu.showActions(this, row.name, 0, actions)
+    }
+
+    /** Makes one series of the folders that are checked. @param folder one that is meant even if it isn't */
+    private fun merge(folder: CdaFolder?) {
+        val chosen = folders.filter { it.key !in series && (it === folder || it.videos.all { video -> video.url in checked }) }
+        if (chosen.isEmpty())
+            Toast.makeText(this, R.string.cda_merge_hint, Toast.LENGTH_LONG).show()
+        else
+            askSeries(chosen, null)
+    }
+
+    /**
+     * Asks what the series should be called.
+     * @param old its name until now, null if it's a new one
+     */
+    private fun askSeries(chosen: List<CdaFolder>, old: String?) {
+        fun findName(folder: CdaFolder) = CdaCatalog.findSeriesName(folder.title)
+        val (key, sameName) = chosen.groupBy { TitleName.normalize(findName(it)) }.maxBy { it.value.size }
+        // checking one season is enough
+        val similar = if (old != null) emptyList() else
+            folders.filter { it !in chosen && it.key !in series && TitleName.normalize(findName(it)) == key }
+
+        val builder = AlertDialog.Builder(this)
+        val dialogBinding = DialogCdaMergeBinding.inflate(LayoutInflater.from(builder.context))
+        with (dialogBinding) {
+            name.setText(old ?: findName(sameName[0]))
+            name.setSelection(name.length())
+            this.similar.isVisible = similar.isNotEmpty()
+            this.similar.text = getString(R.string.cda_merge_similar, similar.size)
+        }
+        fun getFolders() = if (dialogBinding.similar.isChecked) chosen + similar else chosen
+        fun showSeasons() {
+            dialogBinding.seasons.text = CdaCatalog.findSeasons(getFolders()).sortedBy { it.second }
+                .joinToString("\n") { (folder, season) -> getString(R.string.cda_merge_season, season, folder.title) }
+        }
+        dialogBinding.similar.setOnCheckedChangeListener { _, _ -> showSeasons() }
+        showSeasons()
+
+        builder.setTitle(if (old != null) R.string.cda_rename_series else R.string.cda_merge)
+        builder.setView(dialogBinding.root)
+        builder.setPositiveButton(R.string.dialog_save) { _, _ ->
+            val list = getFolders()
+            list.forEach { series -= it.key }
+            val text = dialogBinding.name.text.toString().trim()
+            // it can be added to one that is there
+            val name = series.values.find { TitleName.normalize(it) == TitleName.normalize(text) } ?: text
+            list.forEach { series[it.key] = name }
+            if (old == null)
+                checked = checked + list.flatMap { folder -> folder.videos.map { it.url } }
+            showLevel(SERIES + TitleName.normalize(name))
+        }
+        builder.setNegativeButton(R.string.dialog_cancel, null)
+        val dialog = builder.create()
+        fun validate() {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = dialogBinding.name.text.isNotBlank()
+        }
+        dialogBinding.name.doAfterTextChanged { validate() }
+        dialog.setOnShowListener { validate() }
+        dialog.show()
+    }
+
     private fun chooseOrder() {
-        val orders = Order.entries.filter { it != Order.FOLDERS || rows.any { row -> row.isFolder } }
+        val orders = Order.entries
         with (AlertDialog.Builder(this)) {
             setTitle(R.string.sort)
             setSingleChoiceItems(orders.map { getString(it.title) }.toTypedArray(), orders.indexOf(order)) { dialog, which ->
@@ -177,22 +335,23 @@ class CdaChoiceActivity : AppCompatActivity() {
         }
     }
 
-    private fun focusFirstRow() = with (binding.list) {
-        post { doOnLayout { findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() } }
+    private fun focusRow(index: Int) = with (binding.list) {
+        post { doOnLayout { findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() } }
     }
 
     /** IDs of rows */
-    private fun findChecked() = rows.filter { checked.containsAll(it.videos) }.mapTo(HashSet()) { it.category.id }
+    private fun findChecked() = shown.filter { checked.containsAll(it.videos) }.mapTo(HashSet()) { it.id }
 
     private fun setChecked(new: Set<CdaUrl>) {
         checked = new
+        adapter.updateNames(shown.map(::describe))
         adapter.updateChecked(findChecked())
         showCount()
     }
 
     private fun showCount() {
-        val count = rows.flatMapTo(HashSet()) { it.videos }.count { it in checked }
-        binding.summary.text = getString(R.string.cda_choice_summary, count, total)
+        val text = getString(R.string.cda_choice_summary, all.count { it in checked }, all.size)
+        binding.summary.text = if (hasFolders && opened == null) "$text. " + getString(R.string.cda_choice_folders_hint) else text
         binding.allBtn.setText(if (shown.isNotEmpty() && shown.all { checked.containsAll(it.videos) })
             R.string.xtream_uncheck_all else R.string.xtream_check_all)
     }
@@ -211,7 +370,7 @@ class CdaChoiceActivity : AppCompatActivity() {
             return
         }
         CdaShareStore.setPassword(this, share, question.password)
-        share.site.list.saveShare(this, share, folders, question.isSeries)
+        share.site.list.saveShare(this, share, folders, question.isSeries, series)
         Toast.makeText(applicationContext, getString(R.string.cda_choice_saved, CdaShareDialog.countVideos(folders), getString(share.site.title)),
             Toast.LENGTH_LONG).show()
         finish()
@@ -225,6 +384,8 @@ class CdaChoiceActivity : AppCompatActivity() {
 
     companion object {
         private const val NO_MATCH = 4
+        /** What the IDs of rows for several folders begin with, keys of folders don't */
+        private const val SERIES = "series:"
 
         /** Too large for an intent */
         private var pending: Question? = null

@@ -10,7 +10,7 @@ import `is`.xyz.mpv.xtream.XtreamItem
 import `is`.xyz.mpv.xtream.XtreamLoader
 import java.io.IOException
 
-/** What the pages of movies and series have only on a phone: picture, back button and My List. */
+/** What the pages of movies and series have only on a phone: picture, back button and the one for favorites. */
 class PhonePage(private val activity: Activity, private val item: XtreamItem, loader: XtreamLoader) {
     private var root: View? = null
     private var art: BackdropView.Art? = null

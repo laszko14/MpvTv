@@ -172,7 +172,7 @@ class RecentFragment : Fragment() {
         val actions = mutableListOf<Pair<Int, () -> Unit>>()
         if (item is RecentItem.Title) {
             val isListed = MyList.contains(context, item.item)
-            actions.add((if (isListed) R.string.my_list_remove else R.string.my_list_add) to
+            actions.add((if (isListed) R.string.favorites_remove else R.string.favorites_add) to
                     { MyList.set(context, item.item, !isListed) })
             actions.add(R.string.user_folder_add to { UserFolderDialogs.chooseFolder(context, item.item, null) {} })
             if (item.item.source.site != null)

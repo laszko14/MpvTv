@@ -29,7 +29,7 @@ import `is`.xyz.mpv.sync.ProgressSync
 import java.io.IOException
 
 /**
- * Section of the main screen with My List and the folders of the user, from the account and CDA together.
+ * Section of the main screen with the favorites and the folders of the user, from the account and CDA together.
  */
 class FavoritesFragment : Fragment() {
     /** Implemented by the parent fragment */
@@ -79,7 +79,7 @@ class FavoritesFragment : Fragment() {
     /** null until loaded */
     private var parts: List<Part>? = null
     private var folders = emptyList<UserFolder>()
-    /** [UserFolder.key] of the open one, null for My List */
+    /** [UserFolder.key] of the open one, null for the favorites */
     private var folder: String? = null
     private var wasIndexing = false
 
@@ -190,7 +190,7 @@ class FavoritesFragment : Fragment() {
 
     private fun getFolder() = folders.find { it.key == folder }
 
-    /** -1 for My List */
+    /** -1 for the favorites */
     private fun getFolderIndex() = folders.indexOfFirst { it.key == folder }
 
     /** Shows what is selected, the focus stays where it is. */
@@ -219,7 +219,7 @@ class FavoritesFragment : Fragment() {
         val folder = getFolder()
         if (folder == null) {
             return MyList.sortByTime(context, parts.flatMap { part ->
-                part.library?.selectMyList(context, kind, TitleOrder.ADDED, TitleFilter())
+                part.library?.selectMyList(context)
                     ?: XtreamLibrary.loadMyList(context, part.source, kind)
             })
         }
@@ -238,7 +238,7 @@ class FavoritesFragment : Fragment() {
             focusFirstCover()
     }
 
-    /** @param folder null for My List, where a new one can be made */
+    /** @param folder null for the favorites, where a new one can be made */
     private fun showFolderMenu(folder: UserFolder?): Boolean {
         val context = requireContext()
         if (folder == null) {

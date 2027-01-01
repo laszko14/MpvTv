@@ -57,10 +57,6 @@ class RecentAdapter(
             AppLook.setUpCover(binding.root)
         binding.name.isVisible = !isNew
         binding.details.isVisible = !isNew
-        binding.placeholder.isVisible = isNew
-        // it would dim the name behind it
-        if (isNew)
-            binding.cover.background = null
         return XtreamViewHolder(binding.root, binding)
     }
 
@@ -91,11 +87,11 @@ class RecentAdapter(
                         else item.smb?.parent?.name.orEmpty()
                 }
             }
-            placeholder.text = name.text
             done.isVisible = entry?.done == true
             progress.isVisible = entry != null && entry.position > 0 && entry.duration > 0
             if (entry != null && entry.duration > 0)
                 progress.progress = (entry.position * progress.max / entry.duration).toInt()
+            AppLook.setLabel(label, name.text, progress.isVisible)
             root.setOnClickListener { onClick(item) }
             root.setOnLongClickListener { onLongClick(item); true }
         }

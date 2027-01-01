@@ -31,6 +31,9 @@
     <color name="phone_menu">#D915161B</color>
     <color name="new_accent">#F5A623</color>
 
+    <!-- what was looked for in the list of a dialog -->
+    <color name="dialog_marked">#29B6F6</color>
+
     <!-- television -->
     <color name="tv_background">#111417</color>
     <color name="tv_focus">#E9EAEC</color>

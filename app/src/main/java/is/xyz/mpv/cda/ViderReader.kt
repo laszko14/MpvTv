@@ -1,6 +1,10 @@
 package `is`.xyz.mpv.cda
 
 import java.io.IOException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Reads a folder from vider.info with everything that is in it, which can be more than a thousand pages.
@@ -11,12 +15,14 @@ import java.io.IOException
  * @param askCode blocks until the user has entered the code, false to wait instead. It gets whether that was
  * already done for the same page, which means that the code was wrong.
  * @param getPage see [ViderClient.getPage]
+ * @param getParallel how many folders the site would give at the same time
  * @param sleep waits for some ms
  */
 internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
     private val onPart: (Result) -> Unit = {},
     private val askCode: (ViderClient.LimitException, Boolean) -> Boolean = { _, _ -> false },
     private val getPage: (String) -> ViderPage = ViderClient::getPage,
+    private val getParallel: () -> Int = { 1 },
     private val sleep: (Long) -> Unit = Thread::sleep) {
     /**
      * @param user whom the folders belong to
@@ -27,6 +33,7 @@ internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
     /** @param page null until it's read, or if it can't be */
     private class Node(val id: String, var path: List<String>, val count: Int) {
         var page: ViderPage? = null
+        var wasTried = false
         var known: CdaFolder? = null
         val children = mutableListOf<Node>()
     }
@@ -99,6 +106,14 @@ internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
         addChildren(root, root.path)
         var saved = 0
         while (queue.isNotEmpty()) {
+            if (readTogether(queue) { node, page ->
+                    node.page = page
+                    failures = 0
+                    videos += page.videos.size
+                    addChildren(node, node.path)
+                    done++
+                })
+                continue
             val node = queue.removeFirst()
             try {
                 val page = waitForPage(node) {
@@ -112,12 +127,73 @@ internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
                 addChildren(node, node.path)
             } catch (e: IOException) {
                 // the connection is gone, or the site doesn't want to give any more
-                if (isCancelled || e is ViderClient.LimitException || ++failures >= MAX_FAILURES)
+                if (isCancelled || e is ViderClient.LimitException ||
+                    // some folders can't be read by anyone
+                    (!(node.wasTried && e is ViderClient.AnswerException) && ++failures >= MAX_FAILURES))
                     throw e
             }
             done++
         }
         return createResult(root)
+    }
+
+    /**
+     * Reads several folders at the same time. What fails is left for [waitForPage], at the end.
+     * @param onRead can add to the queue
+     * @return false if nothing was done, because they should be read one by one
+     */
+    private fun readTogether(queue: ArrayDeque<Node>, onRead: (Node, ViderPage) -> Unit): Boolean {
+        var limit = getParallel()
+        if (limit <= 1 || queue.first().wasTried)
+            return false
+        val executor = Executors.newFixedThreadPool(limit)
+        val service = ExecutorCompletionService<Pair<Node, kotlin.Result<ViderPage>>>(executor)
+        val failed = mutableListOf<Node>()
+        var running = 0
+        var failures = 0
+        try {
+            while (true) {
+                if (isCancelled)
+                    throw IOException("cancelled")
+                while (running < limit && queue.isNotEmpty() && !queue.first().wasTried) {
+                    val node = queue.removeFirst()
+                    service.submit {
+                        node to try {
+                            kotlin.Result.success(getPage(node.id))
+                        } catch (e: IOException) {
+                            kotlin.Result.failure(e)
+                        }
+                    }
+                    running++
+                }
+                if (running == 0)
+                    return true
+                val (node, result) = service.poll(POLL, TimeUnit.MILLISECONDS)?.get() ?: continue
+                running--
+                result.onSuccess {
+                    failures = 0
+                    onRead(node, it)
+                }.onFailure {
+                    node.wasTried = true
+                    if (it is ViderClient.LimitException) {
+                        // the code has to be asked for only once, so this is the next one
+                        queue.addFirst(node)
+                        limit = 0
+                    } else {
+                        failed += node
+                        // it was too much, or the connection is gone
+                        limit = minOf(limit, maxOf(1, limit / 2))
+                        if (++failures >= MAX_FAILURES_TOGETHER)
+                            throw it
+                    }
+                }
+            }
+        } catch (e: ExecutionException) {
+            throw IOException(e.cause)
+        } finally {
+            executor.shutdownNow()
+            queue.addAll(failed)
+        }
     }
 
     /** What was there before if nothing has changed */
@@ -190,6 +266,9 @@ internal class ViderReader(private val share: CdaShare, old: List<CdaFolder>,
 
     companion object {
         private const val MAX_FAILURES = 3
+        private const val MAX_FAILURES_TOGETHER = 16
+        /** In ms, how often to check whether the user has cancelled it */
+        private const val POLL = 200L
         /** In seconds. Asking often could make the site wait even longer. */
         private const val FIRST_WAIT = 120
         private const val WAIT = 300

@@ -139,14 +139,21 @@ abstract class VideoList(val site: VideoSite) {
 
     /**
      * @param new all folders of the share, empty to remove it
-     * @param isSeries see [CdaFolder.isSeries], null to leave it as it was
+     * @param isSeries see [CdaFolder.isSeries], null to leave it as it was. Not for folders with a name in [series].
+     * @param series see [CdaFolder.series], by the key of the folder. null to leave it as it was.
      */
-    fun saveShare(context: Context, share: CdaShare, new: List<CdaFolder>, isSeries: Boolean? = null) {
+    fun saveShare(context: Context, share: CdaShare, new: List<CdaFolder>, isSeries: Boolean? = null,
+        series: Map<String, String>? = null) {
         synchronized(this) {
             // in the order in which they were added
             val groups = loadAll(context).groupByTo(LinkedHashMap()) { CdaShare.of(it) }
-            val mark = isSeries ?: groups[share].orEmpty().any { it.isSeries }
-            groups[share] = new.mapTo(mutableListOf()) { it.copy(isSeries = mark) }
+            val old = groups[share].orEmpty()
+            val mark = isSeries ?: old.any { it.isMarked }
+            val names = series ?: old.associate { it.key to it.series }
+            groups[share] = new.mapTo(mutableListOf()) {
+                val name = names[it.key].orEmpty()
+                it.copy(isSeries = mark || name.isNotEmpty(), series = name)
+            }
             val own = groups.remove(null).orEmpty()
             save(context, own + groups.values.flatten(), getSource(context).orEmpty(), System.currentTimeMillis())
         }
@@ -273,7 +280,9 @@ abstract class VideoList(val site: VideoSite) {
                 videos.put(if (video.listed == 0L) values else values.put(video.listed))
             }
             val values = JSONArray().put(folder.name).put(videos).put(folder.key).put(folder.count)
-            array.put(if (folder.isSeries) values.put(true) else values)
+            if (folder.isSeries)
+                values.put(true)
+            array.put(if (folder.series.isNotEmpty()) values.put(folder.series) else values)
         }
         return array.toString()
     }
@@ -288,7 +297,7 @@ abstract class VideoList(val site: VideoSite) {
                 val video = videos.getJSONArray(it)
                 CdaVideo(CdaUrl(video.getString(0), site), video.getString(1), video.getLong(2),
                     video.optLong(3), video.optLong(4).coerceIn(0, MAX_TIME))
-            }, folder.optString(2), folder.optInt(3, -1), folder.optBoolean(4))
+            }, folder.optString(2), folder.optInt(3, -1), folder.optBoolean(4), folder.optString(5))
         }
     } catch (e: JSONException) {
         Log.w(TAG, "Failed to read the list of videos", e)

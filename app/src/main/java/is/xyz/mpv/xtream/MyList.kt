@@ -8,7 +8,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * Movies and series the user has put on their list, the last added one first.
+ * Movies and series in the favorites (up to 0.48 also a tab called My List), the last added one first.
  * Everything about them is saved, so they stay available if their folder isn't chosen anymore.
  * Names from the user aren't part of it, see [XtreamLibrary.loadMyList].
  */

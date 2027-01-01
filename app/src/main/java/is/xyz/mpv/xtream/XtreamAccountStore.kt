@@ -70,7 +70,10 @@ object XtreamAccountStore {
         ProgressSync.onChanged(context)
     }
 
-    /** Names of what [exportChoices] has */
+    /**
+     * Names of what [exportChoices] has. Up to 0.48 My List had its own order. If it was missing here,
+     * those versions would take it for removed when they synchronize.
+     */
     private val CHOICES = XtreamKind.entries.flatMap { listOf("folders_$it", "order_$it", "my_list_order_$it") }
 
     /** For [ProgressSync]: the chosen folders and the orders of titles, such as "ACCOUNT:order_MOVIES" */
@@ -224,19 +227,10 @@ object XtreamAccountStore {
     /** In which order the user wants to see the titles */
     fun loadOrder(context: Context, source: TitleSource, kind: XtreamKind) = prefs(context, source)
         .getString("order_$kind", null)
-        .let { name -> TitleOrder.GENERAL.find { it.name == name } } ?: TitleOrder.ADDED
+        .let { name -> TitleOrder.entries.find { it.name == name } } ?: TitleOrder.ADDED
 
     fun saveOrder(context: Context, source: TitleSource, kind: XtreamKind, order: TitleOrder) =
         saveChoice(context, source, "order_$kind", order.name)
-
-    /** Same for My List, which has its own order */
-    fun loadMyListOrder(context: Context, source: TitleSource, kind: XtreamKind) = prefs(context, source)
-        .getString("my_list_order_$kind", null)
-        .let { name -> TitleOrder.entries.find { it.name == name } }
-        ?: if (kind == XtreamKind.SERIES) TitleOrder.WATCHED else TitleOrder.ADDED
-
-    fun saveMyListOrder(context: Context, source: TitleSource, kind: XtreamKind, order: TitleOrder) =
-        saveChoice(context, source, "my_list_order_$kind", order.name)
 
     private fun prefs(context: Context, source: TitleSource = TitleSource.ACCOUNT) =
         context.getSharedPreferences(source.prefs, Context.MODE_PRIVATE)
