@@ -20,9 +20,14 @@
       "Bash(git push *)",
       "Bash(git merge *)",
       "Bash(git rebase *)",
+      "Bash(git -C * push *)",
+      "Bash(git -C * commit *)",
+      "Bash(git -C * merge *)",
       "Bash(gh workflow *)",
       "Bash(gh secret *)",
-      "Bash(gh api *dispatches*)"
+      "Bash(gh pr merge *)",
+      "Bash(gh api *dispatches*)",
+      "Bash(gh api *merge*)"
     ],
     "deny": [
       "Read(**/.env)",
@@ -48,10 +53,6 @@
       {
         "matcher": "Bash",
         "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh" }]
-      },
-      {
-        "matcher": "Read",
-        "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-big-read.sh" }]
       }
     ]
   }
